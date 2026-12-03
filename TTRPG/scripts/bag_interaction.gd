@@ -1,0 +1,169 @@
+extends Node
+
+const MOVE_THRESHOLD = 7.0
+const HOLD_TIME = 0.35
+
+var ui: Control
+var targets := {}
+var tabs := {}
+var source := -1
+var finger := -1
+var touch_active := false
+var armed := false
+var dragging := false
+var press := Vector2.ZERO
+var press_serial := 0
+var hover_serial := 0
+var tooltip: PanelContainer
+var ghost: PanelContainer
+
+func reset() -> void:
+	clear_press()
+	targets.clear()
+	tabs.clear()
+	hide_tooltip()
+
+func register_slot(button: Button, index: int, address: int) -> void:
+	if address >= 0:
+		targets[address] = button
+	if index < 0:
+		return
+	button.gui_input.connect(capture_start.bind(button, index))
+	button.mouse_entered.connect(delay_hover.bind(button, index))
+	button.mouse_exited.connect(hide_tooltip)
+
+func register_container(button: Button, index: int) -> void:
+	tabs[index] = button
+
+func capture_start(event: InputEvent, button: Button, index: int) -> void:
+	if source >= 0:
+		return
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		press_from(index, ui.get_viewport().get_mouse_position(), -1)
+	elif event is InputEventScreenTouch and event.pressed:
+		press_from(index, button.get_global_transform_with_canvas() * event.position, event.index)
+
+func press_from(index: int, point: Vector2, id: int) -> void:
+	source = index
+	touch_active = id >= 0
+	finger = id
+	press = point
+	armed = not touch_active
+	press_serial += 1
+	var token := press_serial
+	if touch_active:
+		get_tree().create_timer(HOLD_TIME).timeout.connect(func() -> void:
+			if source >= 0 and token == press_serial:
+				armed = true
+				show_tooltip(source, press))
+
+func _input(event: InputEvent) -> void:
+	if source < 0:
+		if event is InputEventScreenTouch and event.pressed:
+			hide_tooltip_now()
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if touch_active:
+		if event is InputEventScreenDrag and event.index == finger:
+			move_pointer(event.position)
+		elif event is InputEventScreenTouch and event.index == finger and not event.pressed:
+			finish_drag(event.position, event.canceled)
+	else:
+		if event is InputEventMouseMotion:
+			move_pointer(event.position)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			finish_drag(event.position, false)
+
+func move_pointer(point: Vector2) -> void:
+	if not armed and touch_active and point.distance_to(press) > MOVE_THRESHOLD:
+		clear_press()
+		return
+	if not dragging and armed and point.distance_to(press) > MOVE_THRESHOLD:
+		var actor: Dictionary = ui.book.hero()
+		if source >= actor.bag.size():
+			clear_press()
+			return
+		dragging = true
+		hide_tooltip_now()
+		ghost = PanelContainer.new()
+		ghost.z_index = 14
+		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ghost.add_theme_stylebox_override("panel", ui.box(Color("#21140deb"), ui.GOLD, 6, 2, 4))
+		ui.add_child(ghost)
+		var item: Dictionary = ui.book.items[actor.bag[source].id]
+		ui.picture(ghost, ui.icon_path(item.icon), Vector2(42, 42))
+	if dragging:
+		ghost.position = point + Vector2(13, 12)
+		get_viewport().set_input_as_handled()
+
+func finish_drag(point: Vector2, canceled: bool) -> void:
+	var index := source
+	var moving := dragging
+	if moving:
+		get_viewport().set_input_as_handled()
+	clear_press()
+	if not moving or canceled:
+		return
+	hide_tooltip_now()
+	for address: int in targets:
+		if targets[address].get_global_rect().has_point(point):
+			ui.drop_bag_stack(index, address)
+			return
+	for container: int in tabs:
+		if tabs[container].get_global_rect().has_point(point):
+			ui.drop_on_bag_tab(index, container)
+			return
+
+func clear_press() -> void:
+	press_serial += 1
+	source = -1
+	armed = false
+	dragging = false
+	touch_active = false
+	if is_instance_valid(ghost):
+		ghost.queue_free()
+		ghost = null
+
+func delay_hover(button: Button, index: int) -> void:
+	hover_serial += 1
+	var token := hover_serial
+	get_tree().create_timer(0.2).timeout.connect(func() -> void:
+		if token == hover_serial and not dragging and is_instance_valid(button):
+			var anchor := button.get_global_rect().end
+			show_tooltip(index, anchor))
+
+func show_tooltip(index: int, anchor: Vector2) -> void:
+	var actor: Dictionary = ui.book.hero()
+	if actor.is_empty() or index < 0 or index >= actor.bag.size():
+		return
+	hide_tooltip_now()
+	var item: Dictionary = ui.book.items.get(actor.bag[index].id, {})
+	if item.is_empty():
+		return
+	tooltip = PanelContainer.new()
+	tooltip.z_index = 15
+	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip.add_theme_stylebox_override("panel", ui.box(Color("#26180efa"), ui.item_color(item, true), 6, 2, 12))
+	tooltip.custom_minimum_size.x = minf(320, ui.size.x - 24)
+	ui.add_child(tooltip)
+	var body: VBoxContainer = ui.column(tooltip, 5)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title: Label = ui.text(body, item.name, 20, ui.item_color(item, true), true)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var details: Label = ui.text(body, "\n".join(ui.item_tooltip(item).split("\n").slice(1)), 14, ui.CREAM)
+	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tip := tooltip
+	tip.position = Vector2(clampf(anchor.x + 8, 8, maxf(8, ui.size.x - tip.custom_minimum_size.x - 8)), anchor.y + 5)
+	tip.resized.connect(func() -> void:
+		tip.position.y = clampf(anchor.y + 7 if anchor.y + 7 + tip.size.y < ui.size.y - 12 else anchor.y - tip.size.y - 22, 10, maxf(10, ui.size.y - tip.size.y - 10)))
+
+func hide_tooltip() -> void:
+	hover_serial += 1
+	if not touch_active:
+		hide_tooltip_now()
+
+func hide_tooltip_now() -> void:
+	if is_instance_valid(tooltip):
+		tooltip.queue_free()
+		tooltip = null

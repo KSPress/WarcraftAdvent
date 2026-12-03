@@ -1,0 +1,824 @@
+class_name Chronicle
+extends RefCounted
+
+const Rules = preload("res://scripts/four_rules.gd")
+const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
+const SAVE = "user://chronicle.cfg"
+const BACKPACK_SIZE = 16
+const RACE_BITS = {"Human": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16,
+	"Tauren": 32, "Gnome": 64, "Troll": 128, "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
+	"High Elf": 1 << 23, "Worgen": 1 << 24, "Forsaken": 1 << 28}
+const WORLD_FACTION_RACES = {"Alliance": 1300251725, "Horde": 845153202}
+const CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Death Knight": 32,
+	"Shaman": 64, "Mage": 128, "Warlock": 256, "Druid": 1024}
+const BAG_STRIDE = 256
+const BAG_KEYS = ["bag1", "bag2", "bag3", "bag4"]
+const RETIRED_SKILLS = {
+	"seed-161": "Overcharge Shot", "seed-169": "Snap Turn",
+	"seed-177": "Reroute Power", "seed-185": "Coordinate Crew"
+}
+const SLOT_NAMES = {
+	"head": "Head", "neck": "Neck", "shoulders": "Shoulders", "shirt": "Shirt",
+	"chest": "Chest", "waist": "Waist", "legs": "Legs", "feet": "Feet",
+	"wrists": "Wrists", "hands": "Hands", "ring1": "Ring I", "ring2": "Ring II",
+	"trinket1": "Trinket I", "trinket2": "Trinket II", "cloak": "Back",
+	"main": "Main hand", "off": "Off hand", "ranged": "Ranged", "tabard": "Tabard",
+	"bag1": "Bag I", "bag2": "Bag II", "bag3": "Bag III", "bag4": "Bag IV"
+}
+const EQUIP_SLOTS = {
+	1: ["head"], 2: ["neck"], 3: ["shoulders"], 4: ["shirt"], 5: ["chest"],
+	6: ["waist"], 7: ["legs"], 8: ["feet"], 9: ["wrists"], 10: ["hands"],
+	11: ["ring1", "ring2"], 12: ["trinket1", "trinket2"], 13: ["main", "off"],
+	14: ["off"], 15: ["ranged"], 16: ["cloak"], 17: ["main"], 18: ["bag1", "bag2", "bag3", "bag4"],
+	19: ["tabard"], 20: ["chest"], 21: ["main"], 22: ["off"], 23: ["off"],
+	25: ["ranged"], 26: ["ranged"], 27: ["bag1", "bag2", "bag3", "bag4"], 28: ["ranged"]
+}
+const RARITY = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"]
+const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#ff9954", "#f5d988", "#8de1df"]
+
+var origins := {}
+var racial_lore := {}
+var spellbook := {}
+var zones := {}
+var quests := {}
+var voice_review := {}
+var items := {}
+var zone_cache := {}
+var party: Array = []
+var active := 0
+var location := "9"
+var visited := {}
+var met := {}
+var journal := {}
+var table_mode := true
+var audio_enabled := true
+var notes := ""
+var notice := ""
+var rules := Rules.new()
+var seed_items := {}
+var item_overrides := {}
+var imported_items := {}
+var archived_vehicles: Array = []
+var roll_log: Array = []
+var dice_sound := true
+var encounter := {}
+
+static func load_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+func load_catalog() -> void:
+	origins = load_json("res://data/origins.json")
+	racial_lore = load_json("res://data/racial_lore.json")
+	spellbook = load_json("res://data/class_spellbook.json")
+	zones = load_json("res://data/zones.json")
+	quests = load_json("res://data/quests.json")
+	voice_review = load_json("res://data/quest_voice_review.json")
+	items = load_json("res://data/items.json")
+	var tooltip_data := load_json("res://data/item_tooltips.json")
+	for id in tooltip_data:
+		if items.has(id):
+			items[id].merge(tooltip_data[id])
+	seed_items = load_json("res://data/fourrunner_library.json")
+	for id in RETIRED_SKILLS:
+		seed_items.erase(id)
+	for id in seed_items:
+		items[id] = normalize_item(seed_items[id])
+	items["fr-claws"] = normalize_item({"name": "Natural weapon", "category": "Melee", "slots": 0, "die": 4, "stat": "Strength", "description": "Claws, horns, or a bite."})
+
+func zone_data(id: String) -> Dictionary:
+	if not zone_cache.has(id):
+		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
+	return zone_cache[id]
+
+func snapshot() -> Dictionary:
+	return {
+		"party": party, "active": active, "location": location, "visited": visited,
+		"met": met, "journal": journal, "table_mode": table_mode,
+		"audio": audio_enabled, "notes": notes, "item_overrides": item_overrides,
+		"imported_items": imported_items, "vehicles": archived_vehicles,
+		"roll_log": roll_log, "dice_sound": dice_sound, "encounter": encounter
+	}
+
+func save() -> void:
+	for member: Dictionary in party:
+		place_bag_stacks(member)
+	var cfg := ConfigFile.new()
+	cfg.set_value("party", "state", snapshot())
+	var temp := SAVE + ".tmp"
+	if cfg.save(temp) == OK:
+		var err := DirAccess.rename_absolute(temp, SAVE)
+		if err != OK:
+			notice = "The chronicle could not be saved (%s)." % error_string(err)
+	else:
+		notice = "The chronicle could not be written."
+
+func restore() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE) != OK:
+		return
+	apply_snapshot(cfg.get_value("party", "state", {}))
+
+func apply_snapshot(stored: Dictionary) -> void:
+	for id in imported_items.keys() + item_overrides.keys():
+		if seed_items.has(id):
+			items[id] = normalize_item(seed_items[id])
+		elif not str(id).is_valid_int() and id != "fr-claws":
+			items.erase(id)
+	party = stored.get("party", [])
+	active = clampi(stored.get("active", 0), 0, maxi(0, party.size() - 1))
+	location = stored.get("location", "9")
+	visited = stored.get("visited", {})
+	met = stored.get("met", {})
+	journal = stored.get("journal", {})
+	table_mode = stored.get("table_mode", true)
+	audio_enabled = stored.get("audio", true)
+	notes = stored.get("notes", "")
+	item_overrides = stored.get("item_overrides", {})
+	imported_items = stored.get("imported_items", {})
+	for records in [imported_items, item_overrides]:
+		for id in records:
+			if not retired_skill(id, records[id]):
+				items[id] = normalize_item(records[id])
+	archived_vehicles = stored.get("vehicles", [])
+	roll_log = stored.get("roll_log", [])
+	dice_sound = stored.get("dice_sound", true)
+	encounter = stored.get("encounter", {})
+	for member: Dictionary in party:
+		setup_actor(member)
+		place_bag_stacks(member)
+
+func hero() -> Dictionary:
+	return party[active] if not party.is_empty() else {}
+
+func starting_health(stats: Dictionary, ancestry: int = 0) -> int:
+	return int(stats.Strength) * 2 + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility) + ancestry
+
+func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male") -> void:
+	var recruit := {
+		"name": name, "faction": faction, "race": race[0], "portrait": race[1], "class": job[0], "gender": gender,
+		"crest": job[1], "primary": job[2], "secondary": job[3], "stats": stats.duplicate(),
+		"bag": [], "equip": {}, "coin": 0, "hp": starting_health(stats), "last_stat": "",
+		"milestones": 0, "mounts": [], "pets": [], "hearth": start
+	}
+	setup_actor(recruit)
+	recruit.signature = signature
+	if recruit.race == "Worgen":
+		receive(recruit.bag, "fr-claws", 1)
+	receive(recruit.bag, str(int(job[5])), 1)
+	receive(recruit.bag, "117", 2)
+	receive(recruit.bag, "159", 2)
+	receive(recruit.bag, "6948", 1)
+	party.append(recruit)
+	active = party.size() - 1
+	for index in range(backgrounds.size()):
+		choose_background(recruit, index, int(backgrounds[index]), false)
+	if party.size() == 1:
+		travel(start)
+	else:
+		save()
+
+func travel(zone: String) -> void:
+	location = zone
+	visited[zone] = true
+	save()
+
+func meet(npc: Dictionary) -> void:
+	met[str(int(npc.id))] = true
+	save()
+
+func effective_stat(member: Dictionary, stat: String) -> int:
+	var total: int = member.stats.get(stat, 0)
+	var bonuses: Array = []
+	for item_id in member.equip.values():
+		var info: Dictionary = items.get(item_id, {})
+		if info.get("bonus", "") == stat and not bonuses.has(item_id):
+			bonuses.append(item_id)
+			total += 1
+	return total
+
+func max_health(member: Dictionary) -> int:
+	var scores := {}
+	for stat in STATS:
+		scores[stat] = effective_stat(member, stat)
+	return starting_health(scores, int(member.get("ancestry_hp", 0)))
+
+func grant_milestone() -> void:
+	if not hero().is_empty():
+		hero().milestones += 1
+		save()
+
+func train(stat: String) -> bool:
+	var member := hero()
+	if member.is_empty() or not STATS.has(stat) or member.milestones <= 0 or member.last_stat == stat:
+		return false
+	var total := 0
+	for score in member.stats.values():
+		total += int(score)
+	if total >= 20 or member.stats[stat] >= 10:
+		return false
+	member.stats[stat] += 1
+	member.last_stat = stat
+	member.milestones -= 1
+	save()
+	return true
+
+func capacity(_member: Dictionary, equipment: Dictionary) -> int:
+	var slots := BACKPACK_SIZE
+	for slot in BAG_KEYS:
+		slots += clampi(int(items.get(equipment.get(slot, ""), {}).get("bag", 0)), 0, BAG_STRIDE)
+	return slots
+
+func bag_capacity(member: Dictionary) -> int:
+	return capacity(member, member.equip)
+
+func container_size(member: Dictionary, container: int) -> int:
+	if container == 0:
+		return BACKPACK_SIZE
+	if container < 0 or container > BAG_KEYS.size():
+		return 0
+	return clampi(int(items.get(member.equip.get(BAG_KEYS[container - 1], ""), {}).get("bag", 0)), 0, BAG_STRIDE)
+
+func container_address(container: int, index: int) -> int:
+	return container * BAG_STRIDE + index
+
+func stack_at(member: Dictionary, address: int) -> int:
+	for index in range(member.bag.size()):
+		if int(member.bag[index].get("slot", -1)) == address:
+			return index
+	return -1
+
+func free_address(member: Dictionary, container: int) -> int:
+	for index in range(container_size(member, container)):
+		var address := container_address(container, index)
+		if stack_at(member, address) < 0:
+			return address
+	return -1
+
+func valid_address(member: Dictionary, address: int) -> bool:
+	return address >= 0 and address % BAG_STRIDE < container_size(member, address / BAG_STRIDE)
+
+func place_bag_stacks(member: Dictionary) -> void:
+	var occupied := {}
+	for stack: Dictionary in member.bag:
+		var address := int(stack.get("slot", -1))
+		if not valid_address(member, address) or occupied.has(address):
+			stack.slot = -1
+		else:
+			occupied[address] = true
+	var free: Array[int] = []
+	for container in range(BAG_KEYS.size() + 1):
+		for index in range(container_size(member, container)):
+			var address := container_address(container, index)
+			if not occupied.has(address):
+				free.append(address)
+	var next := 0
+	for stack: Dictionary in member.bag:
+		if next < free.size() and int(stack.slot) < 0:
+			stack.slot = free[next]
+			next += 1
+
+func move_stack(member: Dictionary, origin: int, destination: int) -> bool:
+	if origin < 0 or origin >= member.bag.size() or not valid_address(member, destination):
+		return false
+	var source: Dictionary = member.bag[origin]
+	if int(source.get("slot", -1)) == destination:
+		return false
+	var target_index := stack_at(member, destination)
+	if target_index >= 0:
+		var target: Dictionary = member.bag[target_index]
+		var amount := mini(int(source.qty), int(items[source.id].stack) - int(target.qty)) if source.id == target.id else 0
+		if amount > 0:
+			target.qty += amount
+			remove(member.bag, origin, amount)
+			save()
+			return true
+		if int(source.get("slot", -1)) < 0:
+			notice = "Move an overflow item into an empty slot."
+			return false
+		target.slot = source.slot
+	source.slot = destination
+	save()
+	return true
+
+func receive(bag: Array, id: String, quantity: int) -> void:
+	if not items.has(id):
+		return
+	var stack_limit: int = items[id].stack
+	for stack in bag:
+		if stack.id == id and stack.qty < stack_limit:
+			var count := mini(quantity, stack_limit - int(stack.qty))
+			stack.qty += count
+			quantity -= count
+			if quantity == 0:
+				return
+	while quantity > 0:
+		var count := mini(quantity, stack_limit)
+		bag.append({"id": id, "qty": count})
+		quantity -= count
+
+func remove(bag: Array, index: int, amount: int = 1) -> void:
+	bag[index].qty -= amount
+	if bag[index].qty <= 0:
+		bag.remove_at(index)
+
+func equip(index: int, slot: String) -> bool:
+	var member := hero()
+	if member.is_empty() or index < 0 or index >= member.bag.size():
+		return false
+	var id: String = member.bag[index].id
+	var info: Dictionary = items[id]
+	if effective_stat(member, info.get("stat", "Strength")) < int(info.get("statReq", 0)):
+		notice = "%s requires %s %d." % [info.name, info.stat, info.statReq]
+		return false
+	if not EQUIP_SLOTS.get(int(info.type), []).has(slot):
+		return false
+	var worn: Dictionary = member.equip.duplicate()
+	var bag: Array = member.bag.duplicate(true)
+	remove(bag, index)
+	if worn.has(slot):
+		receive(bag, worn[slot], 1)
+	worn[slot] = id
+	if slot == "main" and int(info.type) == 17 and worn.has("off"):
+		receive(bag, worn["off"], 1)
+		worn.erase("off")
+	if slot == "off" and int(items.get(worn.get("main", ""), {}).get("type", 0)) == 17:
+		receive(bag, worn["main"], 1)
+		worn.erase("main")
+	return apply_loadout(member, bag, worn)
+
+func unequip(slot: String) -> bool:
+	var member := hero()
+	if member.is_empty() or not member.equip.has(slot):
+		return false
+	var worn: Dictionary = member.equip.duplicate()
+	var bag: Array = member.bag.duplicate(true)
+	receive(bag, worn[slot], 1)
+	worn.erase(slot)
+	return apply_loadout(member, bag, worn)
+
+func apply_loadout(member: Dictionary, bag: Array, worn: Dictionary) -> bool:
+	if slot_use(bag, worn) > capacity(member, worn) and (bag.size() > member.bag.size() or capacity(member, worn) < bag_capacity(member)):
+		notice = "Free a backpack slot first."
+		return false
+	member.bag = bag
+	member.equip = worn
+	member.hp = mini(member.hp, max_health(member))
+	save()
+	return true
+
+func buy(id: String) -> bool:
+	var member := hero()
+	if member.is_empty() or not items.has(id) or int(items[id].buy) > member.coin or int(items[id].buy) <= 0:
+		return false
+	var bag: Array = member.bag.duplicate(true)
+	receive(bag, id, 1)
+	if slot_use(bag, member.equip) > bag_capacity(member):
+		notice = "Your backpack is full."
+		return false
+	member.bag = bag
+	member.coin -= int(items[id].buy)
+	save()
+	return true
+
+func quest_state(id: Variant) -> String:
+	return journal.get(str(int(id)), {}).get("state", "")
+
+func quest_condition_branch(branches: Array) -> bool:
+	if branches.is_empty():
+		return true
+	for group: Array in branches:
+		if group.all(quest_condition):
+			return true
+	return false
+
+func quest_condition(test: Array) -> bool:
+	if test.is_empty():
+		return true
+	var passes := true
+	if test[0] is String and test[0] == "or":
+		passes = quest_condition_branch(test[2])
+	else:
+		var state := quest_state(test[2])
+		match int(test[0]):
+			8: passes = state == "Completed"
+			9: passes = state in ["Active", "Ready"]
+			14: passes = state.is_empty()
+			28: passes = state == "Ready"
+			47:
+				var status_bit: int = {"": 1, "Ready": 2, "Active": 8, "Completed": 64}.get(state, 0)
+				passes = (int(test[3]) & status_bit) != 0
+	return passes != bool(test[1])
+
+func prerequisite_met(requirement: Variant) -> bool:
+	var id := absi(int(requirement))
+	var requirement_quest: Dictionary = quests.get(str(id), {})
+	var members: Array = [id]
+	if int(requirement_quest.get("group", 0)) < 0:
+		members.append_array(requirement_quest.get("alternatives", []))
+	for member in members:
+		var state := quest_state(member)
+		if int(requirement) > 0 and state != "Completed":
+			return false
+		if int(requirement) < 0 and state not in ["Active", "Ready"]:
+			return false
+	return true
+
+func quest_block(id: String) -> String:
+	var quest: Dictionary = quests.get(id, {})
+	if quest.is_empty() or quest.get("disabled", false):
+		return "This quest is unavailable."
+	var actor := hero()
+	if actor.is_empty():
+		return "Create a hero to accept quests."
+	if journal.has(id):
+		return "This quest is already in the journal."
+	var faction_mask: int = WORLD_FACTION_RACES.get(actor.faction, 0)
+	var race_mask: int = RACE_BITS.get(actor.race, faction_mask)
+	var allowed_races := int(quest.get("mask", 0))
+	if allowed_races > 0 and (allowed_races & race_mask) == 0:
+		return "Your character’s race is ineligible."
+	var allowed_classes := int(quest.get("class_mask", 0))
+	if allowed_classes > 0 and (allowed_classes & int(CLASS_BITS.get(actor["class"], 0))) == 0:
+		return "Your character’s class is ineligible."
+	var previous := int(quest.get("prev", 0))
+	var requirements: Array = quest.get("requirements", [previous] if previous else [])
+	if not requirements.is_empty() and not requirements.any(prerequisite_met):
+		var names: PackedStringArray = []
+		for requirement in requirements:
+			var key := str(absi(int(requirement)))
+			names.append("%s%s" % [quests.get(key, {}).get("title", "Quest " + key), " (active)" if int(requirement) < 0 else ""])
+		return "Requires " + " or ".join(names) + "."
+	if not quest_condition_branch(quest.get("quest_conditions", [])):
+		return "Requires additional quest progress."
+	if int(quest.get("group", 0)) > 0 and quest.get("alternatives", []).any(func(other: Variant) -> bool: return not quest_state(other).is_empty()):
+		return "The party has already chosen another quest on this branch."
+	if int(quest.get("breadcrumb_for", 0)) != 0 and not quest_state(quest.breadcrumb_for).is_empty():
+		return "The party already started the destination quest."
+	if quest.get("breadcrumbs", []).any(func(other: Variant) -> bool: return quest_state(other) in ["Active", "Ready"]):
+		return "Turn in the introductory quest first."
+	return ""
+
+func accept(id: String) -> bool:
+	var blocked := quest_block(id)
+	if not blocked.is_empty():
+		notice = blocked
+		return false
+	var q: Dictionary = quests[id]
+	var bag: Array = hero().bag.duplicate(true)
+	if q.start_item:
+		receive(bag, str(int(q.start_item)), 1)
+	if slot_use(bag, hero().equip) > bag_capacity(hero()) and slot_use(bag, hero().equip) > slot_use(hero().bag, hero().equip):
+		notice = "Free a backpack slot for the quest item."
+		return false
+	hero().bag = bag
+	var progress: Array = []
+	progress.resize(q.objectives.size())
+	progress.fill(0)
+	journal[id] = {"state": "Active", "progress": progress, "zone": location}
+	save()
+	return true
+
+func has_quest_offer_item(quest: Dictionary) -> bool:
+	var actor := hero()
+	if actor.is_empty():
+		return false
+	return actor.bag.any(func(stack: Dictionary) -> bool: return quest.get("offer_items", []).has(float(stack.id)))
+
+func objectives_met(id: String) -> bool:
+	var counts: Array = journal.get(id, {}).get("progress", [])
+	var objectives: Array = quests.get(id, {}).get("objectives", [])
+	for index in range(objectives.size()):
+		if index >= counts.size() or int(counts[index]) < int(objectives[index][1]):
+			return false
+	return true
+
+func finish(id: String, choice: int, completion_voice: String = "", speaker: String = "") -> bool:
+	if hero().is_empty() or not journal.has(id) or journal[id].state != "Ready":
+		return false
+	if not objectives_met(id):
+		notice = "Complete the quest objectives first."
+		return false
+	var q: Dictionary = quests[id]
+	if not q.choices.is_empty() and (choice < 0 or choice >= q.choices.size()):
+		notice = "Choose a reward before turning in the quest."
+		return false
+	var member := hero()
+	if int(q.get("cost", 0)) > member.coin:
+		notice = "You need %s for this turn-in." % coin_text(q.cost)
+		return false
+	var bag: Array = member.bag.duplicate(true)
+	for objective in q.objectives:
+		if objective.size() < 3:
+			continue
+		var remaining: int = int(objective[1])
+		var item_id := str(int(objective[2]))
+		for index in range(bag.size() - 1, -1, -1):
+			if bag[index].id == item_id:
+				var count := mini(remaining, bag[index].qty)
+				remove(bag, index, count)
+				remaining -= count
+				if remaining == 0:
+					break
+	for reward in q.rewards:
+		receive(bag, str(int(reward[0])), int(reward[1]))
+	if choice >= 0 and not q.choices.is_empty():
+		var reward: Array = q.choices[choice]
+		receive(bag, str(int(reward[0])), int(reward[1]))
+	if slot_use(bag, member.equip) > bag_capacity(member) and slot_use(bag, member.equip) > slot_use(member.bag, member.equip):
+		notice = "Free space in the backpack for your rewards."
+		return false
+	member.bag = bag
+	member.coin += int(q.money) - int(q.get("cost", 0))
+	journal[id].state = "Completed"
+	journal[id].recipient = member.name
+	if not completion_voice.is_empty():
+		journal[id].completion_voice = completion_voice
+	if not speaker.is_empty():
+		journal[id].completion_speaker = speaker
+	save()
+	return true
+
+static func coin_text(copper: int) -> String:
+	var parts: PackedStringArray = []
+	if copper >= 10000:
+		parts.append("%d g" % (copper / 10000))
+	if copper >= 100:
+		parts.append("%d s" % ((copper / 100) % 100))
+	parts.append("%d c" % (copper % 100))
+	return "  ".join(parts)
+
+static func dialogue(source: String, member: Dictionary) -> String:
+	var rendered := source.replace("$B", "\n").replace("$b", "\n").replace("$N", "$n").replace("$R", "$r").replace("$C", "$c")
+	var gender := RegEx.new()
+	gender.compile("(?i)\\$g\\s*([^:;]+):([^;]+);")
+	rendered = gender.sub(rendered, "$2" if member.get("gender", "male") == "female" else "$1", true)
+	return rendered.replace("$n", member.get("name", "adventurer")).replace("$r", member.get("race", "traveler")).replace("$c", member.get("class", "adventurer"))
+
+
+static func normalize_item(source: Dictionary) -> Dictionary:
+	var item := source.duplicate(true)
+	var category: String = item.get("category", "Gear")
+	var grip: String = item.get("handedness", "")
+	var inventory := 0
+	match category:
+		"Melee": inventory = 17 if grip == "two" else 13
+		"Ranged": inventory = 15
+		"Armor": inventory = 14 if "Shield" in item.get("name", "") or "Buckler" in item.get("name", "") else 5
+	var die := int(item.get("die", 0)) if item.get("die", null) != null else 0
+	var reduction: bool = item.get("dieType", "") == "reduction" or category == "Armor"
+	item.merge({"icon": "", "quality": 1, "type": inventory, "class": 0 if "Draught" in item.get("name", "") else 15,
+		"stack": 1, "bag": 0, "description": "", "damage": 0 if reduction else die, "armor": die if reduction else 0,
+		"die": die, "buy": 0, "sell": 0, "bonus": "", "category": category, "stat": "Strength",
+		"slots": 1, "damageType": "Physical", "statReq": 0, "diceCount": 1}, false)
+	item.die = die
+	item.slots = clampi(int(item.slots), 0, 20)
+	item.diceCount = clampi(int(item.diceCount), 1, 24)
+	return item
+
+func retired_skill(id: String, item: Dictionary = {}) -> bool:
+	return RETIRED_SKILLS.has(id) or (
+		id.begins_with("fr-legacy-") and item.get("category") == "Skill" and RETIRED_SKILLS.values().has(item.get("name"))
+	)
+
+func archive_retired_skills(actor: Dictionary) -> void:
+	var retired: Array = actor.get("retired_gear", [])
+	for index in range(actor.bag.size() - 1, -1, -1):
+		var stack: Dictionary = actor.bag[index]
+		if retired_skill(stack.id, imported_items.get(stack.id, {})):
+			retired.append(actor.bag.pop_at(index))
+	if not retired.is_empty():
+		actor.retired_gear = retired
+
+func setup_actor(actor: Dictionary) -> void:
+	archive_retired_skills(actor)
+	var ancestry: Array = Rules.RACES.get(actor.get("race", ""), Rules.RACES.Custom)
+	if not actor.has("ancestry_hp"):
+		actor.ancestry_hp = ancestry[0]
+		if int(actor.hp) > 0:
+			actor.hp = int(actor.hp) + int(ancestry[0])
+	actor.merge({"identity": make_id("hero"), "kind": "Hero", "owner": "", "move": ancestry[2],
+		"healing_die": ancestry[1], "feature": ancestry[3], "backgrounds": [{}, {}], "background_paid": [],
+		"signature": "", "signature_notes": "", "signature_used": false, "actor_notes": "", "heroic": true,
+		"door": Rules.empty_door()}, false)
+	if int(actor.hp) == 0:
+		actor.door.active = true
+
+func make_id(prefix: String) -> String:
+	return "%s-%s" % [prefix, Crypto.new().generate_random_bytes(8).hex_encode()]
+
+func slot_use(bag: Array, _worn: Dictionary = {}) -> int:
+	return bag.size()
+
+func log_roll(message: String, result: Dictionary = {}, persist: bool = true) -> void:
+	roll_log.push_front({"text": message, "crit": result.get("crit", false), "fumble": result.get("fumble", false)})
+	if roll_log.size() > 24:
+		roll_log.resize(24)
+	if persist:
+		save()
+
+func item_dice(item: Dictionary, actor: Dictionary = {}) -> Vector2i:
+	var raw_die := int(item.get("die", maxi(int(item.get("damage", 0)), int(item.get("armor", 0)))))
+	var raw_count := int(item.get("diceCount", 1))
+	var stat := effective_stat(actor, item.get("stat", "Strength")) if actor.has("equip") else int(actor.get("stats", {}).get(item.get("stat", "Strength"), 0))
+	return Vector2i(Rules.scale(item.get("dieByStat", {}), stat, raw_die), Rules.scale(item.get("diceCountByStat", {}), stat, raw_count))
+
+func choose_background(actor: Dictionary, slot: int, index: int, persist: bool = true) -> bool:
+	if slot not in [0, 1] or (slot == 1 and actor.race != "Human") or index < 0 or index >= Rules.BACKGROUNDS.size():
+		return false
+	var source: Array = Rules.BACKGROUNDS[index]
+	if actor.backgrounds[1 - slot].get("name", "") == source[0] and source[0] != "Custom":
+		notice = "Choose a different background for this slot."
+		return false
+	actor.backgrounds[slot] = {"name": source[0], "proficiency": source[1], "dice": source[2], "custom": source[0] == "Custom", "kit": source[3]}
+	if source[0] != "Custom":
+		grant_background(actor, slot, false)
+	if persist:
+		save()
+	return true
+
+func grant_background(actor: Dictionary, slot: int, persist: bool = true) -> void:
+	if slot in actor.background_paid or actor.backgrounds[slot].is_empty():
+		return
+	var record: Dictionary = actor.backgrounds[slot]
+	actor.background_paid.append(slot)
+	var count := clampi(int(record.dice), 0, 12)
+	if count:
+		var result: Dictionary = rules.dice_roll(6, count)
+		actor.coin += result.total * 100
+		log_roll("%s background · %dd6 (%s) = %d silver" % [record.name, count, Rules.dice_text(result.groups), result.total], result, false)
+	for label: String in record.kit:
+		var id := ""
+		for candidate in seed_items:
+			if items[candidate].name == label:
+				id = candidate
+				break
+		if id.is_empty():
+			id = "fr-kit-" + label.to_lower().replace(" ", "-")
+			if not items.has(id):
+				imported_items[id] = {"name": label, "category": "Gear", "slots": 1, "description": "Background starting gear."}
+				items[id] = normalize_item(imported_items[id])
+		receive(actor.bag, id, 1)
+	if persist:
+		save()
+
+func add_companion(name: String, kind: String, owner: String) -> void:
+	var actor := {"name": name, "kind": kind, "race": kind, "owner": owner, "portrait": "@inv_misc_groupneedmore",
+		"faction": party[0].faction if not party.is_empty() else "Alliance", "class": "Companion", "crest": "hunter",
+		"primary": "Strength", "secondary": "Agility", "stats": {"Strength": 1, "Agility": 1, "Intellect": 1, "Spirit": 1},
+		"hp": 5, "bag": [], "equip": {}, "coin": 0, "milestones": 0, "last_stat": "", "mounts": [], "pets": [], "hearth": location}
+	setup_actor(actor)
+	if kind == "Beast":
+		receive(actor.bag, "fr-claws", 1)
+	party.append(actor)
+	active = party.size() - 1
+	save()
+
+func remove_actor(index: int) -> void:
+	var id: String = party[index].identity
+	party.remove_at(index)
+	for actor: Dictionary in party:
+		if actor.owner == id:
+			actor.owner = ""
+	if index < active:
+		active -= 1
+	active = clampi(active, 0, maxi(0, party.size() - 1))
+	encounter = {}
+	save()
+
+func actor_by_id(id: String) -> Dictionary:
+	for actor: Dictionary in party:
+		if actor.identity == id:
+			return actor
+	return {}
+
+func transfers(source: Dictionary) -> Array:
+	var targets: Array = []
+	for entry: Dictionary in party:
+		if entry.identity != source.identity:
+			targets.append(entry)
+	return targets
+
+func transfer(source: Dictionary, index: int, destination: Dictionary, quantity: int, slot: String = "") -> bool:
+	if source.is_empty() or destination.is_empty() or source.identity == destination.identity or not party.has(source) or not party.has(destination):
+		return false
+	var id: String
+	if not slot.is_empty():
+		id = source.get("equip", {}).get(slot, "")
+		quantity = 1
+		if slot in ["bag1", "bag2", "bag3", "bag4"]:
+			var without: Dictionary = source.equip.duplicate()
+			without.erase(slot)
+			if slot_use(source.bag, without) > capacity(source, without):
+				notice = "Free the bag’s space before transferring it."
+				return false
+	else:
+		if index < 0 or index >= source.bag.size():
+			return false
+		id = source.bag[index].id
+		quantity = mini(quantity, source.bag[index].qty)
+	if not items.has(id) or quantity <= 0:
+		return false
+	var bag: Array = destination.bag.duplicate(true)
+	receive(bag, id, quantity)
+	if slot_use(bag, destination.equip) > bag_capacity(destination):
+		notice = "The recipient has insufficient carrying space."
+		return false
+	destination.bag = bag
+	if not slot.is_empty():
+		source.equip.erase(slot)
+		source.hp = mini(int(source.hp), max_health(source))
+	else:
+		remove(source.bag, index, quantity)
+	notice = "Sent %s to %s." % [items[id].name, destination.name]
+	save()
+	return true
+
+func add_library_item(actor: Dictionary, id: String, training: bool = false, staff: bool = false) -> bool:
+	if actor.is_empty() or not party.has(actor) or not items.has(id):
+		return false
+	var item: Dictionary = items[id]
+	var cost := 0
+	if training:
+		if not staff or effective_stat(actor, item.stat) < int(item.statReq):
+			notice = "Meet the stat requirement and consult an expert."
+			return false
+		cost = 10000 * int(item.statReq)
+		if int(actor.coin) < cost:
+			notice = "Training costs %s." % coin_text(cost)
+			return false
+	if item.get("category") in ["Skill", "Spell"]:
+		if actor.bag.any(func(stack: Dictionary) -> bool: return stack.id == id):
+			notice = "This entry is already on the sheet."
+			return false
+	var bag: Array = actor.bag.duplicate(true)
+	receive(bag, id, 1)
+	if slot_use(bag, actor.equip) > bag_capacity(actor):
+		notice = "There is insufficient carrying space."
+		return false
+	actor.bag = bag
+	if cost:
+		actor.coin -= cost
+	notice = "Added %s." % item.name
+	save()
+	return true
+
+func store_item(id: String, record: Dictionary) -> void:
+	if id.is_empty():
+		id = make_id("fr-custom")
+	item_overrides[id] = normalize_item(record)
+	items[id] = item_overrides[id]
+	save()
+
+func erase_item(id: String) -> bool:
+	if not id.begins_with("fr-custom-") or not item_overrides.has(id):
+		return false
+	for actor: Dictionary in party:
+		if actor.get("equip", {}).values().has(id) or actor.bag.any(func(stack: Dictionary) -> bool: return stack.id == id):
+			notice = "This entry is still carried or equipped."
+			return false
+	item_overrides.erase(id)
+	items.erase(id)
+	save()
+	return true
+
+func start_encounter(side: String, opener: String, groups: bool) -> void:
+	var queue: Array = []
+	for actor: Dictionary in party:
+		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
+			continue
+		var rolled: Dictionary = rules.check(effective_stat(actor, "Agility")) if groups or actor.identity == opener else {"total": -1}
+		queue.append({"id": actor.identity, "initiative": rolled.total, "side": "Opponents" if actor.kind == "Opponent" else "Party"})
+	if groups:
+		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.initiative > b.initiative)
+	elif not opener.is_empty():
+		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.side == side and b.side != side)
+		for index in range(queue.size()):
+			if queue[index].id == opener:
+				queue.push_front(queue.pop_at(index))
+				break
+	var sequenced: Array = []
+	for entry: Dictionary in queue:
+		sequenced.append(entry)
+		for actor: Dictionary in party:
+			if actor.owner == entry.id:
+				sequenced.append({"id": actor.identity, "initiative": entry.initiative})
+	encounter = {"entries": sequenced, "round": 1, "turn": 0, "spent": 0, "side": side}
+	save()
+
+func turn_actor() -> Dictionary:
+	if encounter.is_empty() or encounter.entries.is_empty():
+		return {}
+	return actor_by_id(encounter.entries[encounter.turn].id)
+
+func next_turn() -> void:
+	if turn_actor().is_empty():
+		return
+	encounter.turn += 1
+	if encounter.turn >= encounter.entries.size():
+		encounter.turn = 0
+		encounter.round += 1
+	encounter.spent = 0
+	save()

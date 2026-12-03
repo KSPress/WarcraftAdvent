@@ -1,0 +1,956 @@
+extends RefCounted
+
+const Rules = preload("res://scripts/four_rules.gd")
+const Exchange = preload("res://scripts/four_exchange.gd")
+const CATEGORIES = ["All"] + Rules.CATEGORIES
+const RULEBOOK = {
+	"Creation and advancement": ["Start with three free points and a racial point. Each stat caps at 10, and the total caps at 20.",
+		"Spend milestone points on different stats in succession. Backgrounds provide proficiencies, a gear kit, and a silver roll. Humans can choose a second background.",
+		"A signature skill grants advantage once per rest. Ordinary checks use d20 plus one stat without a separate proficiency bonus."],
+	"Combat": ["The weapon dice are the attack. Roll each weapon die again whenever it lands on its maximum. A critical bypasses dodge and armor. Only heroic or named combatants can crit; resolve minions individually.",
+		"Defend using armor or dodge, once per hit. Armor sums the reduction dice from all equipped pieces. Dodge succeeds when your d20 lands within incoming damage ± Agility, bounded by 1 and 20.",
+		"Melee is adjacent. A thrown melee weapon uses its own dice and must be retrieved. Compare short, medium, and long ranged weapons as the encounter calls for them."],
+	"Turns and recovery": ["A combatant usually gets two actions. A downed combatant has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures are fatal. A hit while down counts as a failure.",
+		"A rest heals with your racial die and resets signature use. Full treatment is a dedicated healing tool.",
+		"The opener rolls Agility if one side initiates; that side acts first. When both sides square off, everyone rolls. Companions follow their handlers."],
+	"Training and inventory": ["Personal skills are gated by their stat tiers. At an expert, train for 100 silver per tier. Descriptions resolve range and dice formulas using your current stat.",
+		"The backpack has sixteen slots. Equip up to four bags to add their listed slots. Each item stack takes one slot. Transfer gear only when the recipient can carry it.",
+		"Damage types are Physical, Arcane, Storm, and Frost. Apply situational effects and weaknesses at the table."],
+
+}
+
+var ui: Control
+var book: RefCounted
+var page := "Sheet"
+var roll_mode := 0
+var stat_choice := 0
+var incoming := 10
+var incoming_critical := false
+var search := ""
+var category := 0
+var source := 0
+var library_page := 0
+var selected_id := ""
+var editing := false
+var at_trainer := false
+var trainer_zone := ""
+var archive_source := ""
+var sounds := {}
+var tray: AudioStreamPlayer
+
+func _init(hub: Control, campaign: RefCounted) -> void:
+	ui = hub
+	book = campaign
+	tray = AudioStreamPlayer.new()
+	hub.add_child(tray)
+
+func refresh(keep: bool = true) -> void:
+	ui.refresh(keep)
+
+func control_number(parent: Node, label: String, n: int, minimum: int, maximum: int, apply: Callable) -> SpinBox:
+	if not label.is_empty():
+		ui.text(parent, label, 13, ui.SOFT)
+	var field := SpinBox.new()
+	field.min_value = minimum
+	field.max_value = maximum
+	field.value = n
+	field.custom_minimum_size.y = 44
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.get_line_edit().virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	parent.add_child(field)
+	field.value_changed.connect(func(value: float) -> void: apply.call(int(value)))
+	return field
+
+func setting(parent: Node, label: String, record: Dictionary, key: String, minimum: int, maximum: int) -> void:
+	control_number(parent, label, int(record.get(key, 0)), minimum, maximum, func(value: int) -> void:
+		record[key] = value
+		book.save())
+
+func entry(parent: Node, label: String, record: Dictionary, key: String) -> void:
+	ui.text(parent, label, 13, ui.SOFT)
+	var field: LineEdit = ui.field(parent, label, str(record.get(key, "")), 140)
+	field.text_changed.connect(func(value: String) -> void:
+		record[key] = value
+		book.save())
+
+func notes_field(parent: Node, label: String, record: Dictionary, key: String) -> void:
+	ui.text(parent, label, 18, ui.GOLD, true)
+	var memo := TextEdit.new()
+	memo.placeholder_text = "Write a note…"
+	memo.text = str(record.get(key, ""))
+	memo.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	memo.custom_minimum_size.y = 90
+	parent.add_child(memo)
+	memo.text_changed.connect(func() -> void:
+		record[key] = memo.text
+		book.save())
+
+func select_page(which: String) -> void:
+	page = which
+	editing = false
+	refresh(false)
+
+func render(parent: VBoxContainer) -> void:
+	var header: VBoxContainer = ui.wood(parent, 12)
+	ui.heading(header, "FourRunner")
+	var nav: HFlowContainer = ui.flow(header, 5)
+	for section in ["Sheet", "Roster", "Rules", "Archive"]:
+		ui.action(nav, section, select_page.bind(section), page == section)
+	match page:
+		"Roster": roster(parent)
+		"Rules": rulebook(parent)
+		"Archive": archive(parent)
+		_: sheet(parent)
+
+func roster(parent: VBoxContainer) -> void:
+	var regions: Array = ui.half(parent)
+	var crew: VBoxContainer = ui.wood(regions[0])
+	ui.heading(crew, "Adventurers")
+	ui.action(crew, "Create a hero", ui.begin_creation, true)
+	for index in range(book.party.size()):
+		var actor: Dictionary = book.party[index]
+		var plate: VBoxContainer = ui.wood(crew, 10)
+		var name: Button = ui.action(plate, "%s · %s" % [actor.name, actor["class"]], select_actor.bind(index), index == book.active, ui.portrait_path(actor.portrait))
+		name.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var line: HFlowContainer = ui.flow(plate, 4)
+		ui.text(line, "%d / %d HP" % [actor.hp, book.max_health(actor)], 15, ui.GOLD)
+		ui.action(line, "− HP", adjust_actor.bind(actor, -1))
+		ui.action(line, "+ HP", adjust_actor.bind(actor, 1))
+		ui.select_option(line, ["Male address", "Female address"], int(actor.get("gender", "male") == "female"), func(index: int) -> void:
+			actor.gender = "female" if index == 1 else "male"
+			book.save())
+		ui.action(line, "Remove", confirm.bind("Remove %s from the roster?" % actor.name, remove_actor.bind(index)))
+	var new: VBoxContainer = ui.wood(regions[1])
+	ui.heading(new, "Companions & opponents")
+	var types := ["Beast", "Construct", "Custom", "Opponent"]
+	var kind: OptionButton = ui.select_option(new, types, 0, func(_n: int) -> void: pass)
+	var name: LineEdit = ui.field(new, "Name", "")
+	var owners := ["Independent"]
+	var actor_ids := [""]
+	for actor: Dictionary in book.party:
+		if actor.kind == "Hero":
+			owners.append(actor.name)
+			actor_ids.append(actor.identity)
+	var owner: OptionButton = ui.select_option(new, owners, 0, func(_n: int) -> void: pass)
+	ui.action(new, "Add to roster", func() -> void:
+		var chosen: String = types[kind.selected]
+		book.add_companion(name.text.strip_edges() if not name.text.strip_edges().is_empty() else chosen, chosen, "" if chosen == "Opponent" else actor_ids[owner.selected])
+		if chosen == "Opponent":
+			book.hero().heroic = false
+			book.save()
+		select_page("Sheet"), true)
+	var notes := {"body": book.notes}
+	var memo := TextEdit.new()
+	memo.placeholder_text = "Session notes"
+	memo.text = notes.body
+	memo.custom_minimum_size.y = 105
+	memo.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	new.add_child(memo)
+	memo.text_changed.connect(func() -> void:
+		book.notes = memo.text
+		book.save())
+	turn_tracker(new)
+
+func select_actor(index: int) -> void:
+	ui.select_hero(index)
+	page = "Sheet"
+
+func remove_actor(index: int) -> void:
+	book.remove_actor(index)
+	refresh()
+
+func confirm(prompt: String, done: Callable) -> void:
+	var box := ConfirmationDialog.new()
+	box.title = "Warcraft Adventures"
+	box.dialog_text = prompt
+	box.dialog_autowrap = true
+	box.confirmed.connect(done)
+	box.confirmed.connect(box.queue_free)
+	box.canceled.connect(box.queue_free)
+	ui.add_child(box)
+	box.popup_centered(Vector2i(mini(int(ui.size.x) - 28, 465), 130))
+
+func sheet(parent: VBoxContainer) -> void:
+	var actor: Dictionary = book.hero()
+	if actor.is_empty():
+		ui.action(ui.wood(parent), "Create a hero", ui.begin_creation, true)
+		return
+	var sides: Array = ui.half(parent)
+	var character: VBoxContainer = ui.wood(sides[0])
+	var title: HBoxContainer = ui.row(character)
+	ui.picture(title, ui.portrait_path(actor.portrait), Vector2(52, 52))
+	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], actor.move])
+	var names: Array = []
+	for member: Dictionary in book.party:
+		names.append(member.name)
+	ui.select_option(character, names, book.active, select_actor)
+	health(character, actor)
+	checks(character, actor)
+	defenses(character, actor)
+	var equipped: VBoxContainer = ui.wood(sides[0])
+	equipped_actions(equipped, actor)
+	var details: VBoxContainer = ui.wood(sides[1])
+	ui.text(details, "Identity & signature", 25, ui.GOLD, true)
+	entry(details, "Name", actor, "name")
+	ui.text(details, actor.feature, 14, ui.SOFT)
+	entry(details, "Signature skill", actor, "signature")
+	entry(details, "Signature notes", actor, "signature_notes")
+	ui.action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
+	backgrounds(details, actor)
+	notes_field(details, "Character notes", actor, "actor_notes")
+	var training: VBoxContainer = ui.wood(sides[1])
+	progression(training, actor)
+	if actor.kind != "Hero" and ui.book.table_mode:
+		custom_actor(training, actor)
+	var history: VBoxContainer = ui.wood(parent)
+	history_panel(history)
+	turn_tracker(ui.wood(parent))
+
+func health(parent: VBoxContainer, actor: Dictionary) -> void:
+	var max_health: int = book.max_health(actor)
+	var line: HFlowContainer = ui.flow(parent, 5)
+	ui.text(line, "%d / %d health" % [actor.hp, max_health], 20, ui.GOLD, true)
+	ui.action(line, "− HP", adjust_actor.bind(actor, -1))
+	ui.action(line, "+ HP", adjust_actor.bind(actor, 1))
+	ui.action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3
+	ui.action(line, "Full treatment", adjust_actor.bind(actor, max_health)).disabled = actor.door.failures >= 3
+	var hp := ProgressBar.new()
+	hp.max_value = maxi(1, max_health)
+	hp.value = actor.hp
+	hp.show_percentage = false
+	hp.custom_minimum_size.y = 12
+	hp.add_theme_stylebox_override("background", ui.box(Color("#351a12"), Color("#805b34"), 5, 1, 0))
+	hp.add_theme_stylebox_override("fill", ui.box(Color("#a64237") if actor.hp < max_health / 3.0 else Color("#598147"), ui.GOLD, 5, 1, 0))
+	parent.add_child(hp)
+	if actor.door.active:
+		var down: VBoxContainer = ui.wood(parent, 10)
+		ui.text(down, "Fallen" if actor.door.failures >= 3 else "Death’s Door · 1 action", 20, Color("#ffc1ae"), true)
+		ui.text(down, "%d / 3 successes   ·   %d / 3 failures" % [actor.door.successes, actor.door.failures], 15, ui.CREAM)
+		var moves: HFlowContainer = ui.flow(down)
+		ui.action(moves, "Death save", death_roll.bind(actor), true).disabled = actor.door.failures >= 3
+		ui.action(moves, "Stabilize", stabilize.bind(actor)).disabled = actor.door.failures >= 3
+
+func adjust_actor(actor: Dictionary, amount: int) -> void:
+	Rules.adjust_hp(actor, amount, book.max_health(actor))
+	book.save()
+	refresh()
+
+func rest(actor: Dictionary) -> void:
+	var result: Dictionary = book.rules.dice_roll(actor.healing_die)
+	var before := int(actor.hp)
+	Rules.adjust_hp(actor, result.total, book.max_health(actor))
+	actor.signature_used = false
+	report("%s rests · d%d (%d), restores %d health" % [actor.name, actor.healing_die, result.total, int(actor.hp) - before])
+
+func death_roll(actor: Dictionary) -> void:
+	if actor.door.failures >= 3:
+		return
+	if not book.encounter.is_empty():
+		if book.turn_actor().get("identity", "") != actor.identity or int(book.encounter.spent) > 0:
+			book.notice = "A death save uses this combatant’s one action on their turn."
+			refresh()
+			return
+		book.encounter.spent = 1
+	var raw: int = book.rules.check(0).raw
+	report("%s · Death’s Door d20 (%d) · %s" % [actor.name, raw, Rules.death_save(actor, raw)])
+
+func stabilize(actor: Dictionary) -> void:
+	Rules.stabilize(actor)
+	book.save()
+	refresh()
+
+func checks(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.text(parent, "Checks & dice", 23, ui.GOLD, true)
+	var choices: HBoxContainer = ui.row(parent, 5)
+	ui.select_option(choices, Rules.ROLLS, roll_mode, func(index: int) -> void: roll_mode = index)
+	ui.select_option(choices, Rules.STATS, stat_choice, func(index: int) -> void: stat_choice = index)
+	var checks_row: HFlowContainer = ui.flow(parent, 5)
+	for stat: String in Rules.STATS:
+		ui.action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
+	ui.action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
+	var dice: HFlowContainer = ui.flow(parent, 4)
+	for die: int in Rules.DICE:
+		ui.action(dice, "d%d" % die, plain_die.bind(die))
+
+func roll_text(result: Dictionary) -> String:
+	var values := PackedStringArray()
+	for die in result.rolls:
+		values.append(str(die))
+	return " / ".join(values)
+
+func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
+	var modifier: int = book.effective_stat(actor, stat)
+	var result: Dictionary = book.rules.check(modifier, roll_mode if mode < 0 else mode)
+	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
+
+func signature_roll(actor: Dictionary) -> void:
+	if actor.signature_used or actor.signature.strip_edges().is_empty():
+		book.notice = "Name your signature skill before using it."
+		refresh()
+		return
+	actor.signature_used = true
+	stat_roll(actor, Rules.STATS[stat_choice], actor.signature, 1)
+
+func plain_die(die: int) -> void:
+	var result: Dictionary = book.rules.check(0, 0, die)
+	report("d%d = %d" % [die, result.total], result)
+
+func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.text(parent, "Defend against a hit", 23, ui.GOLD, true)
+	var incoming_line: HBoxContainer = ui.row(parent)
+	var damage: SpinBox = control_number(incoming_line, "", incoming, 1, 10000, func(value: int) -> void: incoming = value)
+	var band: Label = ui.text(incoming_line, "", 14, ui.SOFT)
+	var strip := Control.new()
+	strip.custom_minimum_size.y = 22
+	strip.tooltip_text = "The 20 faces of the dodge die, with successful faces highlighted."
+	parent.add_child(strip)
+	strip.draw.connect(func() -> void:
+		var limits := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		var step := strip.size.x / 20.0
+		for index in range(20):
+			var within := index + 1 >= limits.x and index + 1 <= limits.y
+			var at := Vector2((float(index) + 0.5) * step, 11)
+			strip.draw_circle(at, minf(6.5, step * 0.39), ui.GOLD if within else Color("#684624"))
+			strip.draw_circle(at, minf(4.5, step * 0.28), ui.GREEN if within else Color("#27180f")))
+	var set_band := func() -> void:
+		var limits := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		band.text = "Dodge %d–%d" % [limits.x, limits.y]
+		strip.queue_redraw()
+	band.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	damage.value_changed.connect(func(_n: float) -> void: set_band.call())
+	set_band.call()
+	var crit := CheckButton.new()
+	crit.text = "Incoming critical"
+	crit.button_pressed = incoming_critical
+	parent.add_child(crit)
+	crit.toggled.connect(func(value: bool) -> void: incoming_critical = value)
+	var actions: HFlowContainer = ui.flow(parent, 5)
+	ui.action(actions, "Roll Dodge", take_hit.bind(actor, "Dodge"), true)
+	ui.action(actions, "Roll Armor", take_hit.bind(actor, "Armor"))
+	ui.action(actions, "Take full hit", take_hit.bind(actor, "None"))
+
+func take_hit(actor: Dictionary, defense: String) -> void:
+	var applied := incoming
+	var result_text := "unmitigated"
+	if incoming_critical:
+		result_text = "critical bypass"
+	elif defense == "Dodge":
+		var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		var raw: int = book.rules.check(0, roll_mode).raw
+		if raw >= band.x and raw <= band.y:
+			applied = 0
+		result_text = "dodge %d vs %d–%d" % [raw, band.x, band.y]
+	elif defense == "Armor":
+		var armor := roll_armor(actor)
+		applied = maxi(0, applied - int(armor.total))
+		result_text = "armor %s" % armor.text
+	if applied > 0:
+		Rules.adjust_hp(actor, -applied, book.max_health(actor))
+	report("%s takes %d / %d · %s" % [actor.name, applied, incoming, result_text])
+
+func roll_armor(actor: Dictionary) -> Dictionary:
+	var total := 0
+	var parts := PackedStringArray()
+	for id in actor.equip.values():
+		var item: Dictionary = book.items.get(id, {})
+		if int(item.get("armor", 0)) < 2:
+			continue
+		var die: Vector2i = book.item_dice(item, actor)
+		var result: Dictionary = book.rules.dice_roll(die.x, die.y)
+		total += result.total
+		parts.append("%sd%d (%s)" % [str(die.y) if die.y > 1 else "", die.x, Rules.dice_text(result.groups)])
+	return {"total": total, "text": "%s = %d" % [" + ".join(parts), total] if not parts.is_empty() else "0"}
+
+func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.text(parent, "Readied gear & abilities", 24, ui.GOLD, true)
+	var line: HFlowContainer = ui.flow(parent)
+	ui.action(line, "Unarmed d4", roll_item.bind(actor, {"name": "Unarmed", "damage": 4}, ""), true)
+	ui.action(line, "Armor total", func() -> void:
+		report("Damage reduction · " + str(roll_armor(actor).text)))
+	for slot in actor.equip:
+		var id: String = actor.equip[slot]
+		var details: Dictionary = book.items.get(id, {})
+		if int(details.get("damage", 0)) > 0:
+			var action_row: HFlowContainer = ui.flow(parent, 5)
+			ui.action(action_row, details.name, roll_item.bind(actor, details, id))
+			if int(details.get("type", 0)) in [13, 17, 21, 22]:
+				ui.action(action_row, "Throw", throw_weapon.bind(actor, details, slot))
+	for stack: Dictionary in actor.bag:
+		var item: Dictionary = book.items.get(stack.id, {})
+		if item.get("category") in ["Spell", "Engineering", "Skill"]:
+			power_row(parent, actor, item, stack.id)
+
+func power_row(parent: Node, actor: Dictionary, item: Dictionary, id: String) -> void:
+	var line: HFlowContainer = ui.flow(parent, 5)
+	var requirement := int(item.get("statReq", 0))
+	ui.action(line, item.name, roll_item.bind(actor, item, id)).disabled = book.effective_stat(actor, item.stat) < requirement
+	var description := Rules.formula(item.get("description", ""), book.effective_stat(actor, item.stat))
+	ui.text(parent, description, 13, ui.SOFT)
+
+func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
+	var stat: String = item.get("stat", "Strength")
+	if actor.has("equip") and book.effective_stat(actor, stat) < int(item.get("statReq", 0)):
+		book.notice = "Requires %s %d." % [stat, item.statReq]
+		refresh()
+		return
+	var die: Vector2i = book.item_dice(item, actor)
+	if die.x < 2:
+		var level: int = book.effective_stat(actor, stat)
+		report("%s · %s. %s" % [actor.name, item.name, Rules.formula(item.get("description", ""), level)])
+		return
+	var reduction := int(item.get("armor", 0)) > 0
+	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")
+	var result: Dictionary = book.rules.dice_roll(die.x, die.y, not reduction and not healing, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false))
+	report("%s · %s · %dd%d (%s) = %d%s" % [actor.name, item.name, die.y, die.x, Rules.dice_text(result.groups), result.total,
+		" reduction" if reduction else " healing" if healing else " " + str(item.get("damageType", "Physical"))], result)
+
+func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
+	confirm("Throw %s? The weapon leaves your equipment until retrieved." % weapon.name, func() -> void:
+		if book.effective_stat(actor, weapon.get("stat", "Strength")) < int(weapon.get("statReq", 0)):
+			book.notice = "The stat requirement is unmet."
+			refresh()
+			return
+		actor.equip.erase(slot)
+		actor.hp = mini(int(actor.hp), book.max_health(actor))
+		roll_item(actor, weapon, ""))
+
+func history_panel(parent: VBoxContainer) -> void:
+	var actions: HFlowContainer = ui.flow(parent, 5)
+	ui.text(actions, "Roll history", 22, ui.GOLD, true)
+	ui.action(actions, "Sounds on" if book.dice_sound else "Sounds off", func() -> void:
+		book.dice_sound = not book.dice_sound
+		book.save()
+		refresh())
+	ui.action(actions, "Clear", func() -> void:
+		book.roll_log.clear()
+		book.save()
+		refresh())
+	if book.roll_log.is_empty():
+		ui.text(parent, "Rolls appear here.", 14, ui.SOFT)
+	for index in range(mini(book.roll_log.size(), 8)):
+		var row: Dictionary = book.roll_log[index]
+		var prefix := "Critical · " if row.crit else "Fumble · " if row.fumble else ""
+		ui.text(parent, prefix + str(row.text), 14, ui.BLUE if row.crit else Color("#ffac98") if row.fumble else ui.CREAM)
+
+func report(message: String, result: Dictionary = {}) -> void:
+	book.log_roll(message, result)
+	book.notice = ("Critical · " if result.get("crit", false) else "Fumble · " if result.get("fumble", false) else "") + message
+	if book.dice_sound:
+		var key := "crit" if result.get("crit", false) else "fumble" if result.get("fumble", false) else "roll"
+		if not sounds.has(key):
+			var sample := AudioStreamWAV.new()
+			sample.mix_rate = 18000
+			var bytes := PackedByteArray()
+			bytes.resize(3000)
+			var frequency := 860.0 if key == "crit" else 160.0 if key == "fumble" else 390.0
+			for index in range(bytes.size()):
+				var progress := float(index) / bytes.size()
+				bytes[index] = clampi(roundi(sin(float(index) / sample.mix_rate * TAU * frequency) * 35 * (1.0 - progress) + 128), 0, 255)
+			sample.data = bytes
+			sounds[key] = sample
+		tray.stream = sounds[key]
+		tray.play()
+	refresh()
+
+func backgrounds(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.text(parent, "Backgrounds", 20, ui.GOLD, true)
+	var labels: Array = ["Choose a background"]
+	for row: Array in Rules.BACKGROUNDS:
+		labels.append(row[0])
+	for slot in range(2 if actor.race == "Human" else 1):
+		var background: Dictionary = actor.backgrounds[slot]
+		var selected := maxi(0, labels.find("Custom" if background.get("custom", false) else background.get("name", "")))
+		if slot == 1:
+			ui.text(parent, "Human second background", 14, ui.SOFT)
+		ui.select_option(parent, labels, selected, func(index: int) -> void:
+			if index > 0:
+				book.choose_background(actor, slot, index - 1)
+				refresh())
+		if background.get("custom", false):
+			entry(parent, "Background name", background, "name")
+			entry(parent, "Proficiency", background, "proficiency")
+			if slot not in actor.background_paid:
+				setting(parent, "Starting silver dice (d6)", background, "dice", 0, 12)
+				ui.action(parent, "Roll starting silver", func() -> void:
+					book.grant_background(actor, slot)
+					refresh())
+		elif not background.is_empty():
+			ui.text(parent, background.proficiency, 14, ui.SOFT)
+			if background.kit.size() > 0:
+				ui.text(parent, "Kit · " + ", ".join(background.kit), 13, ui.SOFT)
+
+func progression(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.text(parent, "Advancement & purse", 23, ui.GOLD, true)
+	ui.text(parent, "%d unspent milestones   ·   %s" % [actor.milestones, book.coin_text(actor.coin)], 15, ui.SOFT)
+	var total := 0
+	for score in actor.stats.values():
+		total += int(score)
+	var line: HFlowContainer = ui.flow(parent, 5)
+	if book.table_mode:
+		ui.action(line, "Award milestone", func() -> void:
+			book.grant_milestone()
+			refresh(), true)
+	for stat: String in Rules.STATS:
+		var button: Button = ui.action(line, "+1 " + stat, func() -> void:
+			book.train(stat)
+			refresh())
+		button.disabled = actor.milestones < 1 or actor.last_stat == stat or total >= 20 or int(actor.stats[stat]) >= 10
+	var money: HBoxContainer = ui.row(parent, 5)
+	var amount: SpinBox = control_number(money, "", 1, 1, 10000000, func(_value: int) -> void: pass)
+	ui.action(money, "+ Copper", change_coin.bind(actor, amount, 1))
+	ui.action(money, "− Copper", change_coin.bind(actor, amount, -1))
+
+func change_coin(actor: Dictionary, field: SpinBox, direction: int) -> void:
+	actor.coin = maxi(0, int(actor.coin) + direction * int(field.value))
+	book.save()
+	refresh()
+
+func custom_actor(parent: VBoxContainer, actor: Dictionary) -> void:
+	ui.rule(parent)
+	ui.text(parent, "Creature setup", 22, ui.GOLD, true)
+	entry(parent, "Ancestry name", actor, "race")
+	entry(parent, "Ancestry feature", actor, "feature")
+	setting(parent, "Movement in feet", actor, "move", 0, 500)
+	setting(parent, "Racial healing die", actor, "healing_die", 0, 20)
+	control_number(parent, "Racial health bonus", actor.ancestry_hp, 0, 100, func(value: int) -> void:
+		var change := value - int(actor.ancestry_hp)
+		actor.ancestry_hp = value
+		if actor.hp > 0:
+			Rules.adjust_hp(actor, change, book.max_health(actor))
+		book.save())
+	var heroic := CheckButton.new()
+	heroic.text = "Named / heroic combatant"
+	heroic.button_pressed = actor.heroic
+	parent.add_child(heroic)
+	heroic.toggled.connect(func(value: bool) -> void:
+		actor.heroic = value
+		book.save())
+	for stat: String in Rules.STATS:
+		control_number(parent, stat, actor.stats[stat], 0, 10, func(value: int) -> void:
+			var ceiling := 20
+			for other in Rules.STATS:
+				if other != stat:
+					ceiling -= int(actor.stats[other])
+			var changed := mini(value, maxi(0, ceiling))
+			actor.stats[stat] = changed
+			actor.hp = mini(int(actor.hp), book.max_health(actor))
+			book.save())
+
+func turn_tracker(parent: VBoxContainer) -> void:
+	ui.text(parent, "Initiative & turns", 23, ui.GOLD, true)
+	if book.party.is_empty():
+		ui.text(parent, "Add combatants to begin.", 14, ui.SOFT)
+		return
+	if book.encounter.is_empty():
+		var starts: HFlowContainer = ui.flow(parent, 5)
+		ui.action(starts, "Active combatant opens", start_combat.bind(false), true)
+		ui.action(starts, "Both sides roll", start_combat.bind(true))
+		return
+	var actor: Dictionary = book.turn_actor()
+	var encounter: Dictionary = book.encounter
+	if actor.is_empty():
+		ui.action(parent, "Clear encounter", finish_combat)
+		return
+	var actions := 0 if actor.door.failures >= 3 else 1 if actor.door.active else 2
+	ui.text(parent, "Round %d · %s · %d of %d actions left" % [encounter.round, actor.name, maxi(0, actions - int(encounter.spent)), actions], 17, ui.GOLD)
+	var steps: HFlowContainer = ui.flow(parent, 5)
+	ui.action(steps, "Spend an action", spend_action).disabled = int(encounter.spent) >= actions
+	ui.action(steps, "Next turn", next_turn, true)
+	ui.action(steps, "End encounter", finish_combat)
+	var order := PackedStringArray()
+	for token: Dictionary in encounter.entries:
+		var member: Dictionary = book.actor_by_id(token.id)
+		if not member.is_empty():
+			order.append(member.name + (" (%d)" % token.initiative if token.initiative >= 0 else ""))
+	ui.text(parent, " → ".join(order), 14, ui.SOFT)
+
+func start_combat(groups: bool) -> void:
+	var actor: Dictionary = book.hero()
+	book.start_encounter("Opponents" if actor.kind == "Opponent" else "Party", actor.identity, groups)
+	refresh()
+
+func next_turn() -> void:
+	book.next_turn()
+	refresh()
+
+func spend_action() -> void:
+	book.encounter.spent += 1
+	book.save()
+	refresh()
+
+func finish_combat() -> void:
+	book.encounter = {}
+	book.save()
+	refresh()
+
+func rulebook(parent: VBoxContainer) -> void:
+	for title in RULEBOOK:
+		var parchment: VBoxContainer = ui.paper(parent)
+		ui.text(parchment, title, 26, ui.INK, true)
+		for line: String in RULEBOOK[title]:
+			ui.text(parchment, line, 15, ui.INK)
+
+func open_training() -> void:
+	at_trainer = true
+	trainer_zone = ui.zone_id
+	ui.go("Pack")
+	ui.inventory_mode = "Library"
+	source = 0
+	category = CATEGORIES.find("Skill")
+	library_page = 0
+	selected_id = ""
+
+func library(parent: VBoxContainer, actor: Dictionary) -> void:
+	var sections: Array = ui.half(parent)
+	var directory: VBoxContainer = ui.wood(sections[0])
+	ui.text(directory, "Item & ability library", 24, ui.GOLD, true)
+	if at_trainer:
+		ui.text(directory, "At a trainer · 100 silver per skill tier", 14, ui.SOFT)
+	var sources: HBoxContainer = ui.row(directory)
+	ui.select_option(sources, ["FourRunner", "Warcraft items", "Carried"], source, func(index: int) -> void:
+		source = index
+		library_page = 0
+		refresh())
+	ui.select_option(sources, CATEGORIES, category, func(index: int) -> void:
+		category = index
+		library_page = 0
+		refresh())
+	var find: LineEdit = ui.field(directory, "Search names", search)
+	find.text_changed.connect(func(value: String) -> void:
+		search = value
+		library_page = 0
+		fill_library(results, actor))
+	var results_card: VBoxContainer = ui.column(directory, 4)
+	results = results_card
+	fill_library(results_card, actor)
+	var detail: VBoxContainer = ui.wood(sections[1])
+	at_trainer = at_trainer and book.location == trainer_zone
+	if editing:
+		item_editor(detail, selected_id)
+	else:
+		if book.table_mode:
+			ui.action(detail, "Create a custom entry", edit_entry.bind(""), true)
+		if not selected_id.is_empty() and book.items.has(selected_id):
+			library_details(detail, actor, selected_id)
+		else:
+			ui.text(detail, "Select an entry to inspect its rolls, requirements, and effects.", 16, ui.SOFT)
+
+var results: VBoxContainer
+
+func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
+	ui.clear_group(output)
+	var ids: Array = []
+	if source == 2:
+		for stack: Dictionary in actor.bag:
+			if stack.id not in ids:
+				ids.append(stack.id)
+		for id in actor.get("equip", {}).values():
+			if id not in ids:
+				ids.append(id)
+	elif source == 1:
+		if search.strip_edges().length() < 2:
+			ui.text(output, "Enter at least two letters to search Warcraft items.", 14, ui.SOFT)
+			return
+		ids = book.items.keys()
+	else:
+		ids = book.seed_items.keys() + book.imported_items.keys()
+		for id in book.item_overrides:
+			if id not in ids:
+				ids.append(id)
+	var filtered := {}
+	var term := search.strip_edges().to_lower()
+	for id: String in ids:
+		var item: Dictionary = book.items.get(id, {})
+		if item.is_empty() or (source == 1 and not id.is_valid_int()):
+			continue
+		if category > 0 and item_category(item) != CATEGORIES[category]:
+			continue
+		if not term.is_empty() and not str(item.name).to_lower().contains(term):
+			continue
+		var key: String = item.name
+		if source == 0:
+			for tier in ["Poor", "Standard", "Excellent", "Custom"]:
+				if key.ends_with(" (" + tier + ")"):
+					key = key.trim_suffix(" (" + tier + ")")
+					break
+		else:
+			key += "  ·  " + id if filtered.has(key) else ""
+		if not filtered.has(key):
+			filtered[key] = []
+		filtered[key].append(id)
+	var keys := filtered.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool:
+		var x: int = int(book.items[filtered[a][0]].get("statReq", 0))
+		var y: int = int(book.items[filtered[b][0]].get("statReq", 0))
+		return x < y if x != y else a.naturalnocasecmp_to(b) < 0)
+	const PAGE_LENGTH = 12
+	var last := maxi(0, ceili(float(keys.size()) / PAGE_LENGTH) - 1)
+	library_page = mini(last, library_page)
+	for key in keys.slice(library_page * PAGE_LENGTH, (library_page + 1) * PAGE_LENGTH):
+		var variants: Array = filtered[key]
+		var base: String = variants[0]
+		for variant: String in variants:
+			if book.items[variant].name.ends_with(" (Standard)") or variant == selected_id:
+				base = variant
+				if variant == selected_id:
+					break
+		var row: HBoxContainer = ui.row(output, 4)
+		var button: Button = ui.action(row, key, inspect_item.bind(base), selected_id in variants)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if variants.size() > 1:
+			var names: Array = []
+			for id: String in variants:
+				names.append(book.items[id].name.trim_prefix(key + " (").trim_suffix(")"))
+			var pick: OptionButton = ui.select_option(row, names, variants.find(base), func(index: int) -> void:
+				inspect_item(variants[index]))
+			pick.size_flags_horizontal = Control.SIZE_SHRINK_END
+			pick.custom_minimum_size.x = 88
+	if keys.is_empty():
+		ui.text(output, "No matching entries.", 14, ui.SOFT)
+	var pages: HFlowContainer = ui.flow(output, 5)
+	ui.action(pages, "Previous", change_library_page.bind(-1)).disabled = library_page <= 0
+	ui.text(pages, "%d / %d" % [library_page + 1, last + 1], 14, ui.GOLD)
+	ui.action(pages, "Next", change_library_page.bind(1)).disabled = library_page >= last
+
+func item_category(item: Dictionary) -> String:
+	if item.has("category"):
+		return item.category
+	if int(item.get("damage", 0)) > 0:
+		return "Ranged" if int(item.get("type", 0)) in [15, 25, 26, 28] else "Melee"
+	return "Armor" if int(item.get("armor", 0)) > 0 else "Gear"
+
+func change_library_page(by: int) -> void:
+	library_page += by
+	refresh()
+
+func inspect_item(id: String) -> void:
+	selected_id = id
+	editing = false
+	refresh()
+
+func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> void:
+	var item: Dictionary = book.items[id]
+	var cap: String = item.get("damageType", "Physical")
+	var category_name := item_category(item)
+	var stat: String = item.get("stat", "Agility" if category_name == "Ranged" else "Strength")
+	var score: int = book.effective_stat(actor, stat)
+	var dice: Vector2i = book.item_dice(item, actor)
+	ui.text(parent, item.name, 25, ui.GOLD, true)
+	ui.text(parent, category_name + (" · " + item.alignment if item.has("alignment") else ""), 14, ui.SOFT)
+	if item.has("handedness") and not str(item.handedness).is_empty():
+		ui.text(parent, "Two-handed" if item.handedness == "two" else "One-handed", 14, ui.SOFT)
+	if dice.x > 1:
+		ui.text(parent, "%dd%d · %s" % [dice.y, dice.x, "Reduction" if int(item.get("armor", 0)) else cap], 16, ui.CREAM)
+	if int(item.get("statReq", 0)):
+		ui.text(parent, "Requires %s %d" % [stat, item.statReq], 14, ui.GREEN if score >= int(item.statReq) else Color("#ffae94"))
+	ui.text(parent, Rules.formula(item.get("description", ""), score), 15, ui.CREAM)
+	var actions: HFlowContainer = ui.flow(parent, 5)
+	var owned: bool = actor.get("equip", {}).values().has(id) or actor.bag.any(func(stack: Dictionary) -> bool: return stack.id == id)
+	ui.action(actions, "Roll" if dice.x > 1 else "Use", roll_item.bind(actor, item, id), true).disabled = not owned or score < int(item.get("statReq", 0))
+	if category_name == "Skill" and not owned:
+		ui.action(actions, "Learn at trainer", supply.bind(actor, id, true)).disabled = not at_trainer or score < int(item.get("statReq", 0))
+	if book.table_mode:
+		ui.action(actions, "Grant item", supply.bind(actor, id, false))
+	if item.get("hasCrystal", false):
+		ui.text(parent, "Rune socket", 16, ui.GOLD, true)
+		var runes: HFlowContainer = ui.flow(parent, 5)
+		for index in range(Rules.RUNES.size()):
+			var color_button: Button = ui.action(runes, Rules.RUNES[index], recolor.bind(id, Rules.RUNES[index]), str(item.get("crystal", "")).nocasecmp_to(Rules.RUNES[index]) == 0)
+			color_button.add_theme_color_override("font_color", Color(Rules.RUNE_COLORS[index]))
+			color_button.disabled = not owned
+	if book.table_mode and not id.is_valid_int():
+		ui.action(actions, "Edit entry", edit_entry.bind(id))
+		if id.begins_with("fr-custom-"):
+			ui.action(actions, "Delete entry", confirm.bind("Delete this library entry?", func() -> void:
+				if book.erase_item(id):
+					selected_id = ""
+				refresh()))
+
+func supply(actor: Dictionary, id: String, training: bool) -> void:
+	book.add_library_item(actor, id, training, at_trainer and book.location == trainer_zone)
+	refresh()
+
+func recolor(id: String, color: String) -> void:
+	var item: Dictionary = book.items[id].duplicate(true)
+	item.crystal = color.to_lower()
+	book.store_item(id, item)
+	refresh()
+
+func edit_entry(id: String) -> void:
+	selected_id = id
+	editing = true
+	refresh()
+
+func item_editor(parent: VBoxContainer, id: String) -> void:
+	ui.text(parent, "Custom entry" if id.is_empty() else "Edit entry", 24, ui.GOLD, true)
+	var draft: Dictionary = book.items.get(id, {}).duplicate(true)
+	var name: LineEdit = ui.field(parent, "Name", draft.get("name", ""))
+	var choices: HBoxContainer = ui.row(parent)
+	var kind: OptionButton = ui.select_option(choices, Rules.CATEGORIES, maxi(0, Rules.CATEGORIES.find(draft.get("category", "Gear"))), func(_x: int) -> void: pass)
+	var stat: OptionButton = ui.select_option(choices, Rules.STATS, maxi(0, Rules.STATS.find(draft.get("stat", "Strength"))), func(_x: int) -> void: pass)
+	var fields := {}
+	for field: Array in [["statReq", "Stat gate", 0, 10], ["die", "Die sides (0 for none)", 0, 20], ["diceCount", "Number of dice", 1, 24]]:
+		fields[field[0]] = control_number(parent, field[1], int(draft.get(field[0], field[2])), 0, field[3], func(_x: int) -> void: pass)
+	var modes: HBoxContainer = ui.row(parent)
+	var type: OptionButton = ui.select_option(modes, ["Damage", "Reduction"], 1 if draft.get("dieType") == "reduction" else 0, func(_x: int) -> void: pass)
+	var grip: OptionButton = ui.select_option(modes, ["No grip", "One-handed", "Two-handed"], ["", "one", "two"].find(draft.get("handedness", "")), func(_x: int) -> void: pass)
+	var damage: OptionButton = ui.select_option(parent, Rules.DAMAGE_TYPES, maxi(0, Rules.DAMAGE_TYPES.find(draft.get("damageType", "Physical"))), func(_x: int) -> void: pass)
+	var desc := TextEdit.new()
+	desc.text = draft.get("description", "")
+	desc.placeholder_text = "Effect text and stat formulas"
+	desc.custom_minimum_size.y = 96
+	parent.add_child(desc)
+	ui.action(parent, "Save entry", func() -> void:
+		if name.text.strip_edges().is_empty():
+			return
+		for key in fields:
+			draft[key] = int(fields[key].value)
+		var derived := ["type", "class", "armor", "damage"]
+		for field in derived:
+			draft.erase(field)
+		draft.name = name.text.strip_edges()
+		draft.description = desc.text
+		draft.category = Rules.CATEGORIES[kind.selected]
+		draft.stat = Rules.STATS[stat.selected]
+		draft.dieType = "damage" if type.selected == 0 else "reduction"
+		draft.handedness = ["", "one", "two"][grip.selected]
+		draft.damageType = Rules.DAMAGE_TYPES[damage.selected]
+		var key: String = id if not id.is_empty() else book.make_id("fr-custom")
+		book.store_item(key, draft)
+		inspect_item(key), true)
+	ui.action(parent, "Cancel", inspect_item.bind(id))
+
+func transfer_picker(parent: Node, actor: Dictionary, index: int, slot: String = "") -> void:
+	var targets: Array = book.transfers(actor)
+	if targets.is_empty():
+		return
+	var labels: Array = ["Choose a recipient"]
+	for destination: Dictionary in targets:
+		labels.append(destination.name)
+	var flow: HBoxContainer = ui.row(parent, 6)
+	var select: OptionButton = ui.select_option(flow, labels, 0, func(_index: int) -> void: pass)
+	ui.action(flow, "Transfer", func() -> void:
+		if select.selected <= 0:
+			return
+		var quantity := 1 if not slot.is_empty() else int(actor.bag[index].qty)
+		if book.transfer(actor, index, targets[select.selected - 1], quantity, slot):
+			ui.selected_stack = -1
+			ui.selected_slot = ""
+		refresh())
+
+func archive(parent: VBoxContainer) -> void:
+	var records: VBoxContainer = ui.wood(parent)
+	ui.heading(records, "Campaign archive", "Export your party, quests, and gear. Import a Warcraft Adventures archive or a FourRunner tracker export.")
+	var options: HFlowContainer = ui.flow(records, 5)
+	ui.action(options, "Copy archive", func() -> void:
+		DisplayServer.clipboard_set(Exchange.markdown(book))
+		book.notice = "Campaign copied to the clipboard."
+		refresh(), true)
+	ui.action(options, "Save Markdown file", save_archive)
+	var field := TextEdit.new()
+	field.placeholder_text = "Paste Markdown or JSON, or open an export file."
+	field.text = archive_source
+	field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	field.custom_minimum_size.y = 180
+	records.add_child(field)
+	field.text_changed.connect(func() -> void: archive_source = field.text)
+	var imports: HFlowContainer = ui.flow(records, 5)
+	ui.action(imports, "Open file", read_archive_file)
+	ui.action(imports, "Import campaign", import_archive, true)
+
+func save_archive() -> void:
+	var data := Exchange.markdown(book)
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(data.to_utf8_buffer(), "Warcraft Adventures.md", "text/markdown")
+		return
+	var chooser := FileDialog.new()
+	chooser.title = "Save campaign archive"
+	chooser.access = FileDialog.ACCESS_FILESYSTEM
+	chooser.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	chooser.filters = PackedStringArray(["*.md ; Markdown archive"])
+	chooser.current_file = "Warcraft Adventures.md"
+	ui.add_child(chooser)
+	chooser.file_selected.connect(func(path: String) -> void:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		book.notice = "Campaign exported." if file else "The archive could not be written."
+		if file:
+			file.store_string(data)
+		chooser.queue_free()
+		refresh())
+	chooser.canceled.connect(chooser.queue_free)
+	chooser.popup_centered_ratio(0.82)
+
+func read_archive_file() -> void:
+	if OS.has_feature("web"):
+		var window := JavaScriptBridge.get_interface("window")
+		var doc = window.document
+		var dialog = doc.createElement("dialog")
+		dialog.setAttribute("aria-label", "Open campaign archive")
+		dialog.style.cssText = "color:#fff1d2;background:#321d12;border:2px solid #c69451;border-radius:8px;padding:22px;max-width:85vw;font:16px system-ui"
+		var label = doc.createElement("label")
+		label.textContent = "Choose a Warcraft Adventures or FourRunner archive"
+		dialog.appendChild(label)
+		var picker = window.document.createElement("input")
+		picker.type = "file"
+		picker.accept = ".md,.json,.txt"
+		picker.style.cssText = "display:block;max-width:100%;margin:16px 0;color:inherit"
+		label.appendChild(picker)
+		var close = doc.createElement("button")
+		close.textContent = "Cancel"
+		dialog.appendChild(close)
+		web_reader = JavaScriptBridge.create_callback(func(_args: Array) -> void:
+			var files = picker.files
+			if files.length > 0:
+				var reader = JavaScriptBridge.create_object("FileReader")
+				web_reader = JavaScriptBridge.create_callback(func(_complete: Array) -> void:
+					archive_source = str(reader.result)
+					refresh())
+				reader.onload = web_reader
+				reader.readAsText(files.item(0))
+				dialog.close()
+				dialog.remove())
+		web_cancel = JavaScriptBridge.create_callback(func(_args: Array) -> void:
+			dialog.close()
+			dialog.remove())
+		picker.onchange = web_reader
+		close.onclick = web_cancel
+		dialog.oncancel = web_cancel
+		doc.body.appendChild(dialog)
+		dialog.showModal()
+		return
+	var chooser := FileDialog.new()
+	chooser.title = "Open campaign archive"
+	chooser.access = FileDialog.ACCESS_FILESYSTEM
+	chooser.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	chooser.filters = PackedStringArray(["*.md,*.json,*.txt ; Campaign exports"])
+	ui.add_child(chooser)
+	chooser.file_selected.connect(func(path: String) -> void:
+		archive_source = FileAccess.get_file_as_string(path)
+		chooser.queue_free()
+		refresh())
+	chooser.canceled.connect(chooser.queue_free)
+	chooser.popup_centered_ratio(0.82)
+
+var web_reader: JavaScriptObject
+var web_cancel: JavaScriptObject
+
+func import_archive() -> void:
+	var data := Exchange.read(archive_source)
+	if data.get("format") == "warcraft-adventures":
+		if int(data.get("version", 0)) != 1 or not data.get("campaign") is Dictionary or not Exchange.valid_campaign(data.campaign):
+			book.notice = "The campaign archive is incomplete or uses an unsupported version."
+			refresh()
+			return
+		confirm("Replace this campaign with the archive?", func() -> void:
+			book.apply_snapshot(data.campaign)
+			book.save()
+			book.notice = "Campaign restored."
+			archive_source = ""
+			refresh())
+	elif Exchange.import_legacy(book, data):
+		archive_source = ""
+		refresh()
+	else:
+		book.notice = "Choose a Warcraft Adventures archive or a FourRunner tracker export."
+		refresh()

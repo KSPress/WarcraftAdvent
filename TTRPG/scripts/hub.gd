@@ -1,0 +1,1884 @@
+extends "res://scripts/tavern_ui.gd"
+
+const ChronicleScript = preload("res://scripts/chronicle.gd")
+const MapView = preload("res://scripts/map_view.gd")
+const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
+const Rules = preload("res://scripts/four_rules.gd")
+const BagInteraction = preload("res://scripts/bag_interaction.gd")
+const DockKey = preload("res://scripts/dock_key.gdshader")
+const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
+const BANNER_REGIONS = {
+	"Alliance": [Rect2(23, 3, 460, 634), Rect2(522, 29, 368, 602), Rect2(927, 50, 371, 581), Rect2(1313, 13, 450, 621), Rect2(1758, 62, 386, 570)],
+	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
+}
+const STAT_ICONS = ["inv_gauntlets_04", "inv_misc_book_09", "spell_holy_holybolt", "ability_rogue_sprint"]
+const HOME_ZONES = {"Alliance": ["9", "12", "132", "141", "1519"], "Horde": ["363", "14", "154", "215", "3430", "1637"]}
+const CONTINENTS = {0: "Eastern Kingdoms", 1: "Kalimdor", 571: "Northrend"}
+const STAT_HELP = {
+	"Strength": "Health, melee, armor, and carrying",
+	"Intellect": "Arcane magic, invention, and knowledge",
+	"Spirit": "Healing, faith, and presence",
+	"Agility": "Dodge, ranged attacks, and stealth"
+}
+
+
+var book := ChronicleScript.new()
+var tabletop: RefCounted
+var draft_backgrounds := [-1, -1]
+var draft_signature := ""
+var tab := "Tavern"
+var stage := -1
+var preview_index := -1
+var draft_faction := ""
+var draft_race: Array = []
+var draft_class: Array = []
+var draft_name := ""
+var draft_gender := "male"
+var draft_zone := ""
+var draft_bonus := "Strength"
+var scores := {}
+var zone_id := ""
+var zone_return := "Atlas"
+var contact := {}
+var quest_id := ""
+var voice_archive: ZIPReader
+var reward_choice := -1
+var journal_filter := "Open"
+var world_zone := ""
+var world_query := ""
+var backpack_index := 0
+var moving_stack := -1
+var bag_input: Node
+var dock_atlases := {}
+var atlas_query := ""
+var contact_query := ""
+var contact_filter := "All contacts"
+var contact_options := false
+var zone_panel := "Quests"
+var map_positions := {}
+var selected_stack := -1
+var selected_slot := ""
+var inventory_mode := "Backpack"
+var gallery := ""
+var root: VBoxContainer
+var surface: Control
+var scroll: ScrollContainer
+var toast: Label
+var audio: AudioStreamPlayer
+var playing := ""
+var wide := true
+var middle := true
+var short_window := false
+var layout_pending := false
+
+var zone_scroll := 0
+var atlas_results: VBoxContainer
+var contact_results: VBoxContainer
+
+func _ready() -> void:
+	scale_for_device()
+	init_style()
+	bag_input = BagInteraction.new()
+	bag_input.ui = self
+	add_child(bag_input)
+	book.load_catalog()
+	book.restore()
+	tabletop = RunnerPanel.new(self, book)
+	audio = AudioStreamPlayer.new()
+	add_child(audio)
+	audio.finished.connect(_audio_finished)
+	get_viewport().size_changed.connect(_resize)
+	_build()
+
+func scale_for_device() -> void:
+	var window := get_window()
+	var target := window.size
+	if OS.has_feature("web"):
+		var ratio := float(JavaScriptBridge.eval("window.devicePixelRatio || 1"))
+		target = Vector2i(Vector2(window.size) / maxf(1.0, ratio))
+	elif OS.has_feature("mobile"):
+		var density := clampf(DisplayServer.screen_get_dpi() / 160.0, 1.0, 4.0)
+		density = minf(density, minf(window.size.x, window.size.y) / 350.0)
+		target = Vector2i(Vector2(window.size) / maxf(1.0, density))
+	else:
+		return
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	if window.content_scale_size != target and target.x > 0 and target.y > 0:
+		window.content_scale_size = target
+
+func landscape_layout() -> bool:
+	return size.x >= 870 or (size.x >= 752 and size.x > size.y * 1.25)
+
+func _resize() -> void:
+	scale_for_device()
+	if wide == landscape_layout() and middle == (size.x >= 620) and short_window == (size.x >= 620 and size.y < 530):
+		return
+	if not layout_pending:
+		layout_pending = true
+		_build.call_deferred()
+
+func refresh(keep_scroll: bool = false) -> void:
+	if layout_pending:
+		return
+	layout_pending = true
+	zone_scroll = scroll.scroll_vertical if keep_scroll and is_instance_valid(scroll) else 0
+	_build.call_deferred()
+
+func go(destination: String) -> void:
+	tab = destination
+	stage = -1
+	quest_id = ""
+	contact = {}
+	gallery = ""
+	book.notice = ""
+	refresh()
+
+func _build() -> void:
+	layout_pending = false
+	bag_input.reset()
+	wide = landscape_layout()
+	middle = size.x >= 620
+	short_window = middle and size.y < 530
+	if is_instance_valid(surface):
+		remove_child(surface)
+		surface.queue_free()
+	var background := Control.new()
+	surface = background
+	add_child(background)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var planks := "res://assets/ui/planks.jpg" if ResourceLoader.exists("res://assets/ui/planks.jpg") else "res://assets/oak.webp"
+	var woodgrain := picture(background, planks, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+	woodgrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color("#13090671")
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var safe := margin(background, 16 if middle else 8)
+	safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var layout: Container = row(safe, 10) if short_window else safe
+	if short_window:
+		make_navigation(layout, true)
+	root = column(layout, 7)
+	make_header()
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	scroll.add_theme_constant_override("scroll_deadzone", 12)
+	root.add_child(scroll)
+	var padding := margin(scroll, 4)
+	padding.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var content := column(padding, 16)
+	if not quest_id.is_empty():
+		quest_page(content)
+	elif stage >= 0:
+		creation(content)
+	else:
+		match tab:
+			"World": world_screen(content)
+			"Spells": spells_screen(content)
+			"Atlas": atlas(content)
+			"Journal": journal(content)
+			"Pack": inventory(content)
+			"Party": tabletop.render(content)
+			_: home(content)
+	make_footer()
+	if not short_window:
+		make_navigation(root, false)
+	if zone_scroll:
+		scroll.set_deferred("scroll_vertical", zone_scroll)
+	zone_scroll = 0
+
+func make_header() -> void:
+	var brand := row(root, 7)
+	var home_button := TextureButton.new()
+	home_button.texture_normal = texture("res://assets/emblem.png")
+	home_button.ignore_texture_size = true
+	home_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	home_button.custom_minimum_size = Vector2(41, 37)
+	home_button.tooltip_text = "Return to tavern"
+	home_button.accessibility_name = "Tavern"
+	home_button.pressed.connect(go.bind("Tavern"))
+	brand.add_child(home_button)
+	var name := text(brand, "Warcraft Adventures", 22 if short_window or not middle else 26, GOLD, true)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if short_window:
+		brand.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if wide and not short_window:
+		var location := text(brand, "TABLETOP COMPANION", 13, SOFT)
+		location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func dock_banner(faction: String, index: int) -> Texture2D:
+	var palette := "Horde" if faction == "Horde" else "Alliance"
+	var key := palette + str(index)
+	if not dock_atlases.has(key):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = texture("res://assets/ui/%s-dock.png" % palette.to_lower())
+		atlas.region = BANNER_REGIONS[palette][index]
+		atlas.filter_clip = true
+		dock_atlases[key] = atlas
+	return dock_atlases[key]
+
+func make_navigation(parent: Container, sideways: bool) -> void:
+	var frame := wood(parent, 4)
+	var base: Control = frame.get_parent()
+	if sideways:
+		base.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		base.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		base.custom_minimum_size.x = 73
+	var buttons: BoxContainer = frame if sideways else row(frame, 4)
+	buttons.add_theme_constant_override("separation", 2 if sideways else 4)
+	var member := book.hero()
+	var faction: String = member.get("faction", "Alliance")
+	var keyed := ShaderMaterial.new()
+	keyed.shader = DockKey
+	for index in range(TABS.size()):
+		var destination: String = TABS[index][0]
+		var label_name: String = TABS[index][1]
+		var current := tab == destination or (tab == "Atlas" and destination == "Journal")
+		var button := action(buttons, "", go.bind(destination), current)
+		button.name = "Dock" + destination
+		button.set_meta("faction", "Horde" if faction == "Horde" else "Alliance")
+		button.tooltip_text = label_name
+		button.accessibility_name = label_name
+		button.custom_minimum_size = Vector2(56, 61 if sideways else 89)
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.add_theme_stylebox_override("normal", box(Color("#21170edd"), GOLD.darkened(0.22), 6, 2, 0) if current else StyleBoxEmpty.new())
+		button.add_theme_stylebox_override("hover", box(Color("#463018d7"), GOLD, 6, 1, 0))
+		var stack := VBoxContainer.new()
+		button.add_child(stack)
+		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		stack.mouse_filter = MOUSE_FILTER_IGNORE
+		stack.add_theme_constant_override("separation", 1)
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		var image := TextureRect.new()
+		image.texture = dock_banner(faction, index)
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.custom_minimum_size = Vector2(38, 40) if sideways else Vector2(49, 64)
+		image.mouse_filter = MOUSE_FILTER_IGNORE
+		image.material = keyed
+		stack.add_child(image)
+		var label := text(stack, label_name, 10 if sideways or not middle else 13, GOLD if current else CREAM)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = MOUSE_FILTER_IGNORE
+
+func make_footer() -> void:
+	var footer := row(root)
+	var message := book.notice
+	if message.is_empty():
+		message = "Offline table" if book.hero().is_empty() else "●  %s   /   %s" % [book.hero().name, zone_name(book.location)]
+	toast = text(footer, message, 13, SOFT)
+	toast.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toast.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if middle:
+		text(footer, "Game Master view" if book.table_mode else "Player view", 13, SOFT)
+
+func zone_name(id: String) -> String:
+	return book.zones.get(id, {}).get("name", "Azeroth")
+
+func half(parent: Node, uneven: bool = false) -> Array:
+	var split: BoxContainer = row(parent, 16) if wide else column(parent, 16)
+	var left := column(split)
+	var right := column(split)
+	if wide and uneven:
+		left.size_flags_stretch_ratio = 1.45
+	return [left, right]
+
+func heading(parent: Node, title: String, description: String = "") -> void:
+	text(parent, title, 35 if middle and not short_window else 28, GOLD, true)
+	if not description.is_empty():
+		text(parent, description, 15, SOFT)
+
+func home(parent: VBoxContainer) -> void:
+	var hero_frame := PanelContainer.new()
+	hero_frame.add_theme_stylebox_override("panel", box(Color("#29170d"), Color("#c18a4b"), 12, 2, 2))
+	parent.add_child(hero_frame)
+	var scene := PanelContainer.new()
+	scene.clip_contents = true
+	scene.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	hero_frame.add_child(scene)
+	var map := picture(scene, "res://assets/maps/world.webp", Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+	map.modulate = Color("#8c694a")
+	var veil := ColorRect.new()
+	veil.color = Color("#24130a82")
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(veil)
+	var hero_pad := margin(scene, 13 if short_window else 22 if middle else 14)
+	var cover := column(hero_pad, 10)
+	cover.alignment = BoxContainer.ALIGNMENT_CENTER
+	var logo := picture(cover, "res://assets/title.png", Vector2(0, 113 if short_window else 200 if middle else 131))
+	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tagline := text(cover, "A TABLETOP CHRONICLE OF AZEROTH", 15 if middle else 12, GOLD)
+	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var message := text(cover, "Gather your party. Choose a road. Write the next chapter.", 17 if middle else 14, CREAM)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var calls := HBoxContainer.new()
+	calls.alignment = BoxContainer.ALIGNMENT_CENTER
+	calls.add_theme_constant_override("separation", 9)
+	cover.add_child(calls)
+	var first := book.hero().is_empty()
+	action(calls, "Create a hero" if first else "Resume adventure", begin_creation if first else resume_adventure, true)
+	action(calls, "World map", go.bind("World"))
+	var sections := half(parent, true)
+	var group := wood(sections[0])
+	heading(group, "The adventuring table")
+	if first:
+		text(group, "Start with a character, or explore the atlas before your group chooses where to begin.", 16)
+	else:
+		text(group, "%s  ·  %s" % [zone_name(book.location), book.hero().faction], 16, SOFT)
+		for member in book.party:
+			var line := row(group)
+			picture(line, portrait_path(member.portrait), Vector2(48, 48))
+			var labels := column(line, 2)
+			text(labels, member.name, 20, GOLD, true)
+			text(labels, "%s %s" % [member.race, member["class"]], 14, SOFT)
+		action(group, "Manage party", go.bind("Party"))
+	var board := paper(sections[1])
+	text(board, "The quest board", 30, INK, true)
+	rule(board, INK)
+	text(board, "Find the marshal outside Northshire Abbey, or take the road to the Valley of Trials.", 16, INK)
+	action(board, "Northshire Abbey", open_zone.bind("9"), true)
+	action(board, "Valley of Trials", open_zone.bind("363"))
+	var settings := flow(parent)
+	action(settings, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
+	action(settings, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
+
+func resume_adventure() -> void:
+	open_zone(book.location)
+
+func toggle_audio() -> void:
+	book.audio_enabled = not book.audio_enabled
+	if not book.audio_enabled:
+		audio.stop()
+		playing = ""
+	book.save()
+	refresh(true)
+
+func toggle_mode() -> void:
+	book.table_mode = not book.table_mode
+	book.save()
+	refresh(true)
+
+func begin_creation() -> void:
+	tab = "Party"
+	stage = 0
+	preview_index = -1
+	draft_faction = "" if book.hero().is_empty() else book.party[0].faction
+	draft_race = []
+	draft_class = []
+	draft_name = ""
+	draft_gender = "male"
+	draft_zone = ""
+	draft_bonus = "Strength"
+	scores = {"Strength": 0, "Intellect": 0, "Spirit": 0, "Agility": 0}
+	draft_backgrounds = [-1, -1]
+	draft_signature = ""
+	refresh()
+
+func creation(parent: VBoxContainer) -> void:
+	var steps := ["Faction", "Race", "Class", "Stats", "Depart"]
+	var header := wood(parent, 10)
+	corner_trim(header.get_parent())
+	var intro := row(header, 8)
+	var title_box := column(intro, 0)
+	text(title_box, "Create a hero", 31 if middle else 26, GOLD, true)
+	text(title_box, steps[stage] + "  ·  %d of %d" % [stage + 1, steps.size()], 13, SOFT)
+	action(intro, "Back" if stage > 0 else "Cancel", creation_step.bind(stage - 1) if stage > 0 else go.bind("Party"))
+	var trail := row(header, 4)
+	for index in range(steps.size()):
+		var step := action(trail, steps[index], creation_step.bind(index), index == stage)
+		step.size_flags_horizontal = SIZE_EXPAND_FILL
+		step.custom_minimum_size.y = 34
+		step.add_theme_font_size_override("font_size", 11 if not middle else 13)
+		step.disabled = index >= stage
+		if index == stage:
+			step.add_theme_stylebox_override("disabled", plaque(Color("#c39650")))
+	match stage:
+		0, 1, 2: origin_workbench(parent)
+		3: creation_stats(parent)
+		4: creation_departure(parent)
+
+func origin_workbench(parent: VBoxContainer) -> void:
+	var catalog: Array = []
+	var available: Array = []
+	var index := preview_index
+	if stage == 0:
+		catalog = [
+			["Alliance", icon_path("inv_bannerpvp_02"), "Eastern Kingdoms", "Defend the kingdoms and forest roads that bind the Alliance."],
+			["Horde", icon_path("inv_bannerpvp_01"), "Kalimdor", "Stand beside the peoples who forged a new home in Azeroth."]
+		]
+		available = ["Alliance", "Horde"]
+		if index < 0:
+			index = 1 if draft_faction == "Horde" else 0
+	elif stage == 1:
+		available = book.origins.get(draft_faction, [])
+		for race: Array in available:
+			var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
+			var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
+			catalog.append([race[0], portrait_path(race[1]), "%s  ·  +%d HP  ·  d%d recovery  ·  %d ft" % [bonus, ancestry[0], ancestry[1], ancestry[2]], race[4]])
+		if index < 0:
+			index = maxi(0, available.find(draft_race))
+	else:
+		available = book.origins.get("classes", [])
+		for role: Array in available:
+			catalog.append([role[0], "res://assets/crests/%s.webp" % role[1], "%s and %s" % [role[2], role[3]], role[4]])
+		if index < 0:
+			index = maxi(0, available.find(draft_class))
+	if catalog.is_empty():
+		var empty := wood(parent)
+		text(empty, "This character catalog is unavailable.", 15)
+		return
+	index = clampi(index, 0, catalog.size() - 1)
+	var selected: Array = catalog[index]
+	var frame := wood(parent, 15 if middle else 10)
+	corner_trim(frame.get_parent())
+	var workbench: BoxContainer = row(frame, 14) if wide else column(frame, 10)
+	var picker := column(workbench, 7)
+	if wide:
+		picker.size_flags_stretch_ratio = 0.75
+	text(picker, ["Swear allegiance", "Choose your race", "Choose your class"][stage], 23, GOLD, true)
+	var grid := GridContainer.new()
+	grid.columns = 2 if stage == 0 or wide and stage == 1 else (3 if wide or stage == 1 else 4)
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	picker.add_child(grid)
+	for option_index in range(catalog.size()):
+		var option: Array = catalog[option_index]
+		var tile := action(grid, "", preview_origin.bind(option_index), index == option_index)
+		tile.tooltip_text = option[0]
+		tile.accessibility_name = "Preview " + str(option[0])
+		tile.size_flags_horizontal = SIZE_EXPAND_FILL
+		tile.custom_minimum_size.y = 83 if wide and not short_window else 66
+		var tile_contents := VBoxContainer.new()
+		tile.add_child(tile_contents)
+		tile_contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tile_contents.mouse_filter = MOUSE_FILTER_IGNORE
+		tile_contents.alignment = BoxContainer.ALIGNMENT_CENTER
+		tile_contents.add_theme_constant_override("separation", 2)
+		picture(tile_contents, option[1], Vector2(47, 47) if wide and not short_window else Vector2(35, 35))
+		var caption := text(tile_contents, option[0], 13 if middle else 11)
+		caption.mouse_filter = MOUSE_FILTER_IGNORE
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if stage == 0:
+			tile.disabled = option[0] not in available
+
+	var preview := paper(workbench, 16 if wide else 12)
+	if wide:
+		preview.size_flags_stretch_ratio = 1.18
+	var accent := Color("#536da1") if (str(selected[0]) if stage == 0 else draft_faction) == "Alliance" else Color("#973b2a")
+	var feature := row(preview, 11) if short_window or not middle else null
+	var medallion_parent: Container = feature if feature else preview
+	origin_medallion(medallion_parent, selected[1], accent, 96 if feature else 142)
+	var details := column(feature, 4) if feature else preview
+	var display_name := text(details, selected[0], 30 if wide else 25, INK, true)
+	var detail := text(details, selected[2], 14, INK)
+	if not feature:
+		display_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rule(preview, INK)
+	text(preview, selected[3], 15, INK)
+	var controls := flow(preview, 6)
+	match stage:
+		0:
+			action(controls, "Pledge to the " + str(selected[0]), choose_faction.bind(selected[0]), true)
+		1:
+			action(controls, "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
+			var lore: String = book.racial_lore.get(selected[0], "")
+			if not lore.is_empty():
+				action(controls, "Read backstory", read_backstory.bind(selected[0], lore))
+		2:
+			action(controls, "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
+
+func preview_origin(index: int) -> void:
+	preview_index = index
+	refresh(true)
+
+func origin_medallion(parent: Container, path: String, accent: Color, diameter: float) -> void:
+	var crest := Control.new()
+	crest.custom_minimum_size = Vector2.ONE * diameter
+	if parent is VBoxContainer:
+		crest.size_flags_horizontal = SIZE_SHRINK_CENTER
+	crest.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(crest)
+	crest.draw.connect(func() -> void:
+		var center := crest.size * 0.5
+		var radius := diameter * 0.46
+		crest.draw_circle(center + Vector2(0, 3), radius + 2, Color("#342111a9"))
+		crest.draw_circle(center, radius, Color("#7d4a20"))
+		crest.draw_circle(center, radius - 3, Color("#f2c87a"))
+		crest.draw_circle(center, radius - 7, Color("#6d4525"))
+		crest.draw_circle(center, radius - 10, accent.darkened(0.4))
+		for index in range(8):
+			var point := center + Vector2.from_angle(index * TAU / 8.0) * (radius - 6)
+			crest.draw_circle(point, 2.4, Color("#fff0b3")))
+	var portrait := picture(crest, path, Vector2.ZERO)
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var inset := diameter * 0.17
+	portrait.offset_left = inset
+	portrait.offset_top = inset
+	portrait.offset_right = -inset
+	portrait.offset_bottom = -inset
+
+func read_backstory(race: String, story: String) -> void:
+	var dialogue := AcceptDialog.new()
+	dialogue.title = race + " · Backstory"
+	dialogue.dialog_text = story
+	dialogue.dialog_autowrap = true
+	dialogue.confirmed.connect(dialogue.queue_free)
+	dialogue.canceled.connect(dialogue.queue_free)
+	add_child(dialogue)
+	dialogue.popup_centered(Vector2i(mini(int(size.x) - 36, 545), 160))
+
+func creation_step(destination: int) -> void:
+	preview_index = -1
+	stage = destination
+	refresh()
+
+func choose_faction(faction: String) -> void:
+	if draft_faction != faction:
+		draft_race = []
+		draft_zone = ""
+	draft_faction = faction
+	creation_step(1)
+
+func choose_race(race: Array) -> void:
+	draft_race = race
+	creation_step(2)
+
+func choose_class(job: Array) -> void:
+	draft_class = job
+	creation_step(3)
+
+func remaining_points() -> int:
+	var remaining := 3
+	for val in scores.values():
+		remaining -= int(val)
+	return remaining
+
+func adjust_stat(stat: String, delta: int) -> void:
+	scores[stat] += delta
+	refresh(true)
+
+func creation_stats(parent: VBoxContainer) -> void:
+	var sides := half(parent, true)
+	var stat_card := wood(sides[0])
+	corner_trim(stat_card.get_parent())
+	var bonus: String = draft_bonus if draft_race[2] == "Any" else draft_race[2]
+	heading(stat_card, "Assign your points", "%d points remaining  ·  Spend three free points before the racial bonus" % remaining_points())
+	for stat in ChronicleScript.STATS:
+		var line := row(stat_card, 5)
+		picture(line, icon_path(STAT_ICONS[ChronicleScript.STATS.find(stat)]), Vector2(29, 29))
+		var label := column(line, 2)
+		text(label, stat, 20, GOLD, true)
+		if middle:
+			text(label, STAT_HELP[stat], 13, SOFT)
+		var minus := action(line, "−", adjust_stat.bind(stat, -1))
+		minus.custom_minimum_size.x = 44
+		minus.disabled = scores[stat] <= 0
+		var stat_label := text(line, "%s" % (str(scores[stat]) + (" +1" if stat == bonus else "")), 20, CREAM)
+		stat_label.custom_minimum_size.x = 49
+		stat_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var plus := action(line, "+", adjust_stat.bind(stat, 1))
+		plus.custom_minimum_size.x = 44
+		plus.disabled = remaining_points() == 0
+	if draft_race[2] == "Any":
+		text(stat_card, "Human racial bonus", 15, SOFT)
+		select_option(stat_card, ChronicleScript.STATS, ChronicleScript.STATS.find(draft_bonus), func(i: int) -> void:
+			draft_bonus = ChronicleScript.STATS[i]
+			refresh(true))
+	var next := action(stat_card, "Choose a starting location", creation_step.bind(4), true)
+	next.disabled = remaining_points() != 0
+	var totals := paper(sides[1])
+	var final_scores := scores.duplicate()
+	final_scores[bonus] += 1
+	origin_medallion(totals, "res://assets/crests/%s.webp" % draft_class[1], Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 106)
+	text(totals, "%s %s" % [draft_race[0], draft_class[0]], 28, INK, true)
+	text(totals, "Primary: %s\nSecondary: %s" % [draft_class[2], draft_class[3]], 16, INK)
+	rule(totals, INK)
+	text(totals, "%d starting health" % book.starting_health(final_scores, int(Rules.RACES.get(draft_race[0], Rules.RACES.Custom)[0])), 18, INK, true)
+	text(totals, "Roll d20 and add the chosen stat for checks. Strength counts twice toward your starting health.", 15, INK)
+
+func creation_departure(parent: VBoxContainer) -> void:
+	var split := half(parent, true)
+	var card := wood(split[0])
+	corner_trim(card.get_parent())
+	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
+	var options: Array = HOME_ZONES[draft_faction].duplicate() if book.party.is_empty() else [book.location]
+	if draft_zone.is_empty() or not options.has(draft_zone):
+		draft_zone = options[0]
+	text(card, "Character name", 15, SOFT)
+	var entry := field(card, "Name your character", draft_name, 36)
+	text(card, "Dialogue address", 14, GOLD)
+	select_option(card, ["Male", "Female"], int(draft_gender == "female"), func(index: int) -> void:
+		draft_gender = "female" if index == 1 else "male")
+	text(card, "Party starting location", 15, SOFT)
+	var names := []
+	for id in options:
+		names.append(zone_name(id))
+	var ticket := paper(split[1])
+	origin_medallion(ticket, portrait_path(draft_race[1]), Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 112)
+	text(ticket, "Your first journey", 25, INK, true)
+	var destination := text(ticket, zone_name(draft_zone), 19, INK)
+	select_option(card, names, options.find(draft_zone), func(index: int) -> void:
+		draft_zone = options[index]
+		destination.text = zone_name(draft_zone))
+	var background_names: Array = ["Choose later"]
+	for background: Array in Rules.BACKGROUNDS:
+		background_names.append(background[0])
+	for index in range(2 if draft_race[0] == "Human" else 1):
+		var slot := index
+		text(card, "Background" if index == 0 else "Second background", 14, SOFT)
+		select_option(card, background_names, draft_backgrounds[slot] + 1, func(value: int) -> void:
+			draft_backgrounds[slot] = value - 1)
+	text(card, "Signature skill", 14, SOFT)
+	var signature := field(card, "Name a signature skill", draft_signature, 100)
+	signature.text_changed.connect(func(value: String) -> void: draft_signature = value)
+	var finish := action(card, "Begin adventure" if book.party.is_empty() else "Add to party", create_from_draft, true)
+	finish.disabled = draft_name.strip_edges().is_empty()
+	entry.text_changed.connect(func(value: String) -> void:
+		draft_name = value
+		finish.disabled = value.strip_edges().is_empty())
+	entry.text_submitted.connect(func(_value: String) -> void:
+		if not finish.disabled:
+			create_from_draft())
+
+func create_from_draft() -> void:
+	var trimmed := draft_name.strip_edges()
+	if trimmed.is_empty() or stage != 4:
+		return
+	var final_scores := scores.duplicate()
+	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
+	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender)
+	stage = -1
+	open_zone(book.location)
+
+
+func atlas(parent: VBoxContainer) -> void:
+	if not zone_id.is_empty():
+		zone_screen(parent)
+		return
+	var top := wood(parent, 12)
+	heading(top, "Atlas of Azeroth", "Choose a zone to open its map, contacts, and quest board.")
+	if not gallery.is_empty():
+		var title := {"world": "Azeroth", "easternkingdoms": "Eastern Kingdoms", "kalimdor": "Kalimdor", "northrend": "Northrend"}
+		text(top, title.get(gallery, "Illustrated map"), 23, GOLD, true)
+		show_map(top, gallery, [])
+		action(top, "Close map", func() -> void:
+			gallery = ""
+			refresh())
+		return
+	var split := half(parent, true)
+	var world := wood(split[0], 12)
+	show_map(world, "world", [])
+	var views := flow(world)
+	action(views, "World map", open_gallery.bind("world"))
+	action(views, "Eastern Kingdoms", open_gallery.bind("easternkingdoms"))
+	action(views, "Kalimdor", open_gallery.bind("kalimdor"))
+	action(views, "Northrend", open_gallery.bind("northrend"))
+	var directory := wood(split[1], 12)
+	text(directory, "Zone directory", 25, GOLD, true)
+	var find := field(directory, "Search for a zone", atlas_query)
+	var results_scroll := ScrollContainer.new()
+	results_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	results_scroll.custom_minimum_size.y = 332 if wide else 300
+	directory.add_child(results_scroll)
+	atlas_results = column(results_scroll, 5)
+	find.text_changed.connect(func(value: String) -> void:
+		atlas_query = value
+		fill_atlas())
+	fill_atlas()
+
+func fill_atlas() -> void:
+	clear_group(atlas_results)
+	var ids := book.zones.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		return zone_name(a).naturalnocasecmp_to(zone_name(b)) < 0)
+	var featured := ["9", "363", "12", "14", "132", "154"]
+	if atlas_query.strip_edges().is_empty():
+		for id in featured:
+			ids.erase(id)
+		ids = featured + ids
+	var found := 0
+	for id in ids:
+		var zone: Dictionary = book.zones.get(id, {})
+		if zone.is_empty() or zone.name.length() < 2 or (not atlas_query.strip_edges().is_empty() and not zone.name.to_lower().contains(atlas_query.strip_edges().to_lower())):
+			continue
+		if not zone.npcs and not zone.quests and str(zone.map).is_empty():
+			continue
+		var button := action(atlas_results, "%s   ·   %d quests" % [zone.name, zone.quests], open_zone.bind(id), book.location == id)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		found += 1
+	if not found:
+		text(atlas_results, "No zones match your search.", 15, SOFT)
+
+func open_gallery(which: String) -> void:
+	gallery = which
+	refresh()
+
+func open_zone(id: String, return_to: String = "Atlas") -> void:
+	if not book.zones.has(id):
+		return
+	tab = "Atlas"
+	zone_return = return_to
+	stage = -1
+	gallery = ""
+	zone_id = id
+	quest_id = ""
+	contact = {}
+	contact_query = ""
+	contact_filter = "All contacts"
+	zone_panel = "Quests"
+	book.notice = ""
+	refresh()
+
+func back_to_atlas() -> void:
+	zone_id = ""
+	contact = {}
+	go(zone_return)
+
+func visible_contact(npc: Dictionary) -> bool:
+	return book.table_mode or book.met.has(str(int(npc.id))) or (book.location == zone_id and contact_quest_marker(npc) != "")
+
+func contact_quest_marker(npc: Dictionary) -> String:
+	if npc.end.any(func(id: Variant) -> bool: return book.quest_state(id) == "Ready"):
+		return "?"
+	if npc.start.any(func(id: Variant) -> bool: return book.quest_block(str(int(id))).is_empty()):
+		return "!"
+	return ""
+
+func zone_screen(parent: VBoxContainer) -> void:
+	var zone: Dictionary = book.zones[zone_id]
+	var data := book.zone_data(zone_id)
+	if not contact.is_empty():
+		contact_screen(parent)
+		return
+	var header := wood(parent, 10)
+	var strip := row(header, 9)
+	action(strip, "‹ Quest maps" if zone_return == "Journal" else "‹ Atlas", back_to_atlas)
+	var heading_box := column(strip, 2)
+	text(heading_box, zone.name, 29 if middle else 23, GOLD, true)
+	text(heading_box, CONTINENTS.get(int(zone.continent), "Azeroth"), 13, SOFT)
+	if not book.hero().is_empty() and book.location != zone_id:
+		action(strip if middle else header, "Travel here", travel_current, true)
+	var split := half(parent, true)
+	var chart := wood(split[0], 10)
+	var npcs: Array = data.get("npcs", []).duplicate()
+	if zone_id in ["9", "363"]:
+		var guide := 197 if zone_id == "9" else 3143
+		for index in range(npcs.size()):
+			if int(npcs[index].id) == guide:
+				npcs.push_front(npcs.pop_at(index))
+				break
+	var map_name: String = zone.map
+	var available_map := book.table_mode or book.visited.has(zone_id) or book.hero().is_empty()
+	if not available_map:
+		text(chart, "Visit this zone to unlock its map.", 16, SOFT)
+	elif not map_name.is_empty():
+		var pins := npcs if zone_return != "Journal" else npcs.filter(func(npc: Dictionary) -> bool: return not contact_quest_marker(npc).is_empty() or active_quest_contacts([npc]).size() > 0)
+		show_map(chart, map_name, pins)
+		
+	else:
+		show_map(chart, regional_map(int(zone.continent)), [])
+		text(chart, "Regional overview", 13, SOFT)
+	var list := wood(split[1], 10)
+	var tabs := row(list, 4)
+	var panels := ["Quests", "Contacts"]
+	if book.table_mode:
+		panels.append("Records")
+	if zone_panel not in panels:
+		zone_panel = "Quests"
+	for panel: String in panels:
+		var button := action(tabs, panel, show_zone_panel.bind(panel), zone_panel == panel)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 13)
+	match zone_panel:
+		"Contacts": zone_contacts(list, npcs)
+		"Records": zone_quest_records(list, data.get("quests", []))
+		_: active_zone_quests(list, npcs)
+
+func show_zone_panel(panel: String) -> void:
+	zone_panel = panel
+
+func regional_map(continent: int) -> String:
+	return {0: "easternkingdoms", 1: "kalimdor", 571: "northrend"}.get(continent, "world")
+	refresh(true)
+
+func active_quest_contacts(npcs: Array) -> Array:
+	var contacts := []
+	for npc: Dictionary in npcs:
+		for entry in npc.start + npc.end:
+			var progress: Dictionary = book.journal.get(str(int(entry)), {})
+			if progress.get("state", "") in ["Active", "Ready"]:
+				contacts.append(npc)
+				break
+	return contacts
+
+func active_zone_quests(parent: VBoxContainer, npcs: Array) -> void:
+	text(parent, "Quest givers & journal", 24, GOLD, true)
+	var entries := zone_list(parent)
+	for npc: Dictionary in npcs:
+		if not visible_contact(npc):
+			continue
+		var marker := contact_quest_marker(npc)
+		if not marker.is_empty():
+			action(entries, marker + "   " + npc.name, open_contact.bind(npc), marker == "?").alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var count := 0
+	for id in book.journal:
+		var record: Dictionary = book.journal[id]
+		var quest: Dictionary = book.quests.get(id, {})
+		if record.state not in ["Active", "Ready"] or quest.is_empty():
+			continue
+		if record.get("zone") != zone_id and not quest.get("zones", []).has(float(zone_id)):
+			continue
+		quest_link(entries, quest)
+		count += 1
+		if record.state == "Active" and not quest.objectives.is_empty():
+			for index in range(quest.objectives.size()):
+				var objective: Array = quest.objectives[index]
+				text(entries, "%d / %d  %s" % [quest_progress_value(record, index), objective[1], objective[0]], 13, SOFT)
+	if count == 0:
+		text(entries, "Your party has no active quests here.", 14, SOFT)
+		for npc: Dictionary in npcs:
+			if visible_contact(npc) and not npc.start.is_empty() and int(npc.id) in [197, 3143]:
+				action(entries, "Meet " + npc.name, open_contact.bind(npc), true)
+				return
+		action(entries, "Browse local contacts", show_zone_panel.bind("Contacts"))
+
+func zone_contacts(list: VBoxContainer, npcs: Array) -> void:
+	var header := row(list, 6)
+	var title := text(header, "Local contacts", 23, GOLD, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	action(header, "Filter", func() -> void:
+		contact_options = not contact_options
+		refresh(true), contact_options)
+	var find: LineEdit
+	if contact_options:
+		find = field(list, "Find a contact", contact_query)
+		var filters := ["All contacts", "Quest givers", "Vendors", "Trainers", "Met"]
+		select_option(list, filters, filters.find(contact_filter), func(index: int) -> void:
+			contact_filter = filters[index]
+			fill_contacts(npcs))
+	contact_results = zone_list(list)
+	if is_instance_valid(find):
+		find.text_changed.connect(func(value: String) -> void:
+			contact_query = value
+			fill_contacts(npcs))
+	fill_contacts(npcs)
+
+func zone_quest_records(parent: VBoxContainer, quests: Array) -> void:
+	text(parent, "Zone quest records", 24, GOLD, true)
+	var entries := zone_list(parent)
+	if quests.is_empty():
+		text(entries, "No quest records are assigned to this zone.", 14, SOFT)
+	for id in quests:
+		var quest: Dictionary = book.quests.get(str(int(id)), {})
+		if not quest.is_empty():
+			quest_link(entries, quest)
+
+func zone_list(parent: Node) -> VBoxContainer:
+	var results := ScrollContainer.new()
+	results.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	results.custom_minimum_size.y = clampf(size.y * 0.43, 130, 395) if wide else 182
+	parent.add_child(results)
+	return column(results, 5)
+
+func travel_current() -> void:
+	book.travel(zone_id)
+	book.notice = "Your party arrived in " + zone_name(zone_id) + "."
+	refresh(true)
+
+func clear_group(group: Node) -> void:
+	for child in group.get_children():
+		group.remove_child(child)
+		child.queue_free()
+
+func fill_contacts(npcs: Array) -> void:
+	clear_group(contact_results)
+	var found := 0
+	for npc: Dictionary in npcs:
+		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role).to_lower().contains(contact_query.strip_edges().to_lower())):
+			continue
+		match contact_filter:
+			"Quest givers":
+				if npc.start.is_empty() and npc.end.is_empty():
+					continue
+			"Vendors":
+				if not npc.role.contains("Vendor"):
+					continue
+			"Trainers":
+				if not npc.role.contains("Trainer"):
+					continue
+			"Met":
+				if not book.met.has(str(int(npc.id))):
+					continue
+		var label := ("!   " if not npc.start.is_empty() else "") + str(npc.name)
+		var button := action(contact_results, label, open_contact.bind(npc), int(npc.id) == 197)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.tooltip_text = npc.role
+		found += 1
+	if not found:
+		text(contact_results, "No matching contacts. The GM can reveal contacts from the zone directory.", 14, SOFT)
+
+func show_map(parent: Node, map_name: String, npcs: Array) -> void:
+	var image_texture := texture("res://assets/maps/%s.webp" % map_name)
+	if image_texture == null:
+		return
+	var current_area := world_zone if tab == "World" else zone_id
+	var key := tab + ":" + map_name + ":" + current_area
+	var view := MapView.new()
+	view.name = "InteractiveMap"
+	view.map_texture = image_texture
+	view.pin_font = reading_font
+	var saved: Array = map_positions.get(key, [1.0, Vector2(0.5, 0.5)])
+	view.zoom = saved[0]
+	view.center_uv = saved[1]
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.custom_minimum_size.y = clampf(size.y * (0.47 if wide else 0.32), 166.0, 480.0) if map_name != gallery else clampf(size.y * 0.60, 170.0, 670.0)
+	for npc: Dictionary in npcs:
+		if not visible_contact(npc) or (npc.start.is_empty() and npc.end.is_empty()):
+			continue
+		var coordinates: Array = npc.pin
+		if int(npc.id) == 197 and map_name == "northshire":
+			coordinates = [0.33, 0.55]
+		if coordinates.size() == 2:
+			view.pins.append({"uv": Vector2(coordinates[0], coordinates[1]), "contact": npc})
+	parent.add_child(view)
+	view.pin_selected.connect(open_contact)
+	var tools := row(parent, 5)
+	if short_window:
+		parent.move_child(tools, view.get_index())
+	var zoom_out := action(tools, "−", func() -> void: view.change_zoom(1.0 / 1.3, view.size * 0.5))
+	var zoom_in := action(tools, "+", func() -> void: view.change_zoom(1.3, view.size * 0.5))
+	var reset := action(tools, "Fit", view.fit_map)
+	zoom_out.tooltip_text = "Zoom out"
+	zoom_in.tooltip_text = "Zoom in"
+	reset.tooltip_text = "Fit the whole map"
+	for tool in [zoom_out, zoom_in, reset]:
+		tool.custom_minimum_size.x = 43
+	var percent := text(tools, "%d%%" % roundi(view.zoom * 100), 13, GOLD)
+	percent.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if not short_window:
+		var instructions := text(tools, "Drag · Pinch or scroll" if wide else "Drag to move", 12, SOFT)
+		instructions.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	view.view_changed.connect(func(factor: float, center: Vector2) -> void:
+		map_positions[key] = [factor, center]
+		percent.text = "%d%%" % roundi(factor * 100))
+	var surface_frame: Control = parent.get_parent()
+	corner_trim(surface_frame)
+
+func open_contact(npc: Dictionary) -> void:
+	contact = npc
+	quest_id = ""
+	refresh()
+
+func contact_screen(parent: VBoxContainer) -> void:
+	var split := half(parent)
+	var conversation := paper(split[0])
+	var nav := flow(conversation)
+	action(nav, "‹  " + zone_name(zone_id), func() -> void:
+		contact = {}
+		refresh())
+	if not book.hero().is_empty() and book.location != zone_id:
+		action(nav, "Travel to " + zone_name(zone_id), travel_current, true)
+	text(conversation, contact.name, 32, INK, true)
+	text(conversation, contact.role, 14, INK)
+	rule(conversation, INK)
+	if not str(contact.greeting).is_empty():
+		text(conversation, ChronicleScript.dialogue(contact.greeting, book.hero()), 17, INK)
+	if not book.met.has(str(int(contact.id))):
+		action(conversation, "Record meeting", func() -> void:
+			book.meet(contact)
+			book.notice = "%s is now visible in Player view." % contact.name
+			refresh(true), true)
+	else:
+		text(conversation, "Met by the party", 14, INK)
+	var board := wood(split[1])
+	text(board, "Quests", 25, GOLD, true)
+	var count := 0
+	for id in contact.start:
+		var quest: Dictionary = book.quests.get(str(int(id)), {})
+		if not quest.is_empty() and can_see_quest(quest) and book.quest_state(id) != "Completed":
+			quest_link(board, quest, "?   " if book.quest_state(id) == "Ready" and contact.end.has(id) else "!   " if book.quest_state(id).is_empty() else "")
+			count += 1
+	for id in contact.end:
+		var key := str(int(id))
+		if not contact.start.has(id) and book.quest_state(id) in ["Active", "Ready"]:
+			quest_link(board, book.quests[key], "?   ")
+			count += 1
+	if not count:
+		text(board, "No quests available from this contact.", 15, SOFT)
+	if str(contact.role).contains("Trainer") and not book.hero().is_empty():
+		action(conversation, "Train with this expert", tabletop.open_training, true).disabled = book.location != zone_id
+	if not contact.shop.is_empty():
+		var shop := wood(parent)
+		text(shop, "Vendor stock", 26, GOLD, true)
+		for id in contact.shop:
+			var key := str(int(id))
+			var info: Dictionary = book.items[key]
+			if info.buy <= 0:
+				continue
+			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.coin_text(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
+			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
+
+func buy_item(key: String) -> void:
+	if book.buy(key):
+		book.notice = "Bought " + book.items[key].name + "."
+	refresh(true)
+
+func can_see_quest(quest: Dictionary) -> bool:
+	var id := str(int(quest.id))
+	return book.journal.has(id) or (book.hero().is_empty() and not quest.get("disabled", false)) or book.quest_block(id).is_empty()
+
+func quest_link(parent: Node, quest: Dictionary, marker: String = "") -> void:
+	var id := str(int(quest.id))
+	var entry: Dictionary = book.journal.get(id, {})
+	var mark := str(entry.state) if not entry.is_empty() else ("VoiceOver" if "accept" in quest.voice else "")
+	var button := action(parent, marker + quest.title + ("   ·   " + mark if not mark.is_empty() else ""), open_quest.bind(id), entry.get("state") == "Ready")
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+func journal(parent: VBoxContainer) -> void:
+	var header := wood(parent)
+	heading(header, "Quest maps", "Open a zone map to follow your party’s quests.")
+	var filters := flow(header)
+	if book.zones.has(book.location):
+		action(filters, "Local map · " + zone_name(book.location), open_zone.bind(book.location, "Journal"), true)
+	for status in ["Open", "Active", "Ready", "Completed"]:
+		action(filters, status, set_journal_filter.bind(status), journal_filter == status)
+	if book.journal.is_empty():
+		var empty := paper(parent)
+		text(empty, "No quests recorded", 26, INK, true)
+		text(empty, "Meet a quest giver in the atlas to add your first objective.", 16, INK)
+		action(empty, "Open the atlas", go.bind("Atlas"), true)
+		return
+	var groups := {}
+	var layout := half(parent, true)
+	for id in book.journal:
+		var record: Dictionary = book.journal[id]
+		if (journal_filter == "Open" and record.state not in ["Active", "Ready"]) or (journal_filter != "Open" and record.state != journal_filter):
+			continue
+		if not book.quests.has(id):
+			continue
+		var zone: String = record.get("zone", "9")
+		if not groups.has(zone):
+			if groups.is_empty():
+				var chart := wood(layout[0], 10)
+				text(chart, zone_name(zone), 26, GOLD, true)
+				var map_name: String = book.zones.get(zone, {}).get("map", "")
+				show_map(chart, regional_map(int(book.zones.get(zone, {}).get("continent", -1))) if map_name.is_empty() else map_name, [])
+				action(chart, "Open " + zone_name(zone), open_zone.bind(zone, "Journal"), true)
+			groups[zone] = wood(layout[1])
+			text(groups[zone], zone_name(zone), 26, GOLD, true)
+			action(groups[zone], "Open zone map", open_zone.bind(zone, "Journal"), true)
+		quest_link(groups[zone], book.quests[id])
+	if groups.is_empty():
+		text(header, "There are no quests with this status.", 14, SOFT)
+
+func set_journal_filter(value: String) -> void:
+	journal_filter = value
+	refresh()
+
+func open_quest(id: String) -> void:
+	if quest_id != id and not playing.is_empty():
+		audio.stop()
+		playing = ""
+	quest_id = id
+	reward_choice = -1
+	refresh()
+
+func at_quest_contact(quest: Dictionary, relation: String) -> bool:
+	if contact.is_empty() or book.location != zone_id:
+		return false
+	return contact.get(relation, []).has(float(quest.id)) or contact.get(relation, []).has(int(quest.id))
+
+func return_to_quest_contact(quest: Dictionary, relation: String) -> void:
+	for npc: Dictionary in book.zone_data(book.location).get("npcs", []):
+		if npc.get(relation, []).has(quest.id):
+			open_zone(book.location, "Journal")
+			open_contact(npc)
+			return
+	for area in quest.get("zones", []):
+		var id := str(int(area))
+		for npc: Dictionary in book.zone_data(id).get("npcs", []):
+			if npc.get(relation, []).has(quest.id):
+				open_zone(id, "Journal")
+				open_contact(npc)
+				return
+	open_zone(book.location, "Journal")
+
+func quest_page(parent: VBoxContainer) -> void:
+	var quest: Dictionary = book.quests[quest_id]
+	var entry: Dictionary = book.journal.get(quest_id, {})
+	var status: String = entry.get("state", "Available")
+	var title := wood(parent, 12)
+	var bar := flow(title)
+	action(bar, "‹  " + ("Journal" if tab == "Journal" else "Quest board" if contact.is_empty() else str(contact.name)), func() -> void:
+		quest_id = ""
+		refresh())
+	var phase := "accept" if status == "Available" else "complete" if status == "Completed" else "progress"
+	var speaker: String = contact.get("name", entry.get("completion_speaker", " / ".join(quest.from if phase == "accept" else quest.to)))
+	var shown_status := "Locked" if status == "Available" and not book.quest_block(quest_id).is_empty() else status
+	var crest := row(title, 10)
+	text(crest, "!" if shown_status == "Available" else "?" if status == "Ready" else "✓" if status == "Completed" else "◇", 35, GOLD, true)
+	heading(column(crest, 2), quest.title, shown_status + ("   ·   " + speaker if not speaker.is_empty() else ""))
+	var split := half(parent, true)
+	var letter := paper(split[0])
+	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Quest complete"}[phase], 26, INK, true)
+	rule(letter, INK)
+	var source: String = quest.get({"accept": "dialogue", "progress": "progress", "complete": "finish"}[phase], "")
+	if source.is_empty() and phase == "accept":
+		source = quest.brief
+	text(letter, ChronicleScript.dialogue(source, book.hero()), 17, INK)
+	var actions := flow(letter)
+	var clip := voice_clip(quest, phase)
+	if not clip.is_empty():
+		var player := action(actions, "Stop voice" if playing == clip else {"accept": "Play quest voice", "progress": "Play progress voice", "complete": "Play turn-in voice"}[phase], toggle_voice.bind(clip), true)
+		player.disabled = not book.audio_enabled
+	elif not source.is_empty():
+		text(actions, "VoiceOver unavailable for this dialogue.", 13, INK)
+	var board := wood(split[1])
+	text(board, "Objectives", 26, GOLD, true)
+	if not str(quest.brief).is_empty():
+		text(board, ChronicleScript.dialogue(quest.brief, book.hero()), 15)
+	if not quest.to.is_empty():
+		text(board, "Return to " + " / ".join(quest.to), 14, SOFT)
+	if not entry.is_empty():
+		for index in range(quest.objectives.size()):
+			var objective: Array = quest.objectives[index]
+			var counts := row(board, 5)
+			var label := text(counts, "%s\n%d / %d" % [objective[0], quest_progress_value(entry, index), objective[1]], 14)
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if status == "Active":
+				var minus := action(counts, "−", progress_quest.bind(index, -1))
+				minus.custom_minimum_size.x = 44
+				minus.disabled = quest_progress_value(entry, index) <= 0
+				var plus := action(counts, "+", progress_quest.bind(index, 1))
+				plus.custom_minimum_size.x = 44
+				plus.disabled = quest_progress_value(entry, index) >= int(objective[1])
+	rule(board)
+	text(board, "Rewards", 26, GOLD, true)
+	for reward in quest.rewards:
+		reward_line(board, reward, -1)
+	if not quest.choices.is_empty():
+		text(board, "Choose one reward at turn-in", 14, SOFT)
+		for index in range(quest.choices.size()):
+			reward_line(board, quest.choices[index], index)
+	if int(quest.money) > 0:
+		text(board, ChronicleScript.coin_text(quest.money), 16, GOLD)
+	if int(quest.cost) > 0:
+		text(board, "Turn-in cost: " + ChronicleScript.coin_text(quest.cost), 15, SOFT)
+	if quest.rewards.is_empty() and quest.choices.is_empty() and quest.money == 0:
+		text(board, "No item or coin reward listed.", 14, SOFT)
+	var controls := wood(root, 6) if (not wide or short_window) and status != "Completed" else board
+	quest_actions(controls, quest, entry, status)
+
+func quest_actions(board: VBoxContainer, quest: Dictionary, entry: Dictionary, status: String) -> void:
+	match status:
+		"Available":
+			var blocked := book.quest_block(quest_id)
+			if not blocked.is_empty():
+				text(board, blocked, 14, SOFT)
+			elif not contact.is_empty() and book.location != zone_id:
+				action(board, "Travel to " + zone_name(zone_id), travel_current, true)
+			elif not at_quest_contact(quest, "start") and not book.has_quest_offer_item(quest):
+				action(board, "Find quest giver", return_to_quest_contact.bind(quest, "start"), true)
+			else:
+				var options := flow(board)
+				action(options, "Accept quest", accept_quest, true)
+				action(options, "Decline", func() -> void:
+					quest_id = ""
+					refresh())
+		"Active":
+			var ready := action(board, "Mark ready for turn-in", ready_quest, true)
+			ready.disabled = not book.objectives_met(quest_id)
+		"Ready":
+			if wide and not short_window and not book.hero().is_empty():
+				text(board, "Reward recipient: " + book.hero().name, 14, SOFT)
+			if not contact.is_empty() and book.location != zone_id:
+				action(board, "Travel to " + zone_name(zone_id), travel_current, true)
+			elif at_quest_contact(quest, "end") or (quest.get("end_contacts", []).is_empty() and quest.get("to", []).is_empty()):
+				action(board, "Complete quest", finish_quest, true).disabled = not quest.choices.is_empty() and reward_choice < 0
+			else:
+				action(board, "Find turn-in contact", return_to_quest_contact.bind(quest, "end"), true)
+			action(board, "Return to objectives", func() -> void:
+				book.journal[quest_id].state = "Active"
+				book.save()
+				refresh(true))
+		"Completed":
+			text(board, "Turned in by %s." % entry.get("recipient", "the party"), 14, GREEN)
+			var next_id := str(int(quest.get("next", 0)))
+			if book.quests.has(next_id) and book.quest_block(next_id).is_empty():
+				var next_quest: Dictionary = book.quests[next_id]
+				action(board, "Next quest · " + next_quest.title, open_quest.bind(next_id), true)
+
+func reward_line(parent: Node, reward: Array, index: int) -> void:
+	var id := str(int(reward[0]))
+	var item: Dictionary = book.items.get(id, {})
+	if item.is_empty():
+		return
+	var title := "%s ×%d" % [item.name, reward[1]]
+	if index >= 0 and book.journal.get(quest_id, {}).get("state", "") == "Ready":
+		var button := action(parent, title, choose_reward.bind(index), reward_choice == index, icon_path(item.icon))
+		button.tooltip_text = item_tooltip(item)
+	else:
+		var line := row(parent, 8)
+		picture(line, icon_path(item.icon), Vector2(31, 31))
+		var label := text(line, title, 14, item_color(item, true))
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.tooltip_text = item_tooltip(item)
+		label.mouse_filter = Control.MOUSE_FILTER_STOP
+
+func choose_reward(index: int) -> void:
+	reward_choice = index
+	refresh(true)
+
+func voice_clip(quest: Dictionary, phase: String) -> String:
+	var variants: Dictionary = quest.get("voices", {}).get(phase, {})
+	if variants.is_empty():
+		return "%d-%s" % [int(quest.id), phase] if phase in quest.get("voice", []) else ""
+	var disputed: Dictionary = book.voice_review.get(str(int(quest.id)), {})
+	if phase == "complete":
+		var recorded: String = book.journal.get(str(int(quest.id)), {}).get("completion_voice", "")
+		if variants.values().has(recorded) and not disputed.has(recorded):
+			return recorded
+	var speaker: String = contact.get("voice_model", "")
+	var address: String = book.hero().get("gender", "male")
+	var address_key := "f" if address == "female" else "m"
+	for key in [speaker, address_key, "default"]:
+		var clip: String = variants.get(key, "")
+		if not clip.is_empty() and not disputed.has(clip):
+			return clip
+	return ""
+
+func toggle_voice(clip: String) -> void:
+	if not book.audio_enabled:
+		return
+	if playing == clip:
+		audio.stop()
+		playing = ""
+	else:
+		if not play_clip(clip):
+			book.notice = "This voice recording could not be loaded."
+	refresh(true)
+
+func play_clip(clip: String) -> bool:
+	if clip.is_empty() or not book.audio_enabled:
+		return false
+	var recording := quest_audio(clip)
+	if recording == null:
+		return false
+	audio.stream = recording
+	audio.play()
+	playing = clip
+	return true
+
+func quest_audio(clip: String) -> AudioStream:
+	if voice_archive == null and FileAccess.file_exists("res://assets/quest_voice.zip"):
+		var archive := ZIPReader.new()
+		if archive.open("res://assets/quest_voice.zip") == OK:
+			voice_archive = archive
+	if voice_archive != null and voice_archive.file_exists(clip + ".mp3"):
+		return AudioStreamMP3.load_from_buffer(voice_archive.read_file(clip + ".mp3"))
+	var path := "res://assets/voice/%s.mp3" % clip
+	return load(path) as AudioStream if ResourceLoader.exists(path) else null
+
+func _audio_finished() -> void:
+	playing = ""
+	if not quest_id.is_empty():
+		refresh(true)
+
+func quest_progress_value(entry: Dictionary, index: int) -> int:
+	var values: Array = entry.get("progress", [])
+	return int(values[index]) if index < values.size() else 0
+
+func progress_quest(index: int, delta: int) -> void:
+	var maximum: int = int(book.quests[quest_id].objectives[index][1])
+	var entry: Dictionary = book.journal[quest_id]
+	while index >= entry.progress.size():
+		entry.progress.append(0)
+	entry.progress[index] = clampi(quest_progress_value(entry, index) + delta, 0, maximum)
+	book.save()
+	refresh(true)
+
+func accept_quest() -> void:
+	var quest: Dictionary = book.quests[quest_id]
+	if (at_quest_contact(quest, "start") or book.has_quest_offer_item(quest)) and book.accept(quest_id):
+		if not contact.is_empty():
+			book.meet(contact)
+		book.notice = "Quest added to the party journal."
+	refresh(true)
+
+func ready_quest() -> void:
+	if not book.objectives_met(quest_id):
+		return
+	book.journal[quest_id].state = "Ready"
+	book.save()
+	refresh(true)
+
+func finish_quest() -> void:
+	var quest: Dictionary = book.quests[quest_id]
+	if not at_quest_contact(quest, "end") and not quest.get("to", []).is_empty():
+		return
+	var clip := voice_clip(quest, "complete")
+	if book.finish(quest_id, reward_choice, clip, contact.get("name", "")):
+		var rewarded: bool = not quest.rewards.is_empty() or not quest.choices.is_empty() or int(quest.money) > 0
+		book.notice = "Quest rewards added to " + book.hero().name + "’s pack." if rewarded else "Quest completed."
+		audio.stop()
+		playing = ""
+		play_clip(clip)
+	refresh(true)
+
+func inventory(parent: VBoxContainer) -> void:
+	var header := wood(parent)
+	var member := book.hero()
+	heading(header, "Equipment & backpack")
+	if member.is_empty():
+		action(header, "Create a hero", begin_creation, true)
+		return
+	var modes := row(header, 5)
+	for mode in ["Backpack", "Equipment", "Collections", "Library"]:
+		var tab_button := action(modes, mode, set_inventory_mode.bind(mode), inventory_mode == mode)
+		tab_button.size_flags_horizontal = SIZE_EXPAND_FILL
+		tab_button.add_theme_font_size_override("font_size", 12 if not middle else 15)
+	text(header, "%s  ·  %d / %d slots  ·  %s" % [member.name, book.slot_use(member.bag), book.bag_capacity(member), ChronicleScript.coin_text(member.coin)], 15, SOFT)
+	if inventory_mode == "Library":
+		tabletop.library(parent, member)
+		return
+	if book.slot_use(member.bag, member.equip) > book.bag_capacity(member):
+		text(header, "Over capacity. Transfer or drop gear to make room.", 14, Color("#ffc1a8"))
+	var split := half(parent, true)
+	match inventory_mode:
+		"Equipment":
+			equipment_panel(wood(split[0]), member)
+		"Collections":
+			collections_panel(wood(split[0]), member)
+		_:
+			bag_panel(wood(split[0]), member)
+	var info := paper(split[1])
+	if selected_stack >= 0 and selected_stack < member.bag.size() and inventory_mode == "Backpack":
+		var stack: Dictionary = member.bag[selected_stack]
+		var item: Dictionary = book.items[stack.id]
+		item_details(info, item, int(stack.qty))
+		var buttons := flow(info)
+		action(buttons, "Cancel move" if moving_stack == selected_stack else "Move stack", arm_stack_move.bind(selected_stack), moving_stack == selected_stack)
+		for slot in ChronicleScript.EQUIP_SLOTS.get(int(item.type), []):
+			var verb := "Replace" if member.equip.has(slot) else "Equip"
+			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true)
+		if stack.id == "6948":
+			action(buttons, "Hearth to camp", hearth_home, true)
+		if int(item["class"]) == 0:
+			action(buttons, "Use one", use_supply, true)
+		if int(item.get("collection", 0)):
+			action(buttons, "Learn", learn_collectible, true)
+		if int(item.sell) > 0:
+			action(buttons, "Sell for " + ChronicleScript.coin_text(item.sell), sell_supply)
+		action(buttons, "Discard one", confirm_discard)
+		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
+			action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
+		tabletop.transfer_picker(info, member, selected_stack)
+	elif not selected_slot.is_empty() and member.equip.has(selected_slot) and inventory_mode == "Equipment":
+		item_details(info, book.items[member.equip[selected_slot]], 1)
+		action(info, "Unequip " + ChronicleScript.SLOT_NAMES[selected_slot], unequip_item, true)
+		tabletop.transfer_picker(info, member, -1, selected_slot)
+	else:
+		text(info, "Item details", 28, INK, true)
+		text(info, "Select an item to see its quality, tabletop effects, and actions.", 16, INK)
+	if book.table_mode:
+		loot_panel(wood(parent), member)
+
+func set_inventory_mode(value: String) -> void:
+	inventory_mode = value
+	moving_stack = -1
+	selected_slot = ""
+	selected_stack = -1
+	refresh()
+
+func item_color(item: Dictionary, dark_background: bool) -> Color:
+	var quality := clampi(int(item.quality), 0, ChronicleScript.RARITY_COLORS.size() - 1)
+	if dark_background:
+		return Color(ChronicleScript.RARITY_COLORS[quality])
+	return Color(["#654a3d", "#452c1a", "#275e27", "#114e85", "#65348a", "#9f410d", "#6e4b05", "#155f61"][quality])
+
+func item_tooltip(item: Dictionary) -> String:
+	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
+	var type_name: String = tabletop.item_category(item)
+	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
+	var slots: Array = ChronicleScript.EQUIP_SLOTS.get(int(item.type), [])
+	if not slots.is_empty():
+		var names := PackedStringArray()
+		for slot: String in slots:
+			names.append(ChronicleScript.SLOT_NAMES[slot])
+		lines.append("Fits " + " / ".join(names))
+	var actor := book.hero()
+	var dice := book.item_dice(item, actor)
+	if int(item.damage):
+		lines.append("Attack %dd%d · exploding" % [dice.y, dice.x])
+	if int(item.armor):
+		lines.append("Reduction %dd%d" % [dice.y, dice.x])
+	if not str(item.bonus).is_empty():
+		lines.append("+1 " + str(item.bonus) + " while equipped")
+	if int(item.bag):
+		lines.append("%d additional item slots" % item.bag)
+	if int(item.get("collection", 0)) == 5:
+		lines.append("Learn to add this mount to Collections.")
+	elif int(item.get("collection", 0)) == 2:
+		lines.append("Learn to add this companion to Collections.")
+	if int(item.get("stack", 1)) > 1:
+		lines.append("Stack limit %d" % item.stack)
+	var source_stats := PackedStringArray()
+	for stat: Array in item.get("stats", []):
+		source_stats.append("%+d %s" % [stat[1], stat[0]])
+	if not source_stats.is_empty():
+		lines.append("WoW stats · " + "  /  ".join(source_stats))
+	var requirements: Array = item.get("requirements", []).duplicate()
+	if int(item.get("statReq", 0)):
+		requirements.push_front("%s %d" % [item.get("stat", "Strength"), item.statReq])
+	if not requirements.is_empty():
+		lines.append("Requires " + " · ".join(requirements))
+	if not str(item.description).is_empty():
+		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
+		lines.append(Rules.formula(item.description, score))
+	if int(item.get("sell", 0)) > 0:
+		lines.append("Vendor value " + ChronicleScript.coin_text(item.sell))
+	return "\n".join(lines)
+
+func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
+	var head := row(parent)
+	picture(head, icon_path(item.icon), Vector2(56, 56))
+	var titles := column(head, 3)
+	text(titles, item.name, 24, item_color(item, false), true)
+	text(titles, "%s  ·  ×%d" % [ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)], quantity], 14, INK)
+	var lines := item_tooltip(item).split("\n")
+	if lines.size() > 2:
+		text(parent, "\n".join(lines.slice(2)), 15, INK)
+	var quest_key := str(int(item.get("starts_quest", 0)))
+	if book.quests.has(quest_key) and not book.journal.has(quest_key):
+		action(parent, "Read quest offer", open_quest.bind(quest_key), true)
+
+func bag_panel(parent: Node, member: Dictionary) -> void:
+	book.place_bag_stacks(member)
+	var pockets := row(parent, 4)
+	for container in range(5):
+		var worn: Dictionary = {} if container == 0 else book.items.get(member.equip.get(ChronicleScript.BAG_KEYS[container - 1], ""), {})
+		var label: String = "Backpack" if container == 0 else worn.get("name", "Empty bag slot %d" % container)
+		var path: String = "res://assets/backpack.png" if container == 0 else icon_path(worn.get("icon", "inv_misc_bag_07"))
+		var cap := book.container_size(member, container)
+		var selector := action(pockets, "", select_bag_container.bind(container), backpack_index == container, path)
+		selector.name = "BagTab%d" % container
+		selector.size_flags_horizontal = SIZE_EXPAND_FILL
+		selector.custom_minimum_size = Vector2(43, 47)
+		selector.accessibility_name = "%s · %d slots" % [label, cap]
+		selector.tooltip_text = selector.accessibility_name
+		if cap == 0 and backpack_index != container:
+			selector.modulate = Color("#a69282")
+		bag_input.register_container(selector, container)
+
+	var title := row(parent)
+	var equipped: Dictionary = {} if backpack_index == 0 else book.items.get(member.equip.get(ChronicleScript.BAG_KEYS[backpack_index - 1], ""), {})
+	var bag_name: String = "Backpack" if backpack_index == 0 else equipped.get("name", "Bag slot %d" % backpack_index)
+	var capacity := book.container_size(member, backpack_index)
+	var label := text(title, bag_name, 25, GOLD, true)
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	var count := 0
+	for stack: Dictionary in member.bag:
+		var slot := int(stack.get("slot", -1))
+		if slot >= 0 and slot / ChronicleScript.BAG_STRIDE == backpack_index:
+			count += 1
+	var counter := text(title, "%d / %d" % [count, capacity], 14, SOFT)
+	counter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if capacity == 0:
+		text(parent, "Equip a bag here to unlock its slots.", 15, SOFT)
+		return
+	text(parent, "Choose a destination slot." if moving_stack >= 0 else "Drag items to move them. On touch, hold, then drag.", 13, SOFT)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	parent.add_child(grid)
+	for index in range(capacity):
+		var address := book.container_address(backpack_index, index)
+		bag_cell(grid, member, book.stack_at(member, address), address)
+	if backpack_index == 0:
+		var overflow: Array[int] = []
+		for index in range(member.bag.size()):
+			if int(member.bag[index].get("slot", -1)) < 0:
+				overflow.append(index)
+		if not overflow.is_empty():
+			text(parent, "Overflow", 19, GOLD, true)
+			var extra := flow(parent, 4)
+			for index in overflow:
+				bag_cell(extra, member, index, -1)
+	var money := row(parent, 6)
+	picture(money, icon_path("inv_misc_coin_01"), Vector2(23, 23))
+	text(money, ChronicleScript.coin_text(member.coin), 16, GOLD)
+
+func bag_cell(parent: Node, member: Dictionary, index: int, address: int) -> void:
+	var stack: Dictionary = {} if index < 0 else member.bag[index]
+	var item: Dictionary = book.items.get(stack.get("id", ""), {})
+	var label := str(stack.qty) if not stack.is_empty() and stack.qty > 1 else ""
+	var cell := action(parent, label, tap_bag_slot.bind(index, address), index == selected_stack and index >= 0, icon_path(item.icon) if not item.is_empty() else "")
+	cell.name = "BagCell%d" % address if address >= 0 else "Overflow%d" % index
+	cell.accessibility_name = "Empty backpack slot" if item.is_empty() else item.name
+	cell.custom_minimum_size = Vector2(57, 57)
+	cell.add_theme_constant_override("icon_max_width", 37)
+	var border := Color("#876244") if item.is_empty() else item_color(item, true) if int(item.quality) > 1 else Color("#ac8051")
+	cell.add_theme_stylebox_override("normal", box(Color("#2d1b13"), GOLD if (index == moving_stack or index == selected_stack) and index >= 0 else border, 5, 2, 4))
+	bag_input.register_slot(cell, index, address)
+
+func select_bag_container(container: int) -> void:
+	backpack_index = container
+	if moving_stack < 0:
+		selected_stack = -1
+	refresh(true)
+
+func tap_bag_slot(index: int, address: int) -> void:
+	if moving_stack >= 0:
+		if moving_stack == index:
+			arm_stack_move(index)
+		elif address >= 0:
+			drop_bag_stack(moving_stack, address)
+		return
+	if index >= 0:
+		select_stack(index)
+
+func arm_stack_move(index: int) -> void:
+	moving_stack = -1 if moving_stack == index else index
+	refresh(true)
+
+func drop_on_bag_tab(index: int, container: int) -> void:
+	var member := book.hero()
+	if member.is_empty() or index < 0 or index >= member.bag.size():
+		return
+	if container > 0 and book.container_size(member, container) == 0:
+		var item: Dictionary = book.items.get(member.bag[index].id, {})
+		if int(item.get("bag", 0)) > 0 and book.equip(index, ChronicleScript.BAG_KEYS[container - 1]):
+			backpack_index = container
+			selected_stack = -1
+			moving_stack = -1
+			refresh(true)
+		return
+	drop_bag_stack(index, book.free_address(member, container))
+
+func drop_bag_stack(index: int, address: int) -> void:
+	var member := book.hero()
+	if member.is_empty():
+		return
+	if address < 0:
+		book.notice = "That bag has no empty slots."
+	elif book.move_stack(member, index, address):
+		backpack_index = address / ChronicleScript.BAG_STRIDE
+		selected_stack = book.stack_at(member, address)
+	moving_stack = -1
+	refresh(true)
+
+func equipment_panel(parent: Node, member: Dictionary) -> void:
+	text(parent, "Paper doll", 26, GOLD, true)
+	var doll := row(parent, 6) if middle else null
+	var left: VBoxContainer
+	var right: VBoxContainer
+	if doll != null:
+		left = column(doll, 5)
+		var portrait := column(doll, 8)
+		picture(portrait, portrait_path(member.portrait), Vector2(64, 120))
+		var desc := text(portrait, member.race + "\n" + member["class"], 16, SOFT, true)
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		right = column(doll, 5)
+	else:
+		picture(parent, portrait_path(member.portrait), Vector2(64, 86))
+		left = column(parent, 5)
+		right = column(parent, 5)
+	for key in ChronicleScript.SLOT_NAMES:
+		var group := left if ["head", "neck", "shoulders", "chest", "shirt", "wrists", "hands", "main", "off", "bag1", "bag2"].has(key) else right
+		var item: Dictionary = book.items.get(member.equip.get(key, ""), {})
+		var button := action(group, ChronicleScript.SLOT_NAMES[key] + ("  ·  " + item.name if not item.is_empty() else ""), select_equip.bind(key), selected_slot == key, icon_path(item.icon) if not item.is_empty() else "")
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.disabled = item.is_empty()
+		if not item.is_empty():
+			button.tooltip_text = item_tooltip(item)
+
+func collections_panel(parent: Node, member: Dictionary) -> void:
+	for group in ["mounts", "pets"]:
+		text(parent, "Mounts" if group == "mounts" else "Companions", 25, GOLD, true)
+		if member.get(group, []).is_empty():
+			text(parent, "Your collection is empty.", 14, SOFT)
+		for id in member.get(group, []):
+			var item: Dictionary = book.items.get(id, {})
+			if not item.is_empty():
+				var line := row(parent)
+				picture(line, icon_path(item.icon), Vector2(36, 36))
+				text(line, item.name, 16, item_color(item, true))
+
+func loot_panel(parent: Node, member: Dictionary) -> void:
+	text(parent, "Game Master loot", 24, GOLD, true)
+	var lookup := field(parent, "Search the item catalog (2 or more characters)", "")
+	var results := column(parent, 5)
+	lookup.text_changed.connect(func(query: String) -> void:
+		clear_group(results)
+		var needle := query.strip_edges().to_lower()
+		if needle.length() < 2:
+			return
+		var count := 0
+		for id in book.items:
+			var item: Dictionary = book.items[id]
+			if not item.name.to_lower().contains(needle):
+				continue
+			var button := action(results, "Give " + item.name, give_loot.bind(id), false, icon_path(item.icon))
+			button.tooltip_text = item_tooltip(item)
+			count += 1
+			if count == 12:
+				break
+		if count == 0:
+			text(results, "No matching items.", 14, SOFT))
+	var coins := row(parent)
+	var amount := SpinBox.new()
+	amount.max_value = 10000000
+	amount.custom_minimum_size = Vector2(115, 44)
+	coins.add_child(amount)
+	action(coins, "Grant copper", func() -> void:
+		member.coin += int(amount.value)
+		book.save()
+		book.notice = "Party treasure recorded."
+		refresh(true))
+
+func give_loot(id: String) -> void:
+	var member := book.hero()
+	var bag: Array = member.bag.duplicate(true)
+	book.receive(bag, id, 1)
+	if book.slot_use(bag, member.equip) > book.bag_capacity(member):
+		book.notice = "Your backpack is full."
+	else:
+		member.bag = bag
+		book.notice = book.items[id].name + " added to the backpack."
+		book.save()
+	refresh(true)
+
+func select_stack(index: int) -> void:
+	selected_stack = index
+	refresh(true)
+
+func select_equip(slot: String) -> void:
+	selected_slot = slot
+	refresh(true)
+
+func equip_item(slot: String) -> void:
+	if book.equip(selected_stack, slot):
+		selected_stack = -1
+		selected_slot = slot
+		inventory_mode = "Equipment"
+		book.notice = "Equipment changed."
+	refresh(true)
+
+func unequip_item() -> void:
+	if book.unequip(selected_slot):
+		selected_slot = ""
+		book.notice = "Item returned to the backpack."
+	refresh(true)
+
+func sell_supply() -> void:
+	var member := book.hero()
+	var item: Dictionary = book.items[member.bag[selected_stack].id]
+	member.coin += int(item.sell)
+	remove_supply("Sold " + item.name + ".")
+
+func hearth_home() -> void:
+	var destination: String = book.hero().get("hearth", book.location)
+	book.travel(destination)
+	open_zone(destination)
+
+func confirm_discard() -> void:
+	var member := book.hero()
+	var item: Dictionary = book.items[member.bag[selected_stack].id]
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Discard item"
+	dialog.dialog_text = "Discard one %s?" % item.name
+	dialog.ok_button_text = "Discard"
+	dialog.confirmed.connect(discard_supply)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
+
+func discard_supply() -> void:
+	remove_supply("Item discarded.")
+
+func use_supply() -> void:
+	var member := book.hero()
+	var stack: Dictionary = member.bag[selected_stack]
+	var item: Dictionary = book.items[stack.id]
+	var heal := 0
+	if int(item.get("subclass", 0)) in [5, 7] or stack.id in ["117", "4540", "4604", "2070"]:
+		heal = mini(book.max_health(member) - int(member.hp), 2 + int(item.quality))
+		Rules.adjust_hp(member, heal, book.max_health(member))
+	remove_supply("Used %s%s." % [item.name, " and restored %d health" % heal if heal > 0 else ""])
+
+func learn_collectible() -> void:
+	var member := book.hero()
+	var id: String = member.bag[selected_stack].id
+	var item: Dictionary = book.items[id]
+	var group := "mounts" if int(item.collection) == 5 else "pets"
+	if member[group].has(id):
+		book.notice = "You already know this collectible."
+		refresh(true)
+		return
+	member[group].append(id)
+	remove_supply("Collected " + item.name + ".")
+
+func remove_supply(message: String) -> void:
+	book.remove(book.hero().bag, selected_stack)
+	selected_stack = -1
+	book.notice = message
+	book.save()
+	refresh(true)
+
+func select_hero(index: int) -> void:
+	backpack_index = 0
+	moving_stack = -1
+	show_future_spells = false
+	book.active = index
+	book.save()
+	selected_stack = -1
+	selected_slot = ""
+	refresh(true)
+
+
+
+func world_screen(parent: VBoxContainer) -> void:
+	var header := wood(parent, 11)
+	heading(header, "World map", "Unexplored regions")
+	var layout := half(parent, true)
+	var chart := wood(layout[0], 10)
+	var directory := wood(layout[1], 10)
+	var map_name := "world"
+	if not world_zone.is_empty() and book.zones.has(world_zone):
+		var region: Dictionary = book.zones[world_zone]
+		map_name = region.map if not str(region.map).is_empty() else regional_map(int(region.continent))
+		text(chart, region.name, 25, GOLD, true)
+	show_map(chart, map_name, [])
+	if not world_zone.is_empty():
+		var explore := flow(chart, 5)
+		if not book.hero().is_empty():
+			action(explore, "Explore region", explore_world_zone, true)
+		action(explore, "Whole world", preview_world_zone.bind(""))
+	text(directory, "Unexplored regions", 25, GOLD, true)
+	var search_box := field(directory, "Find a region", world_query)
+	var area_scroll := ScrollContainer.new()
+	area_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	area_scroll.custom_minimum_size.y = 235 if short_window else 430 if wide else 245
+	directory.add_child(area_scroll)
+	var results := column(area_scroll, 4)
+	results.name = "UnexploredRegionList"
+	search_box.text_changed.connect(func(value: String) -> void:
+		world_query = value
+		fill_world_regions(results))
+	fill_world_regions(results)
+
+func fill_world_regions(output: VBoxContainer) -> void:
+	clear_group(output)
+	var discovered := {}
+	for id: String in book.visited:
+		discovered[zone_name(id)] = true
+	var regions := {}
+	for id: String in book.zones:
+		var area: Dictionary = book.zones[id]
+		var label: String = area.name
+		if not regions.has(label) or (not str(area.map).is_empty() and str(book.zones[regions[label]].map).is_empty()):
+			regions[label] = id
+	var ids := regions.values()
+	ids.sort_custom(func(a: String, b: String) -> bool: return zone_name(a).naturalnocasecmp_to(zone_name(b)) < 0)
+	var query := world_query.strip_edges().to_lower()
+	for id: String in ids:
+		var zone: Dictionary = book.zones[id]
+		if discovered.has(zone.name) or str(zone.name).strip_edges().is_empty() or str(zone.name).is_valid_int():
+			continue
+		if not query.is_empty() and not str(zone.name).to_lower().contains(query):
+			continue
+		var item := action(output, zone.name, preview_world_zone.bind(id), world_zone == id)
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if output.get_child_count() == 0:
+		text(output, "No matching unexplored regions.", 15, SOFT)
+
+func preview_world_zone(zone: String) -> void:
+	world_zone = zone
+	refresh()
+
+func explore_world_zone() -> void:
+	if world_zone.is_empty() or book.hero().is_empty():
+		return
+	var name := zone_name(world_zone)
+	book.travel(world_zone)
+	world_zone = ""
+	book.notice = name + " explored."
+	refresh()
+
+var show_future_spells := false
+
+func spells_screen(parent: VBoxContainer) -> void:
+	var header := wood(parent, 11)
+	var actor := book.hero()
+	if actor.is_empty():
+		heading(header, "Spellbook")
+		action(header, "Create a character", begin_creation, true)
+		return
+	var character_class: String = actor.get("class", "")
+	var stat: String = actor.get("primary", "Intellect")
+	var score := int(actor.stats.get(stat, 0))
+	var header_title := row(header)
+	picture(header_title, "res://assets/crests/%s.webp" % actor.get("crest", "mage"), Vector2(54, 54))
+	heading(column(header_title, 3), character_class + " spellbook", "%s  ·  %s %d" % [actor.name, stat, score])
+	var switch := flow(header, 4)
+	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
+	action(switch, "Class progression", change_spell_filter.bind(true), show_future_spells)
+	var grid := GridContainer.new()
+	grid.columns = 2 if wide else 1
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	parent.add_child(grid)
+	for source: Dictionary in book.spellbook.get(character_class, []):
+		var known := score >= int(source.statReq)
+		if not known and not show_future_spells:
+			continue
+		var spell := source.duplicate(true)
+		spell.stat = stat
+		var card := wood(grid, 12)
+		var line := row(card, 8)
+		var art_path := icon_path(spell.icon)
+		if texture(art_path) == null:
+			art_path = "res://assets/crests/%s.webp" % actor.get("crest", "mage")
+		picture(line, art_path, Vector2(44, 44))
+		var title := column(line, 3)
+		text(title, spell.name, 23, GOLD, true)
+		text(title, "%s  ·  %s" % [spell.school, "Known" if known else "Requires %s %d" % [stat, spell.statReq]], 13, SOFT)
+		text(card, Rules.formula(spell.description, book.effective_stat(actor, stat)), 15)
+		if known:
+			var button := action(card, "Use ability" if int(spell.die) == 0 else "Roll d%d" % spell.die, use_class_spell.bind(actor, spell), true)
+			button.tooltip_text = spell.description
+	if not show_future_spells:
+		for stack: Dictionary in actor.bag:
+			var learned: Dictionary = book.items.get(stack.id, {})
+			if learned.get("category") == "Spell":
+				tabletop.power_row(wood(grid, 12), actor, learned, stack.id)
+	if grid.get_child_count() == 0:
+		text(header, "This character has no known spells.", 15, SOFT)
+
+func change_spell_filter(future: bool) -> void:
+	show_future_spells = future
+	refresh()
+
+func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
+	if int(actor.stats.get(spell.stat, 0)) < int(spell.statReq):
+		return
+	if int(spell.id) == 78:
+		var weapon: Dictionary = book.items.get(actor.equip.get("main", ""), {})
+		if not weapon.is_empty() and book.item_dice(weapon, actor).x > 0:
+			spell = spell.duplicate()
+			var dice := book.item_dice(weapon, actor)
+			spell.die = dice.x
+			spell.diceCount = dice.y
+	tabletop.roll_item(actor, spell, str(int(spell.id)))

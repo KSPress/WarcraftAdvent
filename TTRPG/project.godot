@@ -1,0 +1,27 @@
+; Warcraft Adventures tabletop companion
+config_version=5
+
+[application]
+config/name="Warcraft Adventures"
+config/version="0.5.0"
+run/main_scene="res://hub.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/emblem.png"
+config/windows_native_icon="res://assets/emblem.ico"
+boot_splash/image="res://assets/emblem.png"
+boot_splash/bg_color=Color(0.084, 0.044, 0.025, 1)
+
+[display]
+window/size/viewport_width=1260
+window/size/viewport_height=820
+window/size/window_width_override=1260
+window/size/window_height_override=820
+window/handheld/orientation=6
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/vram_compression/import_etc2_astc=true
+
+

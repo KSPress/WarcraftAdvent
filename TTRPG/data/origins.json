@@ -1,0 +1,33 @@
+{
+  "Alliance": [
+    ["Human","human","Any",1,"The kingdoms of humanity have weathered war, plague, and betrayal. From rebuilt Stormwind, the people of Elwynn defend the farms and roads that sustain the Alliance."],
+    ["Dwarf","dwarf","Strength",4,"The clans of Khaz Modan keep the halls of Ironforge. Explorers follow the traces of the titans while smiths and defenders guard the mountain passes."],
+    ["Gnome","gnome","Intellect",64,"Driven from Gnomeregan, the gnomes of Dun Morogh rebuild through invention and fellowship. Their workshops give the Alliance ingenuity when numbers fail."],
+    ["Night Elf","nelf","Agility",8,"The kaldorei watched ancient empires rise and fall. Sentinels and druids guard the forests of Kalimdor, carrying traditions older than the Alliance."],
+    ["High Elf","@achievement_character_bloodelf_male","Intellect",0,"The quel'dorei who held to the Alliance carry the arcane traditions of Quel'Thalas. Many live among human kingdoms or serve the Kirin Tor in exile."],
+    ["Worgen","@ability_racial_darkflight","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties."]
+  ],
+  "Horde": [
+    ["Orc","orc","Strength",2,"The orcs who crossed the sea founded a new home in Durotar. In its red canyons, young warriors forge a place between the clans' traditions and the Horde's future."],
+    ["Troll","troll","Agility",128,"The Darkspear found allies among the orcs after losing their island home. Hunters and keepers of old traditions now defend their foothold along Durotar's coast."],
+    ["Tauren","tauren","Strength",32,"The tauren of Mulgore follow the rhythms of the plains and honor the Earth Mother. Thunder Bluff gives the tribes a place to gather after generations of wandering."],
+    ["Undead","undead","Spirit",16,"The Forsaken broke free of the Lich King. Beneath the ruins of Lordaeron, they defend the freedom they won and seek a place in a world that fears them."],
+    ["Blood Elf","bloodelf","Intellect",512,"After the fall of the Sunwell, the sin'dorei struggled to survive their hunger for magic. They guard the remains of Quel'Thalas with the aid of the Horde."],
+    ["Goblin","@ability_racial_rocketbarrage","Intellect",0,"Goblins from Kezan turned trade and tinkering into the tools of survival. Their crews bring powerful inventions and complicated bargains to the Horde."]
+  ],
+  "classes":[
+    ["Warrior","warrior","Strength","Agility","A veteran of the front line who favors decisive strikes, sweeping attacks, and unshakable defense.",2361],
+    ["Paladin","paladin","Strength","Spirit","A sworn defender who carries the Light into danger and shields companions from harm.",36],
+    ["Death Knight","death_knight","Strength","Intellect","A runeblade wielder who has wrested a second purpose from the power of undeath.",2361],
+    ["Hunter","hunter","Agility","Strength","A tracker and marksman who reads the wilds and fights beside a faithful beast.",2504],
+    ["Rogue","rogue","Agility","Intellect","A precise infiltrator who works with shadows, opportunity, and a well-placed dagger.",2092],
+    ["Priest","priest","Spirit","Intellect","A healer or shadow adept who channels conviction into miracles and dangerous insight.",35],
+    ["Primalist","primalist","Spirit","Strength","A speaker for the land and elements who calls on storm, stone, flame, and water.",36],
+    ["Mage","mage","Intellect","Spirit","A scholar who shapes arcane force into frost, flame, and unexpected solutions.",35],
+    ["Druid","druid","Spirit","Agility","A keeper of the wilds who heals, changes shape, and defends the natural balance.",35],
+    ["Scion","scion","Intellect","Spirit","An arcane spellblade inspired by the traditions of Quel'Thalas and Dalaran.",25],
+    ["Bard","bard","Spirit","Agility","A keeper of stories who rallies companions with performance, wit, and shared lore.",25]
+  ]
+}
+
+

@@ -1,0 +1,128 @@
+extends SceneTree
+
+var hub: Control
+var failed := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func expect(condition: bool, message: String) -> void:
+	if not condition:
+		failed = true
+		push_error(message)
+
+func settle() -> void:
+	for index in range(4):
+		await process_frame
+
+func mouse_button(at: Vector2, kind: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.global_position = at
+	event.button_index = kind
+	event.pressed = down
+	root.push_input(event)
+
+func mouse_drag(from: Vector2, to: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = to
+	event.global_position = to
+	event.relative = to - from
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(event)
+
+func touch(at: Vector2, finger: int, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = at
+	event.index = finger
+	event.pressed = down
+	root.push_input(event)
+
+func touch_drag(from: Vector2, to: Vector2, finger: int) -> void:
+	var event := InputEventScreenDrag.new()
+	event.position = to
+	event.index = finger
+	event.relative = to - from
+	root.push_input(event)
+
+func find_label(where: Node, value: String) -> bool:
+	if (where is Label or where is Button) and where.text.contains(value):
+		return true
+	for child in where.get_children():
+		if find_label(child, value):
+			return true
+	return false
+
+func run() -> void:
+	root.size = Vector2i(1260, 820)
+	hub = preload("res://hub.tscn").instantiate()
+	root.add_child(hub)
+	if not hub.book.party.is_empty():
+		push_error("Run the interface test against a fresh user directory")
+		quit(1)
+		return
+	await settle()
+	hub.begin_creation()
+	hub.choose_faction("Alliance")
+	await settle()
+	hub.preview_origin(1)
+	await settle()
+	expect(hub.draft_race.is_empty() and find_label(hub, "+1 Strength"), "The Dwarf preview should update before confirmation")
+	hub.choose_race(hub.book.origins.Alliance[1])
+	hub.choose_class(hub.book.origins.classes[0])
+	hub.scores = {"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 1}
+	hub.creation_step(4)
+	await settle()
+	hub.draft_name = "Map Tester"
+	hub.create_from_draft()
+	hub.book.journal["783"] = {"state": "Completed", "progress": [], "zone": "9"}
+	hub.book.accept("7")
+	await settle()
+	expect(find_label(hub, "Kobold Camp Cleanup"), "Zone is missing its active quest")
+	var map = hub.find_child("InteractiveMap", true, false)
+	var middle: Vector2 = map.get_global_rect().get_center()
+	for tick in range(3):
+		mouse_button(middle, MOUSE_BUTTON_WHEEL_UP, true)
+	expect(map.zoom > 1.4, "Mouse wheel did not zoom the map")
+	expect(hub.scroll.scroll_vertical == 0, "Map wheel scrolled the page")
+	var center_before: Vector2 = map.center_uv
+	mouse_button(middle, MOUSE_BUTTON_LEFT, true)
+	mouse_drag(middle, middle + Vector2(60, 30))
+	mouse_button(middle + Vector2(60, 30), MOUSE_BUTTON_LEFT, false)
+	expect(not map.center_uv.is_equal_approx(center_before), "Mouse drag did not pan the map")
+	expect(hub.contact.is_empty(), "Dragging opened a pin")
+	map.fit_map()
+	var a := middle - Vector2(35, 0)
+	var b := middle + Vector2(35, 0)
+	touch(a, 0, true)
+	touch(b, 1, true)
+	touch_drag(a, a - Vector2(35, 0), 0)
+	touch_drag(b, b + Vector2(35, 0), 1)
+	touch(a - Vector2(35, 0), 0, false)
+	touch(b + Vector2(35, 0), 1, false)
+	expect(map.zoom > 1.9, "Pinch gesture did not enlarge the map")
+	center_before = map.center_uv
+	touch(middle, 0, true)
+	touch_drag(middle, middle + Vector2(55, 25), 0)
+	touch(middle + Vector2(55, 25), 0, false)
+	expect(not map.center_uv.is_equal_approx(center_before), "Finger drag did not pan the map")
+	var old_zoom: float = map.zoom
+	hub.go("Pack")
+	await settle()
+	hub.go("Atlas")
+	await settle()
+	map = hub.find_child("InteractiveMap", true, false)
+	expect(map != null and is_equal_approx(map.zoom, old_zoom), "Map view did not survive a panel switch")
+	map.fit_map()
+	var pin: Dictionary = map.pins[0]
+	var at: Vector2 = map.global_position + map.map_rect().position + map.map_rect().size * pin.uv
+	touch(at, 0, true)
+	touch(at, 0, false)
+	await settle()
+	expect(hub.contact.get("name") == "Marshal McBride", "Tapping the map pin did not open McBride")
+	hub.open_zone("9")
+	root.size = Vector2i(412, 844)
+	await settle()
+	expect(not hub.wide and find_label(hub, "Quest givers & journal"), "Portrait atlas did not retain the quest journal")
+	print("Checked creator preview, active zone quests, wheel zoom, mouse drag, pinch, finger drag, map pins, and panel transitions.")
+	quit(1 if failed else 0)

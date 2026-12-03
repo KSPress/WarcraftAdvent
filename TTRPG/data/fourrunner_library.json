@@ -1,0 +1,2377 @@
+{
+  "seed-129": {
+    "name": "Magic Push/Pull",
+    "category": "Spell",
+    "alignment": "General",
+    "slots": 1,
+    "statReq": 1,
+    "die": null,
+    "description": "General — push or pull a target {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-130": {
+    "name": "Magic Sense",
+    "category": "Spell",
+    "alignment": "General",
+    "slots": 1,
+    "statReq": 1,
+    "die": null,
+    "description": "General — sense the presence and rough direction of nearby living creatures, even through walls, within {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-131": {
+    "name": "Intellect Trick",
+    "category": "Spell",
+    "alignment": "General",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "General — target believes one simple thing you say.",
+    "stat": "Spirit"
+  },
+  "seed-132": {
+    "name": "Magic Jump",
+    "category": "Spell",
+    "alignment": "General",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "General — leap {{Sx10}} ft in any direction; the fall doesn't hurt you.",
+    "stat": "Spirit"
+  },
+  "seed-133": {
+    "name": "Share Life",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Holy — give up any amount of your own health to heal a creature you touch by that same amount.",
+    "stat": "Spirit"
+  },
+  "seed-134": {
+    "name": "Guidance",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Neutral — you or an ally adds {{Smod}} to their next roll.",
+    "stat": "Spirit"
+  },
+  "seed-135": {
+    "name": "Magic Throw",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Neutral — launch an equipped martial weapon at a target within {{Sd4}} ft, dealing its normal damage; it flies back to your hand.",
+    "stat": "Spirit"
+  },
+  "seed-136": {
+    "name": "Fear",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Shadow — target flees from you at full speed until they beat your d20 + {{S}} with a save.",
+    "stat": "Spirit"
+  },
+  "seed-137": {
+    "name": "Magic Barrier",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Holy — the next hit you take this encounter is reduced by {{S}}.",
+    "stat": "Spirit"
+  },
+  "seed-138": {
+    "name": "Magic Blur",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Neutral — you or an ally's dodge window is widened by {{S}} against the next incoming hit.",
+    "stat": "Spirit"
+  },
+  "seed-139": {
+    "name": "Disarm",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Shadow — no damage; target rolls Strength or drops whatever they're holding, at range {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-140": {
+    "name": "Magic Burst",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 5,
+    "die": 4,
+    "dicePerStat": true,
+    "description": "Holy — {{Sd4}} bludgeoning damage divided among 2 or more opponents within {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-141": {
+    "name": "Magic Repulse",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Neutral — every creature within {{Sx5}} ft is shoved directly away from you.",
+    "stat": "Spirit"
+  },
+  "seed-142": {
+    "name": "Magic Lightning",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 5,
+    "die": 4,
+    "dicePerStat": true,
+    "description": "Shadow — {{Sd4}} lightning damage to one target within {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-143": {
+    "name": "Magic Heal",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 6,
+    "die": 4,
+    "dicePerStat": true,
+    "noFumble": true,
+    "description": "Holy — restore {{Sd4}} health to a creature within {{Sx5}} ft.",
+    "stat": "Spirit"
+  },
+  "seed-144": {
+    "name": "Battle Meditation",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Neutral — you and allies within {{Sx10}} ft add {{S}} to saves for a round.",
+    "stat": "Spirit"
+  },
+  "seed-145": {
+    "name": "Drain Life",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 6,
+    "die": 4,
+    "dicePerStat": true,
+    "description": "Shadow — deal {{Sd4}} damage to target; heal yourself the same amount.",
+    "stat": "Spirit"
+  },
+  "seed-146": {
+    "name": "Precognition",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Holy — for the next minute, you have advantage on any roll made to resist or dodge an attack or check directed at you.",
+    "stat": "Spirit"
+  },
+  "seed-147": {
+    "name": "Psychometry",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Neutral — touch an object and ask it 3 questions; the answers come as a vision of its past.",
+    "stat": "Spirit"
+  },
+  "seed-148": {
+    "name": "Seethe",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Shadow — for the next minute, you have advantage on any attack or check you magic someone else to make.",
+    "stat": "Spirit"
+  },
+  "seed-149": {
+    "name": "Radiance",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Holy — a blinding Holy floods {{Sx5}} ft; enemies caught in it are blinded, and you and your allies have advantage on attacks against them.",
+    "stat": "Spirit"
+  },
+  "seed-150": {
+    "name": "Magic Freeze",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Neutral — contest your Spirit against the target's Strength; if you win, they're completely restrained, frozen in place for a round.",
+    "stat": "Spirit"
+  },
+  "seed-151": {
+    "name": "Darkness",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Shadow — supernatural darkness floods {{Sx5}} ft; you and your allies can see through it, but enemies caught in it are blinded, and you and your allies have advantage on attacks against them.",
+    "stat": "Spirit"
+  },
+  "seed-152": {
+    "name": "Magic Project",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Holy — create a perfect illusory duplicate of yourself that you control, effectively doubling your actions for a minute.",
+    "stat": "Spirit"
+  },
+  "seed-153": {
+    "name": "Magic Aura",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 9,
+    "die": 4,
+    "dicePerStat": true,
+    "noFumble": true,
+    "description": "Neutral — grant all allies within {{Sx5}} ft {{Sd4}} bonus armor for a minute.",
+    "stat": "Spirit"
+  },
+  "seed-154": {
+    "name": "Dominate",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Shadow — win a contest of your Spirit against the target's Spirit, and you assume literal control of their body and actions for a round.",
+    "stat": "Spirit"
+  },
+  "seed-155": {
+    "name": "Will of the Magic",
+    "category": "Spell",
+    "alignment": "Holy",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Capstone, Holy — for a short time, you and allies within {{Sx10}} ft can't drop below 1 health.",
+    "stat": "Spirit"
+  },
+  "seed-156": {
+    "name": "Magic Ascendance",
+    "category": "Spell",
+    "alignment": "Arcane",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Capstone, Neutral — once this encounter, one power you cast automatically rolls the maximum result on all its dice.",
+    "stat": "Spirit"
+  },
+  "seed-157": {
+    "name": "Death Field",
+    "category": "Spell",
+    "alignment": "Shadow",
+    "slots": 1,
+    "statReq": 10,
+    "die": 6,
+    "dicePerStat": true,
+    "description": "Capstone, Shadow — everything within {{Sx10}} ft takes {{Sd6}} damage; you heal for the damage dealt.",
+    "stat": "Spirit"
+  },
+  "seed-158": {
+    "name": "Charge",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "One action — close distance up to {{Sx5}} ft and attack in the same action."
+  },
+  "seed-159": {
+    "name": "Sunder",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Melee attack roll targeted at an enemy's weapon or armor instead of them; breaks if your roll exceeds that item's own damage/reduction die-pool total."
+  },
+  "seed-160": {
+    "name": "Vanguard",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Spend your action to threaten melee range; any adjacent enemy that retreats before your next turn eats a free attack, no penalty."
+  },
+  "seed-161": {
+    "name": "Overcharge Shot",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Vessel — one guaranteed big hit, at the cost of strain to your own vessel."
+  },
+  "seed-162": {
+    "name": "Endure",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Instantly gain {{Sx2}} temp health on top of your current health; exactly one minute later that borrowed amount is subtracted again regardless of what happened in between."
+  },
+  "seed-163": {
+    "name": "Deadlift",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Lift or carry {{Sx10}} lbs."
+  },
+  "seed-164": {
+    "name": "Intercept",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Declare at the start of a round that an adjacent ally can move behind or next to you; while so positioned, attacks meant for them hit you instead."
+  },
+  "seed-165": {
+    "name": "Bulwark",
+    "category": "Skill",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Spend your action for automatic maximum damage reduction (no roll) for a set duration."
+  },
+  "seed-166": {
+    "name": "Mark",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Mark a target; your next attack roll against them adds the full result of your weapon's damage die on top of the normal roll."
+  },
+  "seed-167": {
+    "name": "Riposte",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Reaction — if an enemy shoots you from outside your own turn, you get a free reaction shot back."
+  },
+  "seed-168": {
+    "name": "Overwatch",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Spend your action to declare a lane or zone (told to another player, not the GM); any enemy crossing it before your next turn triggers a free reactive shot at normal damage/to-hit — multiple crossings can trigger multiple shots."
+  },
+  "seed-169": {
+    "name": "Snap Turn",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Vessel — ignore the forced-forward-movement rule once per encounter."
+  },
+  "seed-170": {
+    "name": "Exploit",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Ranged attack that, if it hits, gives the next ally who attacks that same target advantage on their attack."
+  },
+  "seed-171": {
+    "name": "Disarm",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Ranged attack roll vs. the target's flat Strength stat (not contested); beat it and their weapon is knocked loose."
+  },
+  "seed-172": {
+    "name": "Expose",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Ranged attack roll against a piece of cover instead of the enemy; destroys the cover if it meets or exceeds the cover's HP, exposing the target for a follow-up shot."
+  },
+  "seed-173": {
+    "name": "Called Shot",
+    "category": "Skill",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "A shot to the face causes blindness; a shot to the arm drops the target's weapon."
+  },
+  "seed-174": {
+    "name": "Deduce",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Advantage on an investigation check."
+  },
+  "seed-175": {
+    "name": "Quick Patch",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "The medic role — apply a repair kit or medicinal item at full fixed value to a construct or a living creature."
+  },
+  "seed-176": {
+    "name": "Analyze Weakness",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Reveals a genuine damage-type vulnerability in the target (e.g. a construct weak to storm, a creature weak to fire) — that damage type deals double."
+  },
+  "seed-177": {
+    "name": "Reroute Power",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Vessel — shift your vessel's shield die into its weapon die for the round, or vice versa."
+  },
+  "seed-178": {
+    "name": "Jury-Rig",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "The mechanic role — advantage on a roll to improvise a fix with no proper components on hand."
+  },
+  "seed-179": {
+    "name": "Hack",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Plug a scrying lens into a construct or piece of enemy technology to turn it into a temporary ally for the fight; can become a permanent companion afterward via the normal companion route."
+  },
+  "seed-180": {
+    "name": "Overload",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Your next engineered device or weapon attack — yours or an ally's — deals maximum damage."
+  },
+  "seed-181": {
+    "name": "Overclock",
+    "category": "Skill",
+    "stat": "Intellect",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Doubles a engineered device's effect (range, damage, etc). Usable only once per rest, not once per turn."
+  },
+  "seed-182": {
+    "name": "Inspire",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Add {{Smod}} to an ally's next d20 roll."
+  },
+  "seed-183": {
+    "name": "Dissuade",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Subtract {{S}} from a target enemy's next d20 roll."
+  },
+  "seed-184": {
+    "name": "Encourage",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Sacrifice your own remaining action this turn to give it to an ally."
+  },
+  "seed-185": {
+    "name": "Coordinate Crew",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Vessel — gives any crew member advantage on their next roll."
+  },
+  "seed-186": {
+    "name": "Threaten",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Gain threat on a target, forcing them to focus on you (pairs with Strength's Vanguard)."
+  },
+  "seed-187": {
+    "name": "Perceive",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Advantage on an insight check; usable on an NPC or enemy to read intent, like which way they're about to move."
+  },
+  "seed-188": {
+    "name": "Danger Sense",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Senses hostile intent nearby."
+  },
+  "seed-189": {
+    "name": "Turncoat",
+    "category": "Skill",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Use charisma and empathy to convince a living NPC to become a temporary ally."
+  },
+  "seed-10": {
+    "name": "Scrying Lens",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 0,
+    "die": null,
+    "description": "Slice locks, terminals, and comm channels on the fly.",
+    "stat": "Intellect"
+  },
+  "seed-11": {
+    "name": "Gauntlet Rocket",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "description": "One-shot mini rocket launcher mounted on the forearm.",
+    "stat": "Intellect"
+  },
+  "seed-12": {
+    "name": "Combat Stims",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 0,
+    "die": null,
+    "description": "Injects a burst of adrenaline; recover 1d4 health once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-234": {
+    "name": "Padded Flightsuit",
+    "category": "Armor",
+    "slots": 1,
+    "statReq": 0,
+    "die": 4,
+    "dieType": "reduction",
+    "description": "Holy armor — d4 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-235": {
+    "name": "Brigandine Armor",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 0,
+    "die": 6,
+    "dieType": "reduction",
+    "description": "Standard-issue medium armor — d6 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-236": {
+    "name": "Fiber Armor",
+    "category": "Armor",
+    "slots": 1,
+    "statReq": 1,
+    "die": 4,
+    "diceCount": 2,
+    "dieType": "reduction",
+    "description": "Flexible woven armor — 2d4 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-237": {
+    "name": "Mesh Armor",
+    "category": "Armor",
+    "slots": 1,
+    "statReq": 2,
+    "die": 8,
+    "dieType": "reduction",
+    "description": "A fine metal mesh worn under clothing — d8 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-238": {
+    "name": "Holy Steel Buckler",
+    "category": "Armor",
+    "slots": 1,
+    "statReq": 2,
+    "die": 4,
+    "dieType": "reduction",
+    "description": "A small forearm-mounted plate — d4 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-239": {
+    "name": "Mageweave Fiber Armor",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 2,
+    "die": 10,
+    "dieType": "reduction",
+    "description": "Dense synth-fiber weave — d10 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-240": {
+    "name": "Combat Suit",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 3,
+    "die": 12,
+    "dieType": "reduction",
+    "description": "Reinforced military-grade suit — d12 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-241": {
+    "name": "Composite Armor",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 4,
+    "die": 6,
+    "diceCount": 2,
+    "dieType": "reduction",
+    "description": "Layered composite plating — 2d6 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-242": {
+    "name": "Mithril Armor",
+    "category": "Armor",
+    "slots": 3,
+    "statReq": 5,
+    "die": 4,
+    "diceCount": 3,
+    "dieType": "reduction",
+    "description": "Heavy plating — 3d4 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-243": {
+    "name": "Mithril Riot Shield",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 5,
+    "die": 6,
+    "dieType": "reduction",
+    "description": "A riot shield built to take the first hit — d6 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-244": {
+    "name": "Thorium Plate",
+    "category": "Armor",
+    "slots": 3,
+    "statReq": 5,
+    "die": 4,
+    "diceCount": 3,
+    "dieType": "reduction",
+    "description": "Dense but well-balanced plating — 3d4 damage reduction, rolled per hit.",
+    "stat": "Strength"
+  },
+  "seed-245": {
+    "name": "Spellbreaker Weave (Very Rare)",
+    "category": "Armor",
+    "slots": 2,
+    "statReq": 6,
+    "die": 8,
+    "diceCount": 2,
+    "dieType": "reduction",
+    "description": "A rare spellbreaker-threaded weave — 2d8 damage reduction, rolled per hit. Immune to runeblades.",
+    "stat": "Strength"
+  },
+  "seed-246": {
+    "name": "Ablative Mail Plate",
+    "category": "Armor",
+    "slots": 3,
+    "statReq": 7,
+    "die": 4,
+    "diceCount": 4,
+    "dieType": "reduction",
+    "description": "Layered ablative plating meant to shed hits — 4d4 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-247": {
+    "name": "Battle Armor",
+    "category": "Armor",
+    "slots": 4,
+    "statReq": 8,
+    "die": 6,
+    "diceCount": 3,
+    "dieType": "reduction",
+    "description": "Full-body battle plating — 3d6 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-248": {
+    "name": "Arcane Buckler",
+    "category": "Armor",
+    "slots": 1,
+    "statReq": 8,
+    "die": 8,
+    "dieType": "reduction",
+    "description": "A projected arcane shield worn at the wrist — d8 damage reduction, rolled per hit. Does not require a hand to wield.",
+    "stat": "Strength"
+  },
+  "seed-249": {
+    "name": "Assault Armor",
+    "category": "Armor",
+    "slots": 3,
+    "statReq": 8,
+    "die": 6,
+    "diceCount": 3,
+    "dieType": "reduction",
+    "description": "Lighter frontline plating built for mobility over bulk — 3d6 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-250": {
+    "name": "Heavy Exoskeleton",
+    "category": "Armor",
+    "slots": 4,
+    "statReq": 9,
+    "die": 10,
+    "diceCount": 2,
+    "dieType": "reduction",
+    "description": "A powered exoskeleton frame — 2d10 damage reduction, rolled per hit. Disadvantage on stealth checks while worn.",
+    "stat": "Strength"
+  },
+  "seed-251": {
+    "name": "Dark Iron Warplate",
+    "category": "Armor",
+    "slots": 3,
+    "statReq": 10,
+    "die": 20,
+    "dieType": "reduction",
+    "description": "Legendary Dark Iron plate — d20 damage reduction, rolled per hit. Immune to runeblades. If worn and unearned, you will be hunted.",
+    "stat": "Strength"
+  },
+  "seed-17": {
+    "name": "Healing Draught (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 0,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Touch — heals 1d6. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-18": {
+    "name": "Healing Draught (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Touch — heals 2d6. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-19": {
+    "name": "Healing Draught (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "diceCount": 3,
+    "description": "Touch — heals 3d6. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-20": {
+    "name": "Healing Draught (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Touch — heals 2d6. Refreshes on a rest. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-21": {
+    "name": "Goblin Bomb (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 0,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Thrown, 20 ft range — 1d6 damage in a 10 ft burst. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-22": {
+    "name": "Goblin Bomb (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Thrown, 30 ft range — 2d6 damage in a 10 ft burst. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-23": {
+    "name": "Goblin Bomb (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "diceCount": 3,
+    "description": "Thrown, 40 ft range — 3d6 damage in a 10 ft burst. Refreshes on a rest.",
+    "stat": "Intellect"
+  },
+  "seed-24": {
+    "name": "Goblin Bomb (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Thrown, 30 ft range — 2d6 damage in a 10 ft burst. Refreshes on a rest. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-25": {
+    "name": "Scanner Probe (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 0,
+    "die": null,
+    "description": "Reveals traps, doors, or creatures within 20 ft, clearly.",
+    "stat": "Intellect"
+  },
+  "seed-26": {
+    "name": "Scanner Probe (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": null,
+    "description": "Reveals traps, doors, or creatures within 30 ft, clearly.",
+    "stat": "Intellect"
+  },
+  "seed-27": {
+    "name": "Scanner Probe (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Reveals traps, doors, or creatures within 40 ft, clearly.",
+    "stat": "Intellect"
+  },
+  "seed-28": {
+    "name": "Scanner Probe (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Reveals traps, doors, or creatures within 30 ft, clearly. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-29": {
+    "name": "Rocket Boots (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": null,
+    "description": "Lift off the ground to levitate 3 ft off the ground.",
+    "stat": "Intellect"
+  },
+  "seed-30": {
+    "name": "Rocket Boots (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Lift off the ground to levitate 5 ft off the ground.",
+    "stat": "Intellect"
+  },
+  "seed-31": {
+    "name": "Rocket Boots (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Lift off the ground to levitate 8 ft off the ground.",
+    "stat": "Intellect"
+  },
+  "seed-32": {
+    "name": "Rocket Boots (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Lift off the ground to levitate 5 ft off the ground. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-33": {
+    "name": "Wrist Rocket (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Single target, 20 ft range — 1d8 damage.",
+    "stat": "Intellect"
+  },
+  "seed-34": {
+    "name": "Wrist Rocket (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Single target, 30 ft range — 1d8 damage.",
+    "stat": "Intellect"
+  },
+  "seed-35": {
+    "name": "Wrist Rocket (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "diceCount": 2,
+    "description": "Single target, 40 ft range — 2d8 damage.",
+    "stat": "Intellect"
+  },
+  "seed-36": {
+    "name": "Wrist Rocket (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Single target, 30 ft range — 1d8 damage. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-37": {
+    "name": "Grapple Hook Launcher (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 1,
+    "die": null,
+    "description": "Mobility — 30 ft reach. Can also yank a struggling creature (opposed roll).",
+    "stat": "Intellect"
+  },
+  "seed-38": {
+    "name": "Grapple Hook Launcher (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Mobility — 40 ft reach. Can also yank a struggling creature (opposed roll).",
+    "stat": "Intellect"
+  },
+  "seed-39": {
+    "name": "Grapple Hook Launcher (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Mobility — 50 ft reach. Can also yank a struggling creature (opposed roll).",
+    "stat": "Intellect"
+  },
+  "seed-40": {
+    "name": "Grapple Hook Launcher (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Mobility — 40 ft reach. Can also yank a struggling creature (opposed roll). (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-41": {
+    "name": "Arcane Shield Generator (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": 4,
+    "diceCount": 1,
+    "dieType": "reduction",
+    "description": "Adds a reduction die on top of armor — 1d4, lasts until your next action.",
+    "stat": "Intellect"
+  },
+  "seed-42": {
+    "name": "Arcane Shield Generator (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": 4,
+    "diceCount": 1,
+    "dieType": "reduction",
+    "description": "Adds a reduction die on top of armor — 1d4, lasts the round.",
+    "stat": "Intellect"
+  },
+  "seed-43": {
+    "name": "Arcane Shield Generator (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 4,
+    "diceCount": 2,
+    "dieType": "reduction",
+    "description": "Adds a reduction die on top of armor — 2d4, lasts the round.",
+    "stat": "Intellect"
+  },
+  "seed-44": {
+    "name": "Arcane Shield Generator (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 4,
+    "diceCount": 1,
+    "dieType": "reduction",
+    "description": "Adds a reduction die on top of armor — 1d4, lasts the round. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-45": {
+    "name": "Frost Bolt Cartridge (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Slows target — loaded into your next ranged attack; cuts target's movement speed by 1/4.",
+    "stat": "Intellect"
+  },
+  "seed-46": {
+    "name": "Frost Bolt Cartridge (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Slows target — loaded into your next ranged attack; cuts target's movement speed by 1/2.",
+    "stat": "Intellect"
+  },
+  "seed-47": {
+    "name": "Frost Bolt Cartridge (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Slows target — loaded into your next ranged attack; cuts target's movement speed to 0 for the round.",
+    "stat": "Intellect"
+  },
+  "seed-48": {
+    "name": "Frost Bolt Cartridge (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Slows target — loaded into your next ranged attack; cuts target's movement speed by 1/2. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-49": {
+    "name": "Mirror Image Projector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 2,
+    "die": null,
+    "description": "Distracting double — lasts until your next turn; one nearby opponent believes it's you on a failed Intellect save contested against yours.",
+    "stat": "Intellect"
+  },
+  "seed-50": {
+    "name": "Mirror Image Projector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Distracting double — lasts until your next turn; opponents believe it's you on a failed Intellect save contested against yours.",
+    "stat": "Intellect"
+  },
+  "seed-51": {
+    "name": "Mirror Image Projector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Distracting double — lasts two rounds; opponents believe it's you on a failed Intellect save contested against yours.",
+    "stat": "Intellect"
+  },
+  "seed-52": {
+    "name": "Mirror Image Projector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Distracting double — lasts until your next turn; opponents believe it's you on a failed Intellect save contested against yours. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-53": {
+    "name": "Barrier Projector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Temporary wall — 5 ft, 1 round, half cover.",
+    "stat": "Intellect"
+  },
+  "seed-54": {
+    "name": "Barrier Projector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Temporary wall — 15 ft, 1 round, half cover.",
+    "stat": "Intellect"
+  },
+  "seed-55": {
+    "name": "Barrier Projector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Temporary wall — 25 ft, 1 round, half cover.",
+    "stat": "Intellect"
+  },
+  "seed-56": {
+    "name": "Barrier Projector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Temporary wall — 15 ft, 1 round, half cover. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-57": {
+    "name": "Homing Rocket Launcher (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Ignores cover — 1d6 damage, 50 ft range.",
+    "stat": "Intellect"
+  },
+  "seed-58": {
+    "name": "Homing Rocket Launcher (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Ignores cover — 2d6 damage, 60 ft range.",
+    "stat": "Intellect"
+  },
+  "seed-59": {
+    "name": "Homing Rocket Launcher (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 3,
+    "description": "Ignores cover — 3d6 damage, 70 ft range.",
+    "stat": "Intellect"
+  },
+  "seed-60": {
+    "name": "Homing Rocket Launcher (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Ignores cover — 2d6 damage, 60 ft range. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-61": {
+    "name": "Decoy Flares (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Evasion against ranged/homing fire — advantage on Dodge rolls for you and allies within 5 ft, for a round.",
+    "stat": "Intellect"
+  },
+  "seed-62": {
+    "name": "Decoy Flares (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Evasion against ranged/homing fire — advantage on Dodge rolls for you and allies within 15 ft, for a round.",
+    "stat": "Intellect"
+  },
+  "seed-63": {
+    "name": "Decoy Flares (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Evasion against ranged/homing fire — advantage on Dodge rolls for you and allies within 25 ft, for a round.",
+    "stat": "Intellect"
+  },
+  "seed-64": {
+    "name": "Decoy Flares (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Evasion against ranged/homing fire — advantage on Dodge rolls for you and allies within 15 ft, for a round. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-65": {
+    "name": "Goblin Glider (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 3,
+    "die": null,
+    "description": "Gain half your movement speed in flight, for a minute.",
+    "stat": "Intellect"
+  },
+  "seed-66": {
+    "name": "Goblin Glider (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Gain your movement speed in flight, for a minute.",
+    "stat": "Intellect"
+  },
+  "seed-67": {
+    "name": "Goblin Glider (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Gain double your movement speed in flight, for a minute.",
+    "stat": "Intellect"
+  },
+  "seed-68": {
+    "name": "Goblin Glider (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Gain your movement speed in flight, for a minute. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-69": {
+    "name": "Healing Mist Sprayer (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Healing cloud, per round — 5 ft cloud, 1d6 healing.",
+    "stat": "Intellect"
+  },
+  "seed-70": {
+    "name": "Healing Mist Sprayer (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Healing cloud, per round — 15 ft cloud, 1d6 healing.",
+    "stat": "Intellect"
+  },
+  "seed-71": {
+    "name": "Healing Mist Sprayer (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Healing cloud, per round — 25 ft cloud, 2d6 healing.",
+    "stat": "Intellect"
+  },
+  "seed-72": {
+    "name": "Healing Mist Sprayer (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Healing cloud, per round — 15 ft cloud, 1d6 healing. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-73": {
+    "name": "Proximity Mine (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Planted, auto-triggers — 1d6 damage, 5 ft trigger radius.",
+    "stat": "Intellect"
+  },
+  "seed-74": {
+    "name": "Proximity Mine (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Planted, auto-triggers — 2d6 damage, 10 ft trigger radius.",
+    "stat": "Intellect"
+  },
+  "seed-75": {
+    "name": "Proximity Mine (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 3,
+    "description": "Planted, auto-triggers — 3d6 damage, 20 ft trigger radius.",
+    "stat": "Intellect"
+  },
+  "seed-76": {
+    "name": "Proximity Mine (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Planted, auto-triggers — 2d6 damage, 10 ft trigger radius. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-77": {
+    "name": "Truth Serum Injector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": null,
+    "description": "Touch — on a failed Intellect check, target can only speak the truth for the next 2 questions. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-78": {
+    "name": "Truth Serum Injector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": null,
+    "description": "Touch — on a failed Intellect check, target can only speak the truth for the next 3 questions. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-79": {
+    "name": "Truth Serum Injector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Touch — on a failed Intellect check, target can only speak the truth for the next 4 questions. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-80": {
+    "name": "Truth Serum Injector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Touch — on a failed Intellect check, target can only speak the truth for the next 3 questions. Once per rest. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-81": {
+    "name": "Storm Harpoon Launcher (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "diceCount": 1,
+    "description": "Disables constructs/shields — 1d6 damage, disables 1 round, range 40 ft.",
+    "stat": "Intellect"
+  },
+  "seed-82": {
+    "name": "Storm Harpoon Launcher (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Disables constructs/shields — 2d6 damage, disables 1 round, range 50 ft.",
+    "stat": "Intellect"
+  },
+  "seed-83": {
+    "name": "Storm Harpoon Launcher (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 3,
+    "description": "Disables constructs/shields — 3d6 damage, disables 1 round, range 60 ft.",
+    "stat": "Intellect"
+  },
+  "seed-84": {
+    "name": "Storm Harpoon Launcher (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 2,
+    "description": "Disables constructs/shields — 2d6 damage, disables 1 round, range 50 ft. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-85": {
+    "name": "Cage Projector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Traps a target, range 10 ft — target must attack to break free; the trapped target can attempt a Strength roll against your Intellect to break the 10 HP cage.",
+    "stat": "Intellect"
+  },
+  "seed-86": {
+    "name": "Cage Projector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Traps a target, range 20 ft — target must attack to break free; the trapped target can attempt a Strength roll against your Intellect to break the 10 HP cage.",
+    "stat": "Intellect"
+  },
+  "seed-87": {
+    "name": "Cage Projector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Traps a target, range 30 ft — target must attack to break free; the trapped target can attempt a Strength roll against your Intellect to break the 10 HP cage.",
+    "stat": "Intellect"
+  },
+  "seed-88": {
+    "name": "Cage Projector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Traps a target, range 20 ft — target must attack to break free; the trapped target can attempt a Strength roll against your Intellect to break the 10 HP cage. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-89": {
+    "name": "Haste Tonic (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Consumable, widens your Dodge window for the scene — +2, but disadvantage on your next Dodge roll after. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-90": {
+    "name": "Haste Tonic (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Consumable, widens your Dodge window for the scene — +4, but disadvantage on your next Dodge roll after. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-91": {
+    "name": "Haste Tonic (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Consumable, widens your Dodge window for the scene — +6, but disadvantage on your next Dodge roll after. Once per rest.",
+    "stat": "Intellect"
+  },
+  "seed-92": {
+    "name": "Haste Tonic (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Consumable, widens your Dodge window for the scene — +4, but disadvantage on your next Dodge roll after. Once per rest. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-93": {
+    "name": "Venom Dart (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 6,
+    "die": null,
+    "description": "Paralyzes — range 30 ft; target paralyzed 1 round if it fails a Strength save vs. your Intellect.",
+    "stat": "Intellect"
+  },
+  "seed-94": {
+    "name": "Venom Dart (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Paralyzes — range 40 ft; target paralyzed 1 round if it fails a Strength save vs. your Intellect.",
+    "stat": "Intellect"
+  },
+  "seed-95": {
+    "name": "Venom Dart (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Paralyzes — range 50 ft; target paralyzed 1 round if it fails a Strength save vs. your Intellect.",
+    "stat": "Intellect"
+  },
+  "seed-96": {
+    "name": "Venom Dart (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Paralyzes — range 40 ft; target paralyzed 1 round if it fails a Strength save vs. your Intellect. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-97": {
+    "name": "Energizer Beacon (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Allies within 10 ft add a d6 to their rolls, for 1 minute.",
+    "stat": "Intellect"
+  },
+  "seed-98": {
+    "name": "Energizer Beacon (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Allies within 20 ft add a d6 to their rolls, for 1 minute.",
+    "stat": "Intellect"
+  },
+  "seed-99": {
+    "name": "Energizer Beacon (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Allies within 30 ft add a d6 to their rolls, for 1 minute.",
+    "stat": "Intellect"
+  },
+  "seed-100": {
+    "name": "Energizer Beacon (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Allies within 20 ft add a d6 to their rolls, for 1 minute. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-101": {
+    "name": "Incendiary Torcher (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Fire cloud, per round — 1d8 fire damage, 10 ft radius, destroys anything consumable in radius.",
+    "stat": "Intellect"
+  },
+  "seed-102": {
+    "name": "Incendiary Torcher (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Fire cloud, per round — 1d8 fire damage, 20 ft radius, destroys anything consumable in radius.",
+    "stat": "Intellect"
+  },
+  "seed-103": {
+    "name": "Incendiary Torcher (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": 8,
+    "diceCount": 2,
+    "description": "Fire cloud, per round — 2d8 fire damage, 30 ft radius, destroys anything consumable in radius.",
+    "stat": "Intellect"
+  },
+  "seed-104": {
+    "name": "Incendiary Torcher (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": 8,
+    "diceCount": 1,
+    "description": "Fire cloud, per round — 1d8 fire damage, 20 ft radius, destroys anything consumable in radius. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-105": {
+    "name": "Stun Field Emitter (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 7,
+    "die": null,
+    "description": "Removes a turn from everyone in radius — 5 ft, 1 round; targets fail a Strength check to resist.",
+    "stat": "Intellect"
+  },
+  "seed-106": {
+    "name": "Stun Field Emitter (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Removes a turn from everyone in radius — 15 ft, 1 round; targets fail a Strength check to resist.",
+    "stat": "Intellect"
+  },
+  "seed-107": {
+    "name": "Stun Field Emitter (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Removes a turn from everyone in radius — 25 ft, 1 round; targets fail a Strength check to resist.",
+    "stat": "Intellect"
+  },
+  "seed-108": {
+    "name": "Stun Field Emitter (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Removes a turn from everyone in radius — 15 ft, 1 round; targets fail a Strength check to resist. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-109": {
+    "name": "Invulnerability Projector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": null,
+    "description": "Ignores all damage received until the start of your next action.",
+    "stat": "Intellect"
+  },
+  "seed-110": {
+    "name": "Invulnerability Projector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Ignores all damage received during the next round.",
+    "stat": "Intellect"
+  },
+  "seed-111": {
+    "name": "Invulnerability Projector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Ignores all damage received during the next two rounds.",
+    "stat": "Intellect"
+  },
+  "seed-112": {
+    "name": "Invulnerability Projector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Ignores all damage received during the next round. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-113": {
+    "name": "Salvo Launcher (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 8,
+    "die": 8,
+    "diceCount": 2,
+    "description": "Everything at once, single target — 2d8 damage, range 50 ft.",
+    "stat": "Intellect"
+  },
+  "seed-114": {
+    "name": "Salvo Launcher (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": 8,
+    "diceCount": 3,
+    "description": "Everything at once, single target — 3d8 damage, range 60 ft.",
+    "stat": "Intellect"
+  },
+  "seed-115": {
+    "name": "Salvo Launcher (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 4,
+    "description": "Everything at once, single target — 4d8 damage, range 70 ft.",
+    "stat": "Intellect"
+  },
+  "seed-116": {
+    "name": "Salvo Launcher (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 3,
+    "description": "Everything at once, single target — 3d8 damage, range 60 ft. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-117": {
+    "name": "Healing Totem (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": 8,
+    "diceCount": 2,
+    "description": "Mass heal, radius — 20 ft, 2d8 healing.",
+    "stat": "Intellect"
+  },
+  "seed-118": {
+    "name": "Healing Totem (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 3,
+    "description": "Mass heal, radius — 30 ft, 3d8 healing.",
+    "stat": "Intellect"
+  },
+  "seed-119": {
+    "name": "Healing Totem (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 4,
+    "description": "Mass heal, radius — 40 ft, 4d8 healing.",
+    "stat": "Intellect"
+  },
+  "seed-120": {
+    "name": "Healing Totem (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 3,
+    "description": "Mass heal, radius — 30 ft, 3d8 healing. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-121": {
+    "name": "Seismic Charge (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": 8,
+    "diceCount": 3,
+    "description": "Radius damage — 20 ft radius, 3d8 damage (x2 vs. structures).",
+    "stat": "Intellect"
+  },
+  "seed-122": {
+    "name": "Seismic Charge (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 4,
+    "description": "Radius damage — 30 ft radius, 4d8 damage (x2 vs. structures).",
+    "stat": "Intellect"
+  },
+  "seed-123": {
+    "name": "Seismic Charge (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 5,
+    "description": "Radius damage — 40 ft radius, 5d8 damage (x2 vs. structures).",
+    "stat": "Intellect"
+  },
+  "seed-124": {
+    "name": "Seismic Charge (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": 8,
+    "diceCount": 4,
+    "description": "Radius damage — 30 ft radius, 4d8 damage (x2 vs. structures). (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-125": {
+    "name": "Frost Trap Projector (Poor)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 9,
+    "die": null,
+    "description": "Mass freeze, radius — 20 ft, 1 round.",
+    "stat": "Intellect"
+  },
+  "seed-126": {
+    "name": "Frost Trap Projector (Standard)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Mass freeze, radius — 30 ft, 1 round.",
+    "stat": "Intellect"
+  },
+  "seed-127": {
+    "name": "Frost Trap Projector (Excellent)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Mass freeze, radius — 40 ft, 1 round.",
+    "stat": "Intellect"
+  },
+  "seed-128": {
+    "name": "Frost Trap Projector (Custom)",
+    "category": "Engineering",
+    "slots": 1,
+    "statReq": 10,
+    "die": null,
+    "description": "Mass freeze, radius — 30 ft, 1 round. (Custom — starting point, same as Standard. Tinker with this: adjust the dice, range, or effect to fit your table.)",
+    "stat": "Intellect"
+  },
+  "seed-190": {
+    "name": "Runed Blade",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 3,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A Runed -edged blade, standard-issue and easy to swing.",
+    "stat": "Strength"
+  },
+  "seed-191": {
+    "name": "Runed -mace",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A blunt Runed -head built to crush plating rather than cut it.",
+    "stat": "Strength"
+  },
+  "seed-192": {
+    "name": "Runed -axe",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 4,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A single-bladed Runed -axe, equally at home chopping wood or armor.",
+    "stat": "Strength"
+  },
+  "seed-193": {
+    "name": "Runed -hammer",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 4,
+    "die": 4,
+    "diceCount": 2,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A stout Runed -hammer — two solid strikes packed into one swing.",
+    "stat": "Strength"
+  },
+  "seed-194": {
+    "name": "Runed -sword",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 5,
+    "die": 10,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A balanced Runed -blade favored by duelists who want reach and power.",
+    "stat": "Strength"
+  },
+  "seed-195": {
+    "name": "Runed -maul",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A two-handed Runed -maul that hits like a landslide.",
+    "stat": "Strength"
+  },
+  "seed-196": {
+    "name": "Runed -warhammer",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 6,
+    "die": 12,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A massive two-handed hammer built to cave in Mithril plating.",
+    "stat": "Strength"
+  },
+  "seed-197": {
+    "name": "Spellforged Greatsword",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A two-handed blade of pure cutting Holy.",
+    "stat": "Strength"
+  },
+  "seed-198": {
+    "name": "Runed Pike",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 7,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A Runed -polearm with real reach, favored by honor guards.",
+    "stat": "Strength"
+  },
+  "seed-199": {
+    "name": "Storm Flail",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 7,
+    "die": 10,
+    "handedness": "one",
+    "damageType": "Storm",
+    "description": "A chained Runed -flail rigged to discharge storm current on impact.",
+    "stat": "Strength"
+  },
+  "seed-200": {
+    "name": "Spellforged Greataxe",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 8,
+    "die": 8,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A brutal two-handed axe of searing Holy.",
+    "stat": "Strength"
+  },
+  "seed-201": {
+    "name": "Runed -maulbreaker",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 8,
+    "die": 12,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "An oversized Runed -maul built to shatter fortifications as easily as bone.",
+    "stat": "Strength"
+  },
+  "seed-202": {
+    "name": "Runed Rapier",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 9,
+    "die": 10,
+    "handedness": "one",
+    "damageType": "Arcane",
+    "description": "A precise blade of focused Holy for a duelist's fast, clean strikes.",
+    "stat": "Strength"
+  },
+  "seed-203": {
+    "name": "Storm Warpick",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 9,
+    "die": 12,
+    "handedness": "one",
+    "damageType": "Storm",
+    "description": "A Runed -pick rigged with an storm coil.",
+    "stat": "Strength"
+  },
+  "seed-204": {
+    "name": "Runed Axe",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 10,
+    "die": 10,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A two-handed axe of pure searing Holy — among the deadliest blades in the field.",
+    "stat": "Strength"
+  },
+  "seed-205": {
+    "name": "Gravity Maul",
+    "category": "Melee",
+    "slots": 2,
+    "statReq": 10,
+    "die": 6,
+    "diceCount": 4,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A two-handed maul housing a compact gravity core — the hardest-hitting melee weapon in the field.",
+    "stat": "Strength"
+  },
+  "seed-206": {
+    "name": "Shiv",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 1,
+    "die": 4,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A crude improvised blade — easy to conceal, easy to use."
+  },
+  "seed-207": {
+    "name": "Knife",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A simple, reliable blade."
+  },
+  "seed-208": {
+    "name": "Dagger",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A balanced fighting dagger built for quick, precise strikes."
+  },
+  "seed-209": {
+    "name": "Whip",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A long, flexible lash with reach most blades can't match."
+  },
+  "seed-210": {
+    "name": "Twin-Blade",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 2,
+    "statReq": 5,
+    "die": 4,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "Two Runed -blades locked into one two-handed weapon, striking twice in a single swing."
+  },
+  "seed-211": {
+    "name": "Runed Claw",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 6,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A wearable Runed -claw built for fast, close-quarters slashing."
+  },
+  "seed-212": {
+    "name": "Runed -katars",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 7,
+    "die": 10,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "Twin punch-blade Runed -katars for rapid thrusting strikes."
+  },
+  "seed-213": {
+    "name": "Phase Knife",
+    "category": "Melee",
+    "stat": "Agility",
+    "slots": 1,
+    "statReq": 8,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Physical",
+    "alwaysCrit": true,
+    "description": "A blade that phases just enough to slip past armor — always crits on a hit."
+  },
+  "seed-214": {
+    "name": "Revolver",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 3,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A simple, reliable slugthrowing sidearm."
+  },
+  "seed-215": {
+    "name": "Heavy Flintlock",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 4,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A bulkier flintlock with real stopping power behind each shot."
+  },
+  "seed-216": {
+    "name": "Rifle",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 2,
+    "statReq": 5,
+    "die": 8,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A two-handed ballistic rifle, loud and blunt where firearms are clean."
+  },
+  "seed-217": {
+    "name": "Heavy Pistol",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 1,
+    "statReq": 6,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Physical",
+    "description": "A hand cannon that kicks hard enough to need a strong grip."
+  },
+  "seed-218": {
+    "name": "Shotgun",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 2,
+    "statReq": 7,
+    "die": 4,
+    "diceCount": 3,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A short-range scattergun — three separate pellet-loads of damage in one blast."
+  },
+  "seed-219": {
+    "name": "Dual-barrel Shotgun",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 2,
+    "statReq": 8,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "Twin barrels fired together for a devastating close-range blast."
+  },
+  "seed-220": {
+    "name": "Heavy Crossbow",
+    "category": "Ranged",
+    "stat": "Strength",
+    "slots": 2,
+    "statReq": 9,
+    "die": 12,
+    "handedness": "two",
+    "damageType": "Physical",
+    "description": "A tension-drawn bowcaster that launches a heavy quarrel hard enough to punch through plating."
+  },
+  "seed-221": {
+    "name": "Hand crossbow",
+    "category": "Ranged",
+    "slots": 1,
+    "statReq": 0,
+    "die": 4,
+    "handedness": "one",
+    "damageType": "Arcane",
+    "description": "A tiny concealable sidearm anyone can carry, no training required.",
+    "stat": "Agility"
+  },
+  "seed-222": {
+    "name": "Compact Flintlock",
+    "category": "Ranged",
+    "slots": 1,
+    "statReq": 2,
+    "die": 6,
+    "handedness": "one",
+    "damageType": "Arcane",
+    "description": "A compact pistol built to hide under a sleeve or jacket.",
+    "stat": "Agility"
+  },
+  "seed-223": {
+    "name": "Sporting Firearm",
+    "category": "Ranged",
+    "slots": 1,
+    "statReq": 3,
+    "die": 8,
+    "handedness": "one",
+    "damageType": "Arcane",
+    "description": "A common civilian sidearm, dependable and easy to find parts for.",
+    "stat": "Agility"
+  },
+  "seed-224": {
+    "name": "Firearm Carbine",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 4,
+    "die": 4,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A carbine that fires quick successive bolts rather than one heavy shot.",
+    "stat": "Agility"
+  },
+  "seed-225": {
+    "name": "Runed Long Rifle",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 5,
+    "die": 6,
+    "diceCount": 2,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "An illegal-in-most-systems rifle that cooks flesh as much as it burns it.",
+    "stat": "Agility"
+  },
+  "seed-226": {
+    "name": "Repeating Firearm",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 6,
+    "die": 4,
+    "diceCount": 3,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A compact rotary firearm spraying several bolts per trigger pull.",
+    "stat": "Agility"
+  },
+  "seed-227": {
+    "name": "Frost Rifle",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 7,
+    "die": 8,
+    "handedness": "two",
+    "damageType": "Frost",
+    "description": "Fires a charge of freezing arcane on impact.",
+    "stat": "Agility"
+  },
+  "seed-228": {
+    "name": "Rotary Cannon",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 8,
+    "die": 4,
+    "diceCount": 6,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "description": "A spun-up cannon firing six separate bolts each round — each one resolves as its own hit or miss rather than a single lump total.",
+    "stat": "Agility"
+  },
+  "seed-229": {
+    "name": "Longbore Harpoon Gun",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 10,
+    "die": 20,
+    "handedness": "two",
+    "damageType": "Arcane",
+    "noFumble": true,
+    "description": "A rare long-bore rifle built for one perfect shot — a precise called shot that never misses.",
+    "stat": "Agility"
+  },
+  "seed-230": {
+    "name": "Lightning Rod",
+    "category": "Melee",
+    "slots": 1,
+    "statReq": 2,
+    "die": 4,
+    "handedness": "one",
+    "damageType": "Storm",
+    "description": "A live storm-charged baton, tuned for less-lethal takedowns.",
+    "stat": "Strength"
+  },
+  "seed-231": {
+    "name": "Shock Pistol",
+    "category": "Ranged",
+    "slots": 1,
+    "statReq": 1,
+    "die": 4,
+    "handedness": "one",
+    "damageType": "Storm",
+    "description": "A low-yield sidearm built to disable rather than kill.",
+    "stat": "Agility"
+  },
+  "seed-232": {
+    "name": "Storm Dart Rifle",
+    "category": "Ranged",
+    "slots": 2,
+    "statReq": 3,
+    "die": 6,
+    "handedness": "two",
+    "damageType": "Storm",
+    "description": "Fires a charged dart that shorts out constructs and mechanisms on contact.",
+    "stat": "Agility"
+  },
+  "seed-233": {
+    "name": "Runeblade",
+    "category": "Melee",
+    "stat": "Spirit",
+    "slots": 1,
+    "statReq": 5,
+    "die": 4,
+    "diceCount": 1,
+    "diceCountByStat": {
+      "5": 1,
+      "6": 2,
+      "7": 3,
+      "8": 4,
+      "9": 5,
+      "10": 6
+    },
+    "handedness": "one",
+    "damageType": "Arcane",
+    "noFumble": true,
+    "hasCrystal": true,
+    "crystal": "blue",
+    "description": "+1d4 per point of Spirit past 5. Never fumbles."
+  }
+}

@@ -1,0 +1,137 @@
+class_name FourRules
+extends RefCounted
+
+const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
+const DICE = [4, 6, 8, 10, 12, 20]
+const ROLLS = ["Normal", "Advantage", "Disadvantage"]
+const CATEGORIES = ["Melee", "Ranged", "Spell", "Engineering", "Skill", "Armor", "Gear"]
+const DAMAGE_TYPES = ["Physical", "Arcane", "Storm", "Frost"]
+const RUNES = ["Blue", "Green", "Yellow", "Orange", "Purple", "White", "Red"]
+const RUNE_COLORS = ["#82baff", "#8de9a0", "#ffdc83", "#ffae6d", "#ce9cff", "#f7f3e8", "#ff8c7c"]
+const RACES = {
+	"Human": [8, 8, 30, "Versatile. Choose a second background."],
+	"Dwarf": [8, 8, 25, "Stoneform. Discuss resisting poison and disease with the GM."],
+	"Gnome": [6, 6, 25, "Inventive. Small size helps when working in tight spaces."],
+	"Night Elf": [8, 8, 30, "Shadowmeld. Find concealment when you can stay still."],
+	"High Elf": [8, 8, 30, "Arcane attunement. Sensitive to nearby magical effects."],
+	"Worgen": [10, 10, 30, "Claws. Gain a natural weapon."],
+	"Orc": [8, 8, 30, "Hardiness. Steady yourself against shock and intimidation."],
+	"Troll": [8, 8, 30, "Regeneration. Use your racial die when resting."],
+	"Tauren": [10, 10, 30, "Powerful build. Discuss leverage and carrying with the GM."],
+	"Undead": [8, 8, 30, "Will of the Forsaken. Discuss resistance to fear and charm."],
+	"Blood Elf": [8, 8, 30, "Arcane attunement. Sensitive to nearby magical effects."],
+	"Goblin": [6, 6, 25, "Goblin ingenuity. Improvise with devices and trade goods."],
+	"Beast": [10, 8, 35, "Natural weapon. Gains claws, horns, or a bite."],
+	"Construct": [10, 4, 25, "Construct. A rest represents maintenance and repair."],
+	"Custom": [0, 0, 30, "Choose an ancestry feature with your GM."],
+}
+const BACKGROUNDS = [
+	["Soldier", "Squad tactics and intimidation", 2, ["Brigandine Armor", "Concealed Hand Crossbow", "Shackles"]],
+	["Navigator", "Piloting and navigation", 2, ["Concealed Hand Crossbow", "Field Rations", "Engineer's Toolkit"]],
+	["Acolyte", "Magic and meditation", 1, ["Lore Crystal", "Broken Runeblade Hilt", "Magic Push/Pull"]],
+	["Salvager", "Appraisal and salvaging", 1, ["Shiv", "Salvage Kit", "Breathing Mask"]],
+	["Envoy", "Persuasion and etiquette", 4, ["Fine Robes", "Concealed Hand Crossbow", "Sealed Credentials"]],
+	["Custom", "", 1, []],
+]
+var random := RandomNumberGenerator.new()
+
+func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false) -> Dictionary:
+	var groups: Array = []
+	var total := 0
+	var critical := always_crit and explode and can_crit
+	var fumble := explode and not no_fumble
+	if die < 2:
+		return {"total": 0, "crit": false, "fumble": false, "groups": groups}
+	for index in range(clampi(count, 1, 24)):
+		var number := random.randi_range(1, die)
+		var group := [number]
+		total += number
+		fumble = fumble and number == 1
+		while explode and can_crit and number == die:
+			critical = true
+			number = random.randi_range(1, die)
+			group.append(number)
+			total += number
+		groups.append(group)
+	return {"total": total, "crit": critical, "fumble": fumble, "groups": groups}
+
+func check(stat: int, mode: int = 0, die: int = 20) -> Dictionary:
+	var a := random.randi_range(1, die)
+	var b := random.randi_range(1, die) if mode in [1, 2] else a
+	var kept := maxi(a, b) if mode == 1 else mini(a, b)
+	return {"raw": kept, "rolls": [a, b] if mode in [1, 2] else [a],
+		"total": kept + stat, "crit": kept == die, "fumble": kept == 1}
+
+static func dice_text(groups: Array) -> String:
+	var out := PackedStringArray()
+	for group: Array in groups:
+		var numbers := PackedStringArray()
+		for number in group:
+			numbers.append(str(number))
+		out.append(" + ".join(numbers))
+	return ", ".join(out)
+
+static func scale(table: Dictionary, stat: int, fallback: int) -> int:
+	var keys := table.keys()
+	if keys.is_empty():
+		return fallback
+	keys.sort_custom(func(a, b): return int(a) < int(b))
+	var result := int(table[keys[0]])
+	for key in keys:
+		if stat < int(key):
+			break
+		result = int(table[key])
+	return result
+
+static func formula(source: String, stat: int) -> String:
+	var pattern := RegEx.new()
+	pattern.compile("\\{\\{S([xd])(\\d+)\\}\\}")
+	var rendered := source
+	var matches := pattern.search_all(rendered)
+	matches.reverse()
+	for match_result in matches:
+		var n := int(match_result.get_string(2))
+		var replacement := str(stat * n) if match_result.get_string(1) == "x" else "%dd%d" % [stat, n]
+		rendered = rendered.substr(0, match_result.get_start()) + replacement + rendered.substr(match_result.get_end())
+	return rendered.replace("{{Smod}}", "%+d" % stat).replace("{{S}}", str(stat))
+
+static func dodge_band(damage: int, agility: int) -> Vector2i:
+	return Vector2i(clampi(damage - agility, 1, 20), clampi(damage + agility, 1, 20))
+
+static func empty_door() -> Dictionary:
+	return {"active": false, "successes": 0, "failures": 0}
+
+static func adjust_hp(actor: Dictionary, amount: int, maximum: int) -> void:
+	var door: Dictionary = actor.get("door", empty_door())
+	if int(door.failures) >= 3:
+		return
+	var previous := int(actor.hp)
+	actor.hp = clampi(previous + amount, 0, maximum)
+	if actor.hp > 0:
+		actor.door = empty_door()
+	else:
+		door.active = true
+		if previous == 0 and amount < 0:
+			door.failures = mini(3, int(door.failures) + 1)
+		actor.door = door
+
+static func death_save(actor: Dictionary, raw: int) -> String:
+	var door: Dictionary = actor.get("door", empty_door())
+	if not door.active or int(door.failures) >= 3:
+		return "Death save unavailable"
+	if raw > 10:
+		door.successes += 1
+		if int(door.successes) == 3:
+			stabilize(actor)
+			return "Stabilized at 1 health"
+	else:
+		door.failures += 1
+	actor.door = door
+	if int(door.failures) == 3:
+		return "Third failure · fallen"
+	return "Success" if raw > 10 else "Failure"
+
+static func stabilize(actor: Dictionary) -> void:
+	if int(actor.get("door", {}).get("failures", 0)) < 3 and int(actor.hp) == 0:
+		actor.hp = 1
+		actor.door = empty_door()

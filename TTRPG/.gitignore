@@ -1,0 +1,12 @@
+.godot/
+builds/
+assets/
+data/items.json
+data/item_tooltips.json
+data/racial_lore.json
+data/quests.json
+data/quest_voice_review.json
+data/zones.json
+data/zones/
+__pycache__/
+*.tmp
