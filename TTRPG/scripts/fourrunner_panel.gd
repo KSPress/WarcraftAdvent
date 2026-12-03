@@ -28,7 +28,7 @@ var incoming := 10
 var incoming_critical := false
 var search := ""
 var category := 0
-var source := 0
+var source := 1
 var library_page := 0
 var selected_id := ""
 var editing := false
@@ -594,23 +594,27 @@ func open_training() -> void:
 	at_trainer = true
 	trainer_zone = ui.zone_id
 	ui.go("Pack")
-	ui.inventory_mode = "Library"
-	source = 0
+	ui.inventory_mode = "Training"
 	category = CATEGORIES.find("Skill")
 	library_page = 0
 	selected_id = ""
+	editing = false
 
 func library(parent: VBoxContainer, actor: Dictionary) -> void:
 	var sections: Array = ui.half(parent)
 	var directory: VBoxContainer = ui.wood(sections[0])
-	ui.text(directory, "Item & ability library", 24, ui.GOLD, true)
-	if at_trainer:
+	var training: bool = ui.inventory_mode == "Training"
+	at_trainer = training and book.location == trainer_zone
+	ui.text(directory, "Trainer" if training else "Warcraft item library", 24, ui.GOLD, true)
+	if training:
 		ui.text(directory, "At a trainer · 100 silver per skill tier", 14, ui.SOFT)
 	var sources: HBoxContainer = ui.row(directory)
-	ui.select_option(sources, ["FourRunner", "Warcraft items", "Carried"], source, func(index: int) -> void:
-		source = index
-		library_page = 0
-		refresh())
+	if not training:
+		ui.select_option(sources, ["Warcraft items", "Carried Warcraft items"], maxi(0, source - 1), func(index: int) -> void:
+			source = index + 1
+			selected_id = ""
+			library_page = 0
+			refresh())
 	ui.select_option(sources, CATEGORIES, category, func(index: int) -> void:
 		category = index
 		library_page = 0
@@ -624,51 +628,49 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 	results = results_card
 	fill_library(results_card, actor)
 	var detail: VBoxContainer = ui.wood(sections[1])
-	at_trainer = at_trainer and book.location == trainer_zone
-	if editing:
+	if training and editing:
 		item_editor(detail, selected_id)
+	elif book.items.has(selected_id) and (training or is_warcraft_library_item(selected_id, book.items[selected_id])):
+		library_details(detail, actor, selected_id)
 	else:
-		if book.table_mode:
-			ui.action(detail, "Create a custom entry", edit_entry.bind(""), true)
-		if not selected_id.is_empty() and book.items.has(selected_id):
-			library_details(detail, actor, selected_id)
-		else:
-			ui.text(detail, "Select an entry to inspect its rolls, requirements, and effects.", 16, ui.SOFT)
+		ui.text(detail, "Select an entry to inspect its rolls, requirements, and effects.", 16, ui.SOFT)
 
 var results: VBoxContainer
+var test_word := RegEx.create_from_string(r"(?i)(?<![\p{L}\p{N}])test(?![\p{L}\p{N}])")
+
+func is_warcraft_library_item(id: String, item: Dictionary) -> bool:
+	return id.is_valid_int() and not item.is_empty() and test_word.search(str(item.name)) == null
 
 func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 	ui.clear_group(output)
 	var ids: Array = []
-	if source == 2:
+	var training: bool = ui.inventory_mode == "Training"
+	if training:
+		ids = book.seed_items.keys() + book.imported_items.keys()
+	elif source == 2:
 		for stack: Dictionary in actor.bag:
 			if stack.id not in ids:
 				ids.append(stack.id)
 		for id in actor.get("equip", {}).values():
 			if id not in ids:
 				ids.append(id)
-	elif source == 1:
+	else:
 		if search.strip_edges().length() < 2:
 			ui.text(output, "Enter at least two letters to search Warcraft items.", 14, ui.SOFT)
 			return
 		ids = book.items.keys()
-	else:
-		ids = book.seed_items.keys() + book.imported_items.keys()
-		for id in book.item_overrides:
-			if id not in ids:
-				ids.append(id)
 	var filtered := {}
 	var term := search.strip_edges().to_lower()
 	for id: String in ids:
 		var item: Dictionary = book.items.get(id, {})
-		if item.is_empty() or (source == 1 and not id.is_valid_int()):
+		if item.is_empty() or (not training and not is_warcraft_library_item(id, item)) or (training and item_category(item) != "Skill"):
 			continue
 		if category > 0 and item_category(item) != CATEGORIES[category]:
 			continue
 		if not term.is_empty() and not str(item.name).to_lower().contains(term):
 			continue
 		var key: String = item.name
-		if source == 0:
+		if training:
 			for tier in ["Poor", "Standard", "Excellent", "Custom"]:
 				if key.ends_with(" (" + tier + ")"):
 					key = key.trim_suffix(" (" + tier + ")")

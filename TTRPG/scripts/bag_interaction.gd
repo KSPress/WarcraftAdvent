@@ -2,6 +2,7 @@ extends Node
 
 const MOVE_THRESHOLD = 7.0
 const HOLD_TIME = 0.35
+const DOUBLE_TAP_MS = 350
 
 var ui: Control
 var targets := {}
@@ -14,6 +15,11 @@ var dragging := false
 var press := Vector2.ZERO
 var press_serial := 0
 var hover_serial := 0
+var last_tap_ms := -DOUBLE_TAP_MS
+var last_tap_slot := -1
+var last_tap_point := Vector2.ZERO
+var pressed_slot := -1
+var pressed_at := 0
 var tooltip: PanelContainer
 var ghost: PanelContainer
 
@@ -28,19 +34,26 @@ func register_slot(button: Button, index: int, address: int) -> void:
 		targets[address] = button
 	if index < 0:
 		return
-	button.gui_input.connect(capture_start.bind(button, index))
+	button.gui_input.connect(capture_start.bind(button, index, address))
 	button.mouse_entered.connect(delay_hover.bind(button, index))
 	button.mouse_exited.connect(hide_tooltip)
 
 func register_container(button: Button, index: int) -> void:
 	tabs[index] = button
 
-func capture_start(event: InputEvent, button: Button, index: int) -> void:
+func capture_start(event: InputEvent, button: Button, index: int, address: int) -> void:
 	if source >= 0:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		hide_tooltip()
+		button.accept_event()
+		ui.open_bag_actions.call_deferred(index, ui.get_viewport().get_mouse_position())
 		return
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		press_from(index, ui.get_viewport().get_mouse_position(), -1)
 	elif event is InputEventScreenTouch and event.pressed:
+		pressed_slot = address if address >= 0 else -index - 2
+		pressed_at = Time.get_ticks_msec()
 		press_from(index, button.get_global_transform_with_canvas() * event.position, event.index)
 
 func press_from(index: int, point: Vector2, id: int) -> void:
@@ -100,6 +113,20 @@ func move_pointer(point: Vector2) -> void:
 func finish_drag(point: Vector2, canceled: bool) -> void:
 	var index := source
 	var moving := dragging
+	var now := Time.get_ticks_msec()
+	if touch_active and not moving and not canceled and now - pressed_at < int(HOLD_TIME * 1000.0) and point.distance_to(press) <= MOVE_THRESHOLD:
+		if pressed_slot == last_tap_slot and now - last_tap_ms <= DOUBLE_TAP_MS and point.distance_to(last_tap_point) <= 30.0:
+			last_tap_slot = -1
+			get_viewport().set_input_as_handled()
+			clear_press()
+			hide_tooltip_now()
+			ui.open_bag_actions.call_deferred(index, point)
+			return
+		last_tap_slot = pressed_slot
+		last_tap_ms = now
+		last_tap_point = point
+	elif touch_active:
+		last_tap_slot = -1
 	if moving:
 		get_viewport().set_input_as_handled()
 	clear_press()
@@ -128,10 +155,11 @@ func clear_press() -> void:
 func delay_hover(button: Button, index: int) -> void:
 	hover_serial += 1
 	var token := hover_serial
+	var reference: WeakRef = weakref(button)
 	get_tree().create_timer(0.2).timeout.connect(func() -> void:
-		if token == hover_serial and not dragging and is_instance_valid(button):
-			var anchor := button.get_global_rect().end
-			show_tooltip(index, anchor))
+		var target := reference.get_ref() as Button
+		if token == hover_serial and not dragging and is_instance_valid(target):
+			show_tooltip(index, target.get_global_rect().end))
 
 func show_tooltip(index: int, anchor: Vector2) -> void:
 	var actor: Dictionary = ui.book.hero()

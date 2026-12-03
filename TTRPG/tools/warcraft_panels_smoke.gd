@@ -19,11 +19,11 @@ func center(name: String) -> Vector2:
 	var button: Control = hub.find_child(name, true, false)
 	return button.get_global_rect().get_center()
 
-func pointer(at: Vector2, down: bool) -> void:
+func pointer(at: Vector2, down: bool, button := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = at
 	event.global_position = at
-	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_index = button
 	event.pressed = down
 	root.push_input(event)
 
@@ -81,6 +81,31 @@ func run() -> void:
 	var first: String = actor.bag[0].id
 	var at := center("BagCell0")
 	var end := center("BagCell7")
+	pointer(at, true, MOUSE_BUTTON_RIGHT)
+	pointer(at, false, MOUSE_BUTTON_RIGHT)
+	await settle()
+	var menu := hub.get_node_or_null("BagActions") as PopupMenu
+	verify(is_instance_valid(menu) and menu.visible and menu.get_item_text(0) == "Inspect", "Right-click must offer inventory actions")
+	if is_instance_valid(menu):
+		menu.hide()
+	await settle()
+	var tap_at := center("BagCell0")
+	touch(tap_at, true)
+	touch(tap_at, false)
+	await settle()
+	tap_at = center("BagCell0")
+	touch(tap_at, true)
+	touch(tap_at, false)
+	await settle()
+	menu = hub.get_node_or_null("BagActions") as PopupMenu
+	verify(is_instance_valid(menu) and menu.visible, "Double tap must offer inventory actions")
+	if is_instance_valid(menu):
+		menu.hide()
+	await settle()
+	verify(hub.find_child("PackWallet", true, false).get_child_count() == 3, "The wallet must display three denominations")
+	verify(not hub.tabletop.is_warcraft_library_item("seed-233", {"name": "Old equipment"}), "FourRunner gear must be omitted")
+	verify(not hub.tabletop.is_warcraft_library_item("123", {"name": "QA: TEST-item"}), "The Library must omit the word test regardless of case")
+	verify(hub.tabletop.is_warcraft_library_item("123", {"name": "Contest Prize"}), "The Library must keep words that merely contain test")
 	motion(at, at)
 	await create_timer(0.25).timeout
 	verify(is_instance_valid(hub.bag_input.tooltip), "Hover should open expanded item details")
@@ -133,5 +158,9 @@ func run() -> void:
 	hub.select_hero(0)
 	await settle()
 	verify(hub.find_child("DockWorld", true, false).get_meta("faction") == "Alliance", "Switching back should restore the blue dock")
+	hub.go("Settings")
+	hub.finish_update_check(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"tag_name": "v0.7.0", "assets": [{"name": "Warcraft-Adventures-0.7.0-Windows.exe"}]}).to_utf8_buffer())
+	await settle()
+	verify(hub.update_link.ends_with("/v0.7.0/Warcraft-Adventures-0.7.0-Windows.exe") and find_text(hub, "Version 0.7.0 is available"), "Settings must offer the matching download for an available update")
 	print("Checked faction banners, separate map panels, known spells, live item tooltips, mouse and touch moves, expandable bags, and saved positions.")
 	quit(1 if failed else 0)

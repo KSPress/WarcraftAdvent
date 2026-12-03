@@ -324,6 +324,20 @@ func remove(bag: Array, index: int, amount: int = 1) -> void:
 	if bag[index].qty <= 0:
 		bag.remove_at(index)
 
+func sell_stack_item(index: int) -> bool:
+	var member := hero()
+	if member.is_empty() or index < 0 or index >= member.bag.size():
+		return false
+	var item: Dictionary = items.get(member.bag[index].id, {})
+	var value := int(item.get("sell", 0))
+	if value <= 0:
+		return false
+	remove(member.bag, index)
+	member.coin += value
+	notice = "Sold %s for %s." % [item.name, coin_text(value)]
+	save()
+	return true
+
 func equip(index: int, slot: String) -> bool:
 	var member := hero()
 	if member.is_empty() or index < 0 or index >= member.bag.size():
@@ -509,6 +523,13 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	if int(q.get("cost", 0)) > member.coin:
 		notice = "You need %s for this turn-in." % coin_text(q.cost)
 		return false
+	var payouts: Array = q.rewards.duplicate(true)
+	if not q.choices.is_empty():
+		payouts.append(q.choices[choice])
+	for reward in payouts:
+		if not items.has(str(int(reward[0]))) or int(reward[1]) <= 0:
+			notice = "The selected reward is missing from the item catalog."
+			return false
 	var bag: Array = member.bag.duplicate(true)
 	for objective in q.objectives:
 		if objective.size() < 3:
@@ -522,18 +543,19 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 				remaining -= count
 				if remaining == 0:
 					break
-	for reward in q.rewards:
-		receive(bag, str(int(reward[0])), int(reward[1]))
-	if choice >= 0 and not q.choices.is_empty():
-		var reward: Array = q.choices[choice]
+	for reward in payouts:
 		receive(bag, str(int(reward[0])), int(reward[1]))
 	if slot_use(bag, member.equip) > bag_capacity(member) and slot_use(bag, member.equip) > slot_use(member.bag, member.equip):
 		notice = "Free space in the backpack for your rewards."
 		return false
 	member.bag = bag
-	member.coin += int(q.money) - int(q.get("cost", 0))
+	place_bag_stacks(member)
+	var payment := int(q.money) - int(q.get("cost", 0))
+	member.coin += payment
 	journal[id].state = "Completed"
 	journal[id].recipient = member.name
+	journal[id].reward_copper = payment
+	journal[id].reward_items = payouts
 	if not completion_voice.is_empty():
 		journal[id].completion_voice = completion_voice
 	if not speaker.is_empty():

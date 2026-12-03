@@ -145,11 +145,17 @@ func run() -> void:
 	for index in range(horde.quests["788"].objectives.size()):
 		horde.journal["788"].progress[index] = horde.quests["788"].objectives[index][1]
 	horde.journal["788"].state = "Ready"
+	horde.quests["788"].money = 125
+	var before_reward: int = horde.hero().coin
 	expect(not horde.finish("788", -1), "Choice rewards can be skipped")
+	expect(horde.hero().coin == before_reward, "Invalid reward selection granted money")
 	expect(horde.finish("788", 0), "Selected item reward was not delivered")
 	var reward_id := str(int(horde.quests["788"].choices[0][0]))
 	expect(horde.hero().bag.any(func(stack: Dictionary) -> bool: return stack.id == reward_id),
 		"Rewarded gear was missing from the backpack")
+	expect(horde.hero().coin == before_reward + 125, "The selected item and quest currency must arrive together")
+	expect(not horde.finish("788", 0) and horde.hero().coin == before_reward + 125,
+		"Repeating hand-in must not grant the reward twice")
 	var member := horde.hero()
 	var initial_slots := horde.bag_capacity(member)
 	horde.receive(member.bag, "4496", 1)

@@ -182,8 +182,11 @@ func _build() -> void:
 			"Atlas": atlas(content)
 			"Journal": journal(content)
 			"Pack": inventory(content)
+			"Settings": app_settings(content)
 			"Party": tabletop.render(content)
 			_: home(content)
+	if tab == "Pack" and inventory_mode == "Backpack" and stage < 0 and quest_id.is_empty() and not book.hero().is_empty():
+		pack_wallet(root, int(book.hero().coin))
 	make_footer()
 	if not short_window:
 		make_navigation(root, false)
@@ -211,6 +214,8 @@ func make_header() -> void:
 	if wide and not short_window:
 		var location := text(brand, "TABLETOP COMPANION", 13, SOFT)
 		location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var preferences := action(brand, "Settings", go.bind("Settings"), tab == "Settings")
+	preferences.size_flags_horizontal = SIZE_SHRINK_END
 
 func dock_banner(faction: String, index: int) -> Texture2D:
 	var palette := "Horde" if faction == "Horde" else "Alliance"
@@ -347,6 +352,81 @@ func home(parent: VBoxContainer) -> void:
 	var settings := flow(parent)
 	action(settings, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
 	action(settings, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
+
+const RELEASE_REPO := "https://github.com/KSPress/WarcraftAdvent/releases"
+const RELEASE_API := "https://api.github.com/repos/KSPress/WarcraftAdvent/releases/latest"
+var update_message := ""
+var update_link := ""
+var update_checking := false
+
+func app_settings(parent: VBoxContainer) -> void:
+	var panel := wood(parent)
+	heading(panel, "Settings")
+	var toggles := flow(panel)
+	action(toggles, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
+	action(toggles, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
+	var updates := wood(parent)
+	heading(updates, "App updates", "Installed version %s" % ProjectSettings.get_setting("application/config/version"))
+	var controls := flow(updates)
+	action(controls, "Checking…" if update_checking else "Check for updates", check_app_update, true).disabled = update_checking
+	if not update_link.is_empty():
+		action(controls, "Open update download", func() -> void: OS.shell_open(update_link), true)
+	action(controls, "GitHub releases", func() -> void: OS.shell_open(RELEASE_REPO))
+	if not update_message.is_empty():
+		text(updates, update_message, 15, SOFT)
+
+func check_app_update() -> void:
+	if update_checking:
+		return
+	var request := HTTPRequest.new()
+	request.timeout = 12.0
+	request.body_size_limit = 524288
+	add_child(request)
+	update_link = ""
+	update_message = ""
+	update_checking = true
+	request.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+		request.queue_free()
+		finish_update_check(result, code, body))
+	if request.request(RELEASE_API) != OK:
+		request.queue_free()
+		finish_update_check(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray())
+	else:
+		refresh(true)
+
+func finish_update_check(result: int, code: int, body: PackedByteArray) -> void:
+	update_checking = false
+	update_message = "Update check unavailable. Try again when you’re online."
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		var release: Variant = JSON.parse_string(body.get_string_from_utf8())
+		if release is Dictionary:
+			var available: String = str(release.get("tag_name", "")).trim_prefix("v")
+			var latest := numeric_version(available)
+			if latest >= 0:
+				var installed := numeric_version(str(ProjectSettings.get_setting("application/config/version")))
+				if latest > installed:
+					update_message = "Version %s is available." % available
+					var suffix := "Android.apk" if OS.has_feature("android") else "Windows.exe" if OS.has_feature("windows") else "Web.zip"
+					var filename := "Warcraft-Adventures-%s-%s" % [available, suffix]
+					update_link = RELEASE_REPO + "/tag/v" + available
+					for asset in release.get("assets", []):
+						if asset is Dictionary and asset.get("name", "") == filename:
+							update_link = RELEASE_REPO + "/download/v" + available + "/" + filename
+							break
+				else:
+					update_message = "You’re up to date."
+	refresh(true)
+
+static func numeric_version(value: String) -> int:
+	var parts := value.split(".")
+	if parts.size() != 3:
+		return -1
+	var ranked := 0
+	for part in parts:
+		if not part.is_valid_int() or int(part) < 0 or int(part) > 9999:
+			return -1
+		ranked = ranked * 10000 + int(part)
+	return ranked
 
 func resume_adventure() -> void:
 	open_zone(book.location)
@@ -1239,6 +1319,8 @@ func choose_reward(index: int) -> void:
 	refresh(true)
 
 func voice_clip(quest: Dictionary, phase: String) -> String:
+	if OS.has_feature("hosted_preview"):
+		return ""
 	var variants: Dictionary = quest.get("voices", {}).get(phase, {})
 	if variants.is_empty():
 		return "%d-%s" % [int(quest.id), phase] if phase in quest.get("voice", []) else ""
@@ -1327,8 +1409,13 @@ func finish_quest() -> void:
 		return
 	var clip := voice_clip(quest, "complete")
 	if book.finish(quest_id, reward_choice, clip, contact.get("name", "")):
-		var rewarded: bool = not quest.rewards.is_empty() or not quest.choices.is_empty() or int(quest.money) > 0
-		book.notice = "Quest rewards added to " + book.hero().name + "’s pack." if rewarded else "Quest completed."
+		var receipt: Dictionary = book.journal[quest_id]
+		var earned := PackedStringArray()
+		for item: Array in receipt.reward_items:
+			earned.append("%s ×%d" % [book.items[str(int(item[0]))].name, int(item[1])])
+		if int(receipt.reward_copper) != 0:
+			earned.append(("Paid " if int(receipt.reward_copper) < 0 else "") + ChronicleScript.coin_text(absi(int(receipt.reward_copper))))
+		book.notice = "Quest completed." if earned.is_empty() else "Quest complete · " + " · ".join(earned)
 		audio.stop()
 		playing = ""
 		play_clip(clip)
@@ -1346,8 +1433,8 @@ func inventory(parent: VBoxContainer) -> void:
 		var tab_button := action(modes, mode, set_inventory_mode.bind(mode), inventory_mode == mode)
 		tab_button.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab_button.add_theme_font_size_override("font_size", 12 if not middle else 15)
-	text(header, "%s  ·  %d / %d slots  ·  %s" % [member.name, book.slot_use(member.bag), book.bag_capacity(member), ChronicleScript.coin_text(member.coin)], 15, SOFT)
-	if inventory_mode == "Library":
+	text(header, "%s  ·  %d / %d slots" % [member.name, book.slot_use(member.bag), book.bag_capacity(member)], 15, SOFT)
+	if inventory_mode in ["Library", "Training"]:
 		tabletop.library(parent, member)
 		return
 	if book.slot_use(member.bag, member.equip) > book.bag_capacity(member):
@@ -1378,7 +1465,7 @@ func inventory(parent: VBoxContainer) -> void:
 			action(buttons, "Learn", learn_collectible, true)
 		if int(item.sell) > 0:
 			action(buttons, "Sell for " + ChronicleScript.coin_text(item.sell), sell_supply)
-		action(buttons, "Discard one", confirm_discard)
+		action(buttons, "Destroy one", confirm_discard)
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
 			action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
 		tabletop.transfer_picker(info, member, selected_stack)
@@ -1393,6 +1480,9 @@ func inventory(parent: VBoxContainer) -> void:
 		loot_panel(wood(parent), member)
 
 func set_inventory_mode(value: String) -> void:
+	if inventory_mode == "Training":
+		tabletop.category = 0
+		tabletop.selected_id = ""
 	inventory_mode = value
 	moving_stack = -1
 	selected_slot = ""
@@ -1495,7 +1585,7 @@ func bag_panel(parent: Node, member: Dictionary) -> void:
 	if capacity == 0:
 		text(parent, "Equip a bag here to unlock its slots.", 15, SOFT)
 		return
-	text(parent, "Choose a destination slot." if moving_stack >= 0 else "Drag items to move them. On touch, hold, then drag.", 13, SOFT)
+	text(parent, "Choose a destination slot." if moving_stack >= 0 else "Right-click or double-tap for actions. Drag to move.", 13, SOFT)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -1515,9 +1605,18 @@ func bag_panel(parent: Node, member: Dictionary) -> void:
 			var extra := flow(parent, 4)
 			for index in overflow:
 				bag_cell(extra, member, index, -1)
-	var money := row(parent, 6)
-	picture(money, icon_path("inv_misc_coin_01"), Vector2(23, 23))
-	text(money, ChronicleScript.coin_text(member.coin), 16, GOLD)
+func pack_wallet(parent: Node, copper: int) -> void:
+	var money := row(parent, 8)
+	money.name = "PackWallet"
+	money.size_flags_horizontal = SIZE_EXPAND_FILL
+	money.alignment = BoxContainer.ALIGNMENT_END
+	var balances := [copper / 10000, (copper / 100) % 100, copper % 100]
+	var metals := ["Gold", "Silver", "Copper"]
+	for index in range(metals.size()):
+		var denomination := row(money, 3)
+		var amount := text(denomination, str(balances[index]), 16, GOLD)
+		amount.accessibility_name = "%s %s" % [balances[index], metals[index]]
+		picture(denomination, "res://assets/ui/coin-%s.png" % metals[index].to_lower(), Vector2(17, 17))
 
 func bag_cell(parent: Node, member: Dictionary, index: int, address: int) -> void:
 	var stack: Dictionary = {} if index < 0 else member.bag[index]
@@ -1663,6 +1762,104 @@ func select_stack(index: int) -> void:
 	selected_stack = index
 	refresh(true)
 
+func bag_stack(index: int) -> Dictionary:
+	var actor := book.hero()
+	if actor.is_empty() or index < 0 or index >= actor.bag.size():
+		return {}
+	return actor.bag[index]
+
+func open_bag_actions(index: int, anchor: Vector2) -> void:
+	var stack := bag_stack(index)
+	if tab != "Pack" or inventory_mode != "Backpack" or stack.is_empty():
+		return
+	var item: Dictionary = book.items.get(stack.id, {})
+	if item.is_empty():
+		return
+	var previous := get_node_or_null("BagActions")
+	if previous != null:
+		return
+	moving_stack = -1
+	var menu := PopupMenu.new()
+	menu.name = "BagActions"
+	menu.add_theme_stylebox_override("panel", box(Color("#2a180ff5"), GOLD, 6, 2, 7))
+	menu.add_theme_constant_override("v_separation", 10)
+	menu.add_theme_font_size_override("font_size", 17)
+	var handlers: Array[Callable] = [inspect_bag_item.bind(index), trade_bag_item.bind(index), sell_supply, confirm_discard]
+	menu.add_item("Inspect", 0)
+	menu.add_item("Trade to party member", 1)
+	menu.set_item_disabled(1, bag_trade_targets(book.hero()).is_empty())
+	var vendor_value := int(item.get("sell", 0))
+	menu.add_item("Sell for " + ChronicleScript.coin_text(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
+	menu.set_item_disabled(2, vendor_value <= 0)
+	for slot: String in ChronicleScript.EQUIP_SLOTS.get(int(item.get("type", 0)), []):
+		menu.add_item("Equip · " + ChronicleScript.SLOT_NAMES[slot], handlers.size())
+		handlers.append(equip_item.bind(slot))
+	if int(item.get("collection", 0)):
+		menu.add_item("Learn collectible", handlers.size())
+		handlers.append(learn_collectible)
+	elif int(item.get("class", -1)) == 0:
+		menu.add_item("Consume one", handlers.size())
+		handlers.append(use_supply)
+	menu.add_separator()
+	menu.add_item("Destroy one", 3)
+	var owner: String = book.hero().identity
+	menu.id_pressed.connect(func(id: int) -> void:
+		if book.hero().get("identity") == owner and is_same(bag_stack(index), stack):
+			selected_stack = index
+			handlers[id].call_deferred())
+	menu.popup_hide.connect(menu.queue_free)
+	add_child(menu)
+	var bottom := get_viewport().get_visible_rect().size
+	var dimensions := Vector2i(270, menu.get_contents_minimum_size().y)
+	var origin := Vector2i(clampf(anchor.x, 4, maxf(4, bottom.x - dimensions.x - 4)),
+		clampf(anchor.y, 4, maxf(4, bottom.y - dimensions.y - 4)))
+	menu.popup(Rect2i(origin, dimensions))
+
+func inspect_bag_item(index: int) -> void:
+	var stack := bag_stack(index)
+	if stack.is_empty():
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = "Inspect item"
+	var info := paper(dialog)
+	info.custom_minimum_size.x = minf(size.x - 38, 390)
+	item_details(info, book.items[stack.id], int(stack.qty))
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
+
+func bag_trade_targets(actor: Dictionary) -> Array:
+	return book.transfers(actor).filter(func(target: Dictionary) -> bool: return target.get("kind", "Hero") != "Opponent")
+
+func trade_bag_item(index: int) -> void:
+	var actor := book.hero()
+	var stack := bag_stack(index)
+	var targets := bag_trade_targets(actor)
+	if stack.is_empty() or targets.is_empty():
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Trade " + book.items[stack.id].name
+	dialog.ok_button_text = "Trade"
+	var form := column(dialog, 8)
+	form.custom_minimum_size.x = minf(size.x - 38, 330)
+	text(form, "Party member", 14, GOLD)
+	var recipient := select_option(form, targets.map(func(target: Dictionary) -> String: return target.name), 0, func(_choice: int) -> void: pass)
+	text(form, "Quantity", 14, GOLD)
+	var amount := SpinBox.new()
+	amount.min_value = 1
+	amount.max_value = int(stack.qty)
+	amount.value = 1
+	form.add_child(amount)
+	dialog.confirmed.connect(func() -> void:
+		if is_same(book.hero(), actor) and is_same(bag_stack(index), stack) and book.transfer(actor, index, targets[recipient.selected], int(amount.value)):
+			selected_stack = -1
+		refresh(true))
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
+
 func select_equip(slot: String) -> void:
 	selected_slot = slot
 	refresh(true)
@@ -1682,10 +1879,9 @@ func unequip_item() -> void:
 	refresh(true)
 
 func sell_supply() -> void:
-	var member := book.hero()
-	var item: Dictionary = book.items[member.bag[selected_stack].id]
-	member.coin += int(item.sell)
-	remove_supply("Sold " + item.name + ".")
+	if book.sell_stack_item(selected_stack):
+		selected_stack = -1
+	refresh(true)
 
 func hearth_home() -> void:
 	var destination: String = book.hero().get("hearth", book.location)
@@ -1693,20 +1889,23 @@ func hearth_home() -> void:
 	open_zone(destination)
 
 func confirm_discard() -> void:
-	var member := book.hero()
-	var item: Dictionary = book.items[member.bag[selected_stack].id]
+	var index := selected_stack
+	var stack := bag_stack(index)
+	if stack.is_empty():
+		return
+	var item: Dictionary = book.items[stack.id]
 	var dialog := ConfirmationDialog.new()
-	dialog.title = "Discard item"
-	dialog.dialog_text = "Discard one %s?" % item.name
-	dialog.ok_button_text = "Discard"
-	dialog.confirmed.connect(discard_supply)
+	dialog.title = "Destroy item"
+	dialog.dialog_text = "Destroy one %s?" % item.name
+	dialog.ok_button_text = "Destroy"
+	dialog.confirmed.connect(func() -> void:
+		if is_same(bag_stack(index), stack):
+			selected_stack = index
+			remove_supply("Destroyed one " + item.name + "."))
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
 	dialog.popup_centered()
-
-func discard_supply() -> void:
-	remove_supply("Item discarded.")
 
 func use_supply() -> void:
 	var member := book.hero()

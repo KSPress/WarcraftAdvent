@@ -4,7 +4,9 @@ import { readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const output = resolve(dirname(fileURLToPath(import.meta.url)), "../builds/web");
+const output = process.argv[2]
+  ? resolve(process.argv[2])
+  : resolve(dirname(fileURLToPath(import.meta.url)), "../builds/web");
 const workerName = "index.service.worker.js";
 const files = (await readdir(output)).filter(name =>
   name.startsWith("index.") && name !== workerName
