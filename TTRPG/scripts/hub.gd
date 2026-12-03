@@ -1608,7 +1608,7 @@ func bag_panel(parent: Node, member: Dictionary) -> void:
 func pack_wallet(parent: Node, copper: int) -> void:
 	var money := row(parent, 8)
 	money.name = "PackWallet"
-	money.size_flags_horizontal = SIZE_EXPAND_FILL
+	money.size_flags_horizontal = SIZE_SHRINK_END
 	money.alignment = BoxContainer.ALIGNMENT_END
 	var balances := [copper / 10000, (copper / 100) % 100, copper % 100]
 	var metals := ["Gold", "Silver", "Copper"]
