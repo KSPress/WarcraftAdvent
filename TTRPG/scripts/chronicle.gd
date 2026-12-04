@@ -1,6 +1,8 @@
 class_name Chronicle
 extends RefCounted
 
+const WorldAtlas = preload("res://scripts/world_atlas.gd")
+
 const Rules = preload("res://scripts/four_rules.gd")
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const SAVE = "user://chronicle.cfg"
@@ -48,6 +50,7 @@ var party: Array = []
 var active := 0
 var location := "9"
 var visited := {}
+var marked_regions := {}
 var met := {}
 var journal := {}
 var table_mode := true
@@ -60,7 +63,6 @@ var item_overrides := {}
 var imported_items := {}
 var archived_vehicles: Array = []
 var roll_log: Array = []
-var dice_sound := true
 var encounter := {}
 
 static func load_json(path: String) -> Dictionary:
@@ -74,6 +76,7 @@ func load_catalog() -> void:
 	racial_lore = load_json("res://data/racial_lore.json")
 	spellbook = load_json("res://data/class_spellbook.json")
 	zones = load_json("res://data/zones.json")
+	zones.merge(WorldAtlas.EXTRA_ZONES)
 	quests = load_json("res://data/quests.json")
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
@@ -95,11 +98,11 @@ func zone_data(id: String) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	return {
-		"party": party, "active": active, "location": location, "visited": visited,
+		"party": party, "active": active, "location": location, "visited": visited, "marked_regions": marked_regions,
 		"met": met, "journal": journal, "table_mode": table_mode,
 		"audio": audio_enabled, "notes": notes, "item_overrides": item_overrides,
 		"imported_items": imported_items, "vehicles": archived_vehicles,
-		"roll_log": roll_log, "dice_sound": dice_sound, "encounter": encounter
+		"roll_log": roll_log, "encounter": encounter
 	}
 
 func save() -> void:
@@ -131,6 +134,7 @@ func apply_snapshot(stored: Dictionary) -> void:
 	active = clampi(stored.get("active", 0), 0, maxi(0, party.size() - 1))
 	location = stored.get("location", "9")
 	visited = stored.get("visited", {})
+	marked_regions = stored.get("marked_regions", {})
 	met = stored.get("met", {})
 	journal = stored.get("journal", {})
 	table_mode = stored.get("table_mode", true)
@@ -144,7 +148,6 @@ func apply_snapshot(stored: Dictionary) -> void:
 				items[id] = normalize_item(records[id])
 	archived_vehicles = stored.get("vehicles", [])
 	roll_log = stored.get("roll_log", [])
-	dice_sound = stored.get("dice_sound", true)
 	encounter = stored.get("encounter", {})
 	for member: Dictionary in party:
 		setup_actor(member)
@@ -184,6 +187,18 @@ func travel(zone: String) -> void:
 	location = zone
 	visited[zone] = true
 	save()
+
+func mark_region(zone: String) -> void:
+	if zones.has(zone) and not marked_regions.has(zone):
+		marked_regions[zone] = true
+		save()
+
+func abandon_quest(id: String) -> bool:
+	if quest_state(id) not in ["Active", "Ready"]:
+		return false
+	journal.erase(id)
+	save()
+	return true
 
 func meet(npc: Dictionary) -> void:
 	met[str(int(npc.id))] = true

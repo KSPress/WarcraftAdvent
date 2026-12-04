@@ -35,14 +35,10 @@ var editing := false
 var at_trainer := false
 var trainer_zone := ""
 var archive_source := ""
-var sounds := {}
-var tray: AudioStreamPlayer
 
 func _init(hub: Control, campaign: RefCounted) -> void:
 	ui = hub
 	book = campaign
-	tray = AudioStreamPlayer.new()
-	hub.add_child(tray)
 
 func refresh(keep: bool = true) -> void:
 	ui.refresh(keep)
@@ -417,10 +413,6 @@ func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
 func history_panel(parent: VBoxContainer) -> void:
 	var actions: HFlowContainer = ui.flow(parent, 5)
 	ui.text(actions, "Roll history", 22, ui.GOLD, true)
-	ui.action(actions, "Sounds on" if book.dice_sound else "Sounds off", func() -> void:
-		book.dice_sound = not book.dice_sound
-		book.save()
-		refresh())
 	ui.action(actions, "Clear", func() -> void:
 		book.roll_log.clear()
 		book.save()
@@ -435,21 +427,6 @@ func history_panel(parent: VBoxContainer) -> void:
 func report(message: String, result: Dictionary = {}) -> void:
 	book.log_roll(message, result)
 	book.notice = ("Critical · " if result.get("crit", false) else "Fumble · " if result.get("fumble", false) else "") + message
-	if book.dice_sound:
-		var key := "crit" if result.get("crit", false) else "fumble" if result.get("fumble", false) else "roll"
-		if not sounds.has(key):
-			var sample := AudioStreamWAV.new()
-			sample.mix_rate = 18000
-			var bytes := PackedByteArray()
-			bytes.resize(3000)
-			var frequency := 860.0 if key == "crit" else 160.0 if key == "fumble" else 390.0
-			for index in range(bytes.size()):
-				var progress := float(index) / bytes.size()
-				bytes[index] = clampi(roundi(sin(float(index) / sample.mix_rate * TAU * frequency) * 35 * (1.0 - progress) + 128), 0, 255)
-			sample.data = bytes
-			sounds[key] = sample
-		tray.stream = sounds[key]
-		tray.play()
 	refresh()
 
 func backgrounds(parent: VBoxContainer, actor: Dictionary) -> void:

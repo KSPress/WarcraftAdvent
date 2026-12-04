@@ -2,6 +2,7 @@ extends "res://scripts/tavern_ui.gd"
 
 const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
+const WorldAtlas = preload("res://scripts/world_atlas.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
@@ -31,7 +32,6 @@ const RACE_REFERENCES := {
 	"Goblin": [[16, "Goblin"]],
 }
 const HOME_ZONES = {"Alliance": ["9", "12", "132", "141", "1519"], "Horde": ["363", "14", "154", "215", "3430", "1637"]}
-const CONTINENTS = {0: "Eastern Kingdoms", 1: "Kalimdor", 571: "Northrend"}
 const STAT_HELP = {
 	"Strength": "Health, melee, armor, and carrying",
 	"Intellect": "Arcane magic, invention, and knowledge",
@@ -65,7 +65,7 @@ var voice_archive: ZIPReader
 var reward_choice := -1
 var journal_filter := "Open"
 var world_zone := ""
-var world_query := ""
+var world_continent := -1
 var backpack_index := 0
 var moving_stack := -1
 var bag_input: Node
@@ -925,7 +925,7 @@ func fill_atlas() -> void:
 		var zone: Dictionary = book.zones.get(id, {})
 		if zone.is_empty() or zone.name.length() < 2 or (not atlas_query.strip_edges().is_empty() and not zone.name.to_lower().contains(atlas_query.strip_edges().to_lower())):
 			continue
-		if not zone.npcs and not zone.quests and str(zone.map).is_empty():
+		if not zone.get("npcs", 0) and not zone.get("quests", 0) and str(zone.get("map", "")).is_empty():
 			continue
 		var button := action(atlas_results, "%s   ·   %d quests" % [zone.name, zone.quests], open_zone.bind(id), book.location == id)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -959,7 +959,7 @@ func back_to_atlas() -> void:
 	go(zone_return)
 
 func visible_contact(npc: Dictionary) -> bool:
-	return book.table_mode or book.met.has(str(int(npc.id))) or (book.location == zone_id and contact_quest_marker(npc) != "")
+	return book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
 
 func contact_quest_marker(npc: Dictionary) -> String:
 	if npc.end.any(func(id: Variant) -> bool: return book.quest_state(id) == "Ready"):
@@ -979,7 +979,7 @@ func zone_screen(parent: VBoxContainer) -> void:
 	action(strip, "‹ Quest maps" if zone_return == "Journal" else "‹ Atlas", back_to_atlas)
 	var heading_box := column(strip, 2)
 	text(heading_box, zone.name, 29 if middle else 23, GOLD, true)
-	text(heading_box, CONTINENTS.get(int(zone.continent), "Azeroth"), 13, SOFT)
+	text(heading_box, WorldAtlas.continent_name(int(zone.continent)), 13, SOFT)
 	if not book.hero().is_empty() and book.location != zone_id:
 		action(strip if middle else header, "Travel here", travel_current, true)
 	var split := half(parent, true)
@@ -991,8 +991,8 @@ func zone_screen(parent: VBoxContainer) -> void:
 			if int(npcs[index].id) == guide:
 				npcs.push_front(npcs.pop_at(index))
 				break
-	var map_name: String = zone.map
-	var available_map := book.table_mode or book.visited.has(zone_id) or book.hero().is_empty()
+	var map_name := local_map_name(zone_id)
+	var available_map := book.table_mode or book.visited.has(zone_id) or book.marked_regions.has(zone_id) or book.hero().is_empty()
 	if not available_map:
 		text(chart, "Visit this zone to unlock its map.", 16, SOFT)
 	elif not map_name.is_empty():
@@ -1000,8 +1000,11 @@ func zone_screen(parent: VBoxContainer) -> void:
 		show_map(chart, map_name, pins)
 		
 	else:
-		show_map(chart, regional_map(int(zone.continent)), [])
+		show_map(chart, regional_map(int(zone.continent)), [], [], Callable(), region_focus(int(zone.continent), zone_id))
 		text(chart, "Regional overview", 13, SOFT)
+	for subzone: String in WorldAtlas.SUBREGIONS.get(zone_id, []):
+		if book.zones.has(subzone):
+			action(chart, zone_name(subzone), open_zone.bind(subzone, "Journal"))
 	var list := wood(split[1], 10)
 	var tabs := row(list, 4)
 	var panels := ["Quests", "Contacts"]
@@ -1020,10 +1023,16 @@ func zone_screen(parent: VBoxContainer) -> void:
 
 func show_zone_panel(panel: String) -> void:
 	zone_panel = panel
+	refresh(true)
 
 func regional_map(continent: int) -> String:
-	return {0: "easternkingdoms", 1: "kalimdor", 571: "northrend"}.get(continent, "world")
-	refresh(true)
+	return WorldAtlas.continent_map(continent)
+
+func local_map_name(id: String) -> String:
+	return "dalaran" if id == "4395" else str(book.zones.get(id, {}).get("map", ""))
+
+func region_focus(continent: int, id: String) -> Vector2:
+	return WorldAtlas.REGIONS.get(continent, {}).get(id, Vector2(-1, -1))
 
 func active_quest_contacts(npcs: Array) -> Array:
 	var contacts := []
@@ -1142,8 +1151,8 @@ func fill_contacts(npcs: Array) -> void:
 	if not found:
 		text(contact_results, "No matching contacts. The GM can reveal contacts from the zone directory.", 14, SOFT)
 
-func show_map(parent: Node, map_name: String, npcs: Array) -> void:
-	var image_texture := texture("res://assets/maps/%s.webp" % map_name)
+func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[Dictionary] = [], pick := Callable(), focus := Vector2(-1, -1)) -> void:
+	var image_texture := texture(WorldAtlas.art_path(map_name))
 	if image_texture == null:
 		return
 	var current_area := world_zone if tab == "World" else zone_id
@@ -1152,11 +1161,14 @@ func show_map(parent: Node, map_name: String, npcs: Array) -> void:
 	view.name = "InteractiveMap"
 	view.map_texture = image_texture
 	view.pin_font = reading_font
-	var saved: Array = map_positions.get(key, [1.0, Vector2(0.5, 0.5)])
+	view.destinations = destinations
+	var saved: Array = map_positions.get(key, [2.7, focus] if focus.x >= 0 else [1.0, Vector2(0.5, 0.5)])
 	view.zoom = saved[0]
 	view.center_uv = saved[1]
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view.custom_minimum_size.y = clampf(size.y * (0.47 if wide else 0.32), 166.0, 480.0) if map_name != gallery else clampf(size.y * 0.60, 170.0, 670.0)
+	if tab == "World":
+		view.custom_minimum_size.y = clampf(size.y * (0.67 if wide else 0.53), 208.0, 640.0)
 	for npc: Dictionary in npcs:
 		if not visible_contact(npc) or (npc.start.is_empty() and npc.end.is_empty()):
 			continue
@@ -1167,6 +1179,8 @@ func show_map(parent: Node, map_name: String, npcs: Array) -> void:
 			view.pins.append({"uv": Vector2(coordinates[0], coordinates[1]), "contact": npc})
 	parent.add_child(view)
 	view.pin_selected.connect(open_contact)
+	if pick.is_valid():
+		view.destination_selected.connect(pick)
 	var tools := row(parent, 5)
 	if short_window:
 		parent.move_child(tools, view.get_index())
@@ -1261,46 +1275,65 @@ func quest_link(parent: Node, quest: Dictionary, marker: String = "") -> void:
 
 func journal(parent: VBoxContainer) -> void:
 	var header := wood(parent)
-	heading(header, "Quest maps", "Open a zone map to follow your party’s quests.")
+	heading(header, "Quest maps")
 	var filters := flow(header)
 	if book.zones.has(book.location):
 		action(filters, "Local map · " + zone_name(book.location), open_zone.bind(book.location, "Journal"), true)
 	for status in ["Open", "Active", "Ready", "Completed"]:
 		action(filters, status, set_journal_filter.bind(status), journal_filter == status)
-	if book.journal.is_empty():
-		var empty := paper(parent)
-		text(empty, "No quests recorded", 26, INK, true)
-		text(empty, "Meet a quest giver in the atlas to add your first objective.", 16, INK)
-		action(empty, "Open the atlas", go.bind("Atlas"), true)
-		return
 	var groups := {}
-	var layout := half(parent, true)
-	for id in book.journal:
+	if journal_filter == "Open":
+		for id: String in book.marked_regions:
+			if book.zones.has(id):
+				groups[id] = []
+	for id: String in book.journal:
+		if not book.quests.has(id):
+			continue
 		var record: Dictionary = book.journal[id]
 		if (journal_filter == "Open" and record.state not in ["Active", "Ready"]) or (journal_filter != "Open" and record.state != journal_filter):
 			continue
-		if not book.quests.has(id):
-			continue
-		var zone: String = record.get("zone", "9")
+		var zone: String = record.get("zone", "")
+		if not book.zones.has(zone):
+			var quest_zones: Array = book.quests[id].get("zones", [])
+			zone = str(int(quest_zones[0])) if not quest_zones.is_empty() else ""
 		if not groups.has(zone):
-			if groups.is_empty():
-				var chart := wood(layout[0], 10)
-				text(chart, zone_name(zone), 26, GOLD, true)
-				var map_name: String = book.zones.get(zone, {}).get("map", "")
-				show_map(chart, regional_map(int(book.zones.get(zone, {}).get("continent", -1))) if map_name.is_empty() else map_name, [])
-				action(chart, "Open " + zone_name(zone), open_zone.bind(zone, "Journal"), true)
-			groups[zone] = wood(layout[1])
-			text(groups[zone], zone_name(zone), 26, GOLD, true)
-			action(groups[zone], "Open zone map", open_zone.bind(zone, "Journal"), true)
-		quest_link(groups[zone], book.quests[id])
+			groups[zone] = []
+		groups[zone].append(id)
 	if groups.is_empty():
 		text(header, "There are no quests with this status.", 14, SOFT)
+		action(header, "Open World Map", go.bind("World"))
+		return
+	var ordered := groups.keys()
+	ordered.sort_custom(func(a: String, b: String) -> bool: return zone_name(a).naturalnocasecmp_to(zone_name(b)) < 0)
+	var layout := half(parent, true)
+	var first: String = ordered[0]
+	var map_name := local_map_name(first)
+	var continent := int(book.zones.get(first, {}).get("continent", -1))
+	var chart := wood(layout[0], 10)
+	text(chart, zone_name(first), 26, GOLD, true)
+	if map_name.is_empty():
+		show_map(chart, regional_map(continent), [], [], Callable(), region_focus(continent, first))
+	else:
+		show_map(chart, map_name, [])
+	if book.zones.has(first):
+		action(chart, "Open " + zone_name(first), open_zone.bind(first, "Journal"), true)
+	for zone: String in ordered:
+		var section := wood(layout[1])
+		text(section, zone_name(zone), 24, GOLD, true)
+		if book.zones.has(zone):
+			action(section, "Open zone map", open_zone.bind(zone, "Journal"), true)
+		if groups[zone].is_empty():
+			text(section, "No active quests in this region.", 14, SOFT)
+		for id: String in groups[zone]:
+			quest_link(section, book.quests[id])
 
 func set_journal_filter(value: String) -> void:
 	journal_filter = value
 	refresh()
 
 func open_quest(id: String) -> void:
+	if not book.quests.has(id):
+		return
 	if quest_id != id and not playing.is_empty():
 		audio.stop()
 		playing = ""
@@ -1433,6 +1466,24 @@ func quest_actions(board: VBoxContainer, quest: Dictionary, entry: Dictionary, s
 			if book.quests.has(next_id) and book.quest_block(next_id).is_empty():
 				var next_quest: Dictionary = book.quests[next_id]
 				action(board, "Next quest · " + next_quest.title, open_quest.bind(next_id), true)
+	if status in ["Active", "Ready"]:
+		action(board, "Abandon quest", confirm_abandon_quest.bind(quest_id, quest.title))
+
+func confirm_abandon_quest(id: String, title: String) -> void:
+	var prompt := ConfirmationDialog.new()
+	prompt.title = "Abandon quest"
+	prompt.dialog_text = "Abandon %s? The party will lose its progress." % title
+	prompt.ok_button_text = "Abandon quest"
+	prompt.confirmed.connect(func() -> void:
+		if book.abandon_quest(id):
+			quest_id = ""
+			audio.stop()
+			playing = ""
+			refresh(true))
+	prompt.confirmed.connect(prompt.queue_free)
+	prompt.canceled.connect(prompt.queue_free)
+	add_child(prompt)
+	prompt.popup_centered()
 
 func reward_line(parent: Node, reward: Array, index: int) -> void:
 	var id := str(int(reward[0]))
@@ -2086,72 +2137,60 @@ func select_hero(index: int) -> void:
 
 
 func world_screen(parent: VBoxContainer) -> void:
-	var header := wood(parent, 11)
-	heading(header, "World map", "Unexplored regions")
-	var layout := half(parent, true)
-	var chart := wood(layout[0], 10)
-	var directory := wood(layout[1], 10)
-	var map_name := "world"
-	if not world_zone.is_empty() and book.zones.has(world_zone):
-		var region: Dictionary = book.zones[world_zone]
-		map_name = region.map if not str(region.map).is_empty() else regional_map(int(region.continent))
-		text(chart, region.name, 25, GOLD, true)
-	show_map(chart, map_name, [])
+	var chart := wood(parent, 10)
+	var nav := flow(chart, 6)
+	if world_continent >= 0:
+		action(nav, "‹ Azeroth", open_world_continent.bind("-1"))
 	if not world_zone.is_empty():
-		var explore := flow(chart, 5)
-		if not book.hero().is_empty():
-			action(explore, "Explore region", explore_world_zone, true)
-		action(explore, "Whole world", preview_world_zone.bind(""))
-	text(directory, "Unexplored regions", 25, GOLD, true)
-	var search_box := field(directory, "Find a region", world_query)
-	var area_scroll := ScrollContainer.new()
-	area_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	area_scroll.custom_minimum_size.y = 235 if short_window else 430 if wide else 245
-	directory.add_child(area_scroll)
-	var results := column(area_scroll, 4)
-	results.name = "UnexploredRegionList"
-	search_box.text_changed.connect(func(value: String) -> void:
-		world_query = value
-		fill_world_regions(results))
-	fill_world_regions(results)
-
-func fill_world_regions(output: VBoxContainer) -> void:
-	clear_group(output)
-	var discovered := {}
-	for id: String in book.visited:
-		discovered[zone_name(id)] = true
-	var regions := {}
-	for id: String in book.zones:
-		var area: Dictionary = book.zones[id]
-		var label: String = area.name
-		if not regions.has(label) or (not str(area.map).is_empty() and str(book.zones[regions[label]].map).is_empty()):
-			regions[label] = id
-	var ids := regions.values()
-	ids.sort_custom(func(a: String, b: String) -> bool: return zone_name(a).naturalnocasecmp_to(zone_name(b)) < 0)
-	var query := world_query.strip_edges().to_lower()
-	for id: String in ids:
-		var zone: Dictionary = book.zones[id]
-		if discovered.has(zone.name) or str(zone.name).strip_edges().is_empty() or str(zone.name).is_valid_int():
-			continue
-		if not query.is_empty() and not str(zone.name).to_lower().contains(query):
-			continue
-		var item := action(output, zone.name, preview_world_zone.bind(id), world_zone == id)
-		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	if output.get_child_count() == 0:
-		text(output, "No matching unexplored regions.", 15, SOFT)
-
-func preview_world_zone(zone: String) -> void:
-	world_zone = zone
-	refresh()
-
-func explore_world_zone() -> void:
-	if world_zone.is_empty() or book.hero().is_empty():
+		action(nav, "‹ " + WorldAtlas.continent_name(world_continent), open_world_continent.bind(str(world_continent)))
+	var destinations: Array[Dictionary] = []
+	if world_continent < 0:
+		heading(chart, "Azeroth", "Choose a continent on the map.")
+		for id: int in WorldAtlas.CONTINENTS:
+			var continent: Array = WorldAtlas.CONTINENTS[id]
+			var area: Rect2 = continent[2]
+			destinations.append({"id": str(id), "name": continent[0], "area": area, "uv": area.get_center()})
+		show_map(chart, "world", [], destinations, open_world_continent)
 		return
-	var name := zone_name(world_zone)
-	book.travel(world_zone)
+	if world_zone.is_empty():
+		heading(chart, WorldAtlas.continent_name(world_continent), "Choose a region on the map.")
+		for id: String in WorldAtlas.REGIONS.get(world_continent, {}):
+			if book.zones.has(id):
+				destinations.append({"id": id, "name": zone_name(id), "uv": region_focus(world_continent, id), "marked": book.marked_regions.has(id)})
+		show_map(chart, regional_map(world_continent), [], destinations, preview_world_zone)
+		return
+	var place := local_map_name(world_zone)
+	var marked: bool = book.marked_regions.has(world_zone)
+	var subtitle := "Added to Quest Maps" if marked else ""
+	if WorldAtlas.EXTRA_ZONES.has(world_zone):
+		subtitle = "Map only · No imported quests" + (" · Added to Quest Maps" if marked else "")
+	heading(chart, zone_name(world_zone), subtitle)
+	var actions := flow(chart, 6)
+	if marked:
+		action(actions, "Open in Quest Maps", open_zone.bind(world_zone, "Journal"), true)
+	else:
+		action(actions, "Mark region", mark_world_zone, true)
+	for child: String in WorldAtlas.SUBREGIONS.get(world_zone, []):
+		if book.zones.has(child):
+			action(actions, zone_name(child), preview_world_zone.bind(child))
+	if place.is_empty():
+		show_map(chart, regional_map(world_continent), [], [], Callable(), region_focus(world_continent, world_zone))
+	else:
+		show_map(chart, place, [])
+
+func open_world_continent(id: String) -> void:
+	world_continent = int(id)
 	world_zone = ""
-	book.notice = name + " explored."
 	refresh()
+
+func preview_world_zone(id: String) -> void:
+	if book.zones.has(id):
+		world_zone = id
+		refresh()
+
+func mark_world_zone() -> void:
+	book.mark_region(world_zone)
+	refresh(true)
 
 var show_future_spells := false
 

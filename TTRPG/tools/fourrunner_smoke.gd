@@ -25,7 +25,6 @@ func run() -> void:
 		push_error("Use an empty profile for this regression test.")
 		quit(1)
 		return
-	book.dice_sound = false
 	expect(book.seed_items.size() == 234, "The playable collection must exclude the four vessel skills")
 	expect(not book.items.has("seed-161"), "A retired vessel skill remains playable")
 	expect(Rules.formula("{{S}} {{Smod}} {{Sx5}} {{Sd4}}", 6) == "6 +6 30 6d4", "Scaled formulas changed")

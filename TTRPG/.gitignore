@@ -1,6 +1,10 @@
 .godot/
 builds/
 assets/*
+!assets/expanded-maps/
+assets/expanded-maps/*
+!assets/expanded-maps/*.webp
+!assets/expanded-maps/README.md
 !assets/race-reference/
 assets/race-reference/*
 !assets/race-reference/*.png

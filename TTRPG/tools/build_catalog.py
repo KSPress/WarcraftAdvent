@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 
 from PIL import Image, ImageDraw, ImageFilter
+from seasonal_quests import EVENT_TABLES, prune, seasonal_records
 
 PROJECT = Path(__file__).resolve().parents[1]
 INTERFACE_ART = {
@@ -25,7 +26,7 @@ gameobject gameobject_template gameobject_queststarter gameobject_questender
 quest_template quest_template_addon quest_offer_reward quest_request_items quest_greeting
 gossip_menu npc_text item_template itemdisplayinfo_dbc npc_vendor quest_money_reward
 conditions disables creature_template_model
-""".split())
+""".split()) | EVENT_TABLES
 TOKEN = re.compile(rb"""'(?:[^'\\]|\\.)*'|[^(),\s]+|[(),]""")
 ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"0": b"", b"Z": b"\x1a"}
 ZONES = {
@@ -453,12 +454,15 @@ def build(args):
             catalog_items[item_id]["starts_quest"] = item["startquest"]
             catalog_quests[item["startquest"]].setdefault("offer_items", []).append(item_id)
     from quest_voice import build_voice_archive, voice_title_conflicts
+    seasonal, _ = seasonal_records(tables)
+    catalog_quests = {qid: quest for qid, quest in catalog_quests.items() if qid not in seasonal}
     packs = [args.kit / "AI_VoiceOverData_Vanilla-v1.0.0.zip", *args.voice_pack]
     voiced = build_voice_archive(packs, catalog_quests, PROJECT / "assets/quest_voice.zip", args.ffmpeg)
     write_json("quest_voice_review", voice_title_conflicts(packs, catalog_quests))
     write_zones(included, areas, catalog_quests, catalog_items)
     write_json("quests", catalog_quests)
     write_json("items", catalog_items)
+    prune(PROJECT, tables)
     print(f"{len(catalog_quests)} quest templates, {len(catalog_items)} items, {voiced} audio clips.", flush=True)
 
 
