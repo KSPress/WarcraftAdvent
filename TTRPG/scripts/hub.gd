@@ -16,21 +16,20 @@ const BANNER_REGIONS = {
 	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
 }
 const STAT_ICONS = ["inv_gauntlets_04", "inv_misc_book_09", "spell_holy_holybolt", "ability_rogue_sprint"]
-const HUMAN_SUBRACES := ["Human", "Kul Tiran", "Worgen"]
-const HUMAN_SUBRACE_LABELS := ["Human (Stormwind)", "Kul Tiran", "Worgen"]
 const RACE_REFERENCES := {
 	"Human": [[1, "Stormwind"]],
 	"Kul Tiran": [[2, "Kul Tiras"]],
 	"Worgen": [[3, "Gilneas"]],
-	"Dwarf": [[4, "Ironforge"], [5, "Dark Iron"]],
-	"Dark Iron Dwarf": [[5, "Dark Iron"]],
+	"Dwarf": [[4, "Ironforge"]],
+	"Dark Iron": [[5, "Dark Iron"]],
 	"Gnome": [[6, "Gnome"]],
 	"Night Elf": [[7, "Night Elf"]],
 	"High Elf": [[8, "High Elf"]],
 	"Orc": [[9, "Orc"]],
-	"Troll": [[10, "Darkspear"], [11, "Zandalari"]],
-	"Zandalari Troll": [[11, "Zandalari"]],
-	"Undead": [[12, "Forgotten"], [13, "Forsaken"]],
+	"Darkspear": [[10, "Darkspear"]],
+	"Zandalari": [[11, "Zandalari"]],
+	"Forgotten": [[12, "Forgotten"]],
+	"Forsaken": [[13, "Forsaken"]],
 	"Tauren": [[14, "Tauren"]],
 	"Goblin": [[16, "Goblin"]],
 }
@@ -60,7 +59,6 @@ var stage := -1
 var preview_index := -1
 var race_reference_page := 0
 var show_race_examples := false
-var human_subrace := "Human"
 var draft_faction := ""
 var draft_race: Array = []
 var draft_class: Array = []
@@ -370,7 +368,7 @@ func home(parent: VBoxContainer) -> void:
 		text(group, "%s  ·  %s" % [zone_name(book.location), book.hero().faction], 16, SOFT)
 		for member in book.party:
 			var line := row(group)
-			picture(line, portrait_path(member.portrait), Vector2(48, 48))
+			picture(line, portrait_path(member.portrait, member.get("gender", "male")), Vector2(48, 48))
 			var labels := column(line, 2)
 			text(labels, member.name, 20, GOLD, true)
 			text(labels, "%s %s" % [member.race, member["class"]], 14, SOFT)
@@ -522,7 +520,6 @@ func creation(parent: VBoxContainer) -> void:
 func origin_workbench(parent: VBoxContainer) -> void:
 	var catalog: Array = []
 	var available: Array = []
-	var human_origins: Dictionary = {}
 	var index := preview_index
 	if stage == 0:
 		catalog = [
@@ -533,14 +530,9 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		if index < 0:
 			index = 1 if draft_faction == "Horde" else 0
 	elif stage == 1:
-		var faction_races: Array = book.origins.get(draft_faction, [])
-		for race: Array in faction_races:
-			if race[0] in HUMAN_SUBRACES:
-				human_origins[race[0]] = race
-			if race[0] in ["Kul Tiran", "Worgen"]:
-				continue
-			available.append(race)
-			catalog.append(creation_race_preview(race, race[0]))
+		available = book.origins.get(draft_faction, [])
+		for race: Array in available:
+			catalog.append(creation_race_preview(race))
 		if index < 0:
 			index = maxi(0, available.find(draft_race))
 	else:
@@ -555,12 +547,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		return
 	index = clampi(index, 0, catalog.size() - 1)
 	var selected: Array = catalog[index]
-	var human_family: bool = stage == 1 and selected[0] == "Human"
-	var race_key := ""
-	if stage == 1:
-		race_key = human_subrace if human_family else selected[0]
-		if human_family:
-			selected = creation_race_preview(human_origins[race_key], HUMAN_SUBRACE_LABELS[HUMAN_SUBRACES.find(race_key)])
+	var race_key := str(selected[0]) if stage == 1 else ""
 	var frame := wood(parent, 15 if middle else 10)
 	corner_trim(frame.get_parent())
 	var workbench: BoxContainer = row(frame, 12) if wide else column(frame, 10)
@@ -580,12 +567,6 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		if stage == 0:
 			tile.disabled = option[0] not in available
 
-	if human_family:
-		var lineages := flow(picker, 4)
-		for lineage in range(HUMAN_SUBRACES.size()):
-			var key: String = HUMAN_SUBRACES[lineage]
-			var tile := origin_tile(lineages, HUMAN_SUBRACE_LABELS[lineage], portrait_path(human_origins[key][1]), key == race_key, preview_human_subrace.bind(key), true)
-			tile.name = "HumanSubrace%d" % lineage
 	var gallery_column := column(workbench, 8)
 	gallery_column.size_flags_stretch_ratio = 1.2
 	var accent := Color("#536da1") if (str(selected[0]) if stage == 0 else draft_faction) == "Alliance" else Color("#973b2a")
@@ -593,7 +574,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	if has_examples and (draft_references.is_empty() or show_race_examples):
 		race_reference_gallery(gallery_column, race_key)
 	else:
-		var fallback: String = portrait_path(draft_race[1]) if stage == 2 else selected[1]
+		var fallback: String = portrait_path(draft_race[1], draft_gender) if stage == 2 else selected[1]
 		character_reference(gallery_column, draft_references, fallback, accent, 280 if wide else 200)
 	reference_controls(gallery_column, draft_references, {})
 	if has_examples and not draft_references.is_empty():
@@ -622,8 +603,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		0:
 			action(controls, "Pledge to the " + str(selected[0]), choose_faction.bind(selected[0]), true)
 		1:
-			var choice: Array = human_origins[race_key] if human_family else available[index]
-			action(controls, "Choose " + str(selected[0]), choose_race.bind(choice), true)
+			action(controls, "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
 			var lore: String = book.racial_lore.get(race_key, "")
 			if not lore.is_empty():
 				action(controls, "Read backstory", read_backstory.bind(selected[0], lore.replace("|n", "\n")))
@@ -636,40 +616,32 @@ func preview_origin(index: int) -> void:
 	preview_index = index
 	refresh(true)
 
-func creation_race_preview(race: Array, label: String) -> Array:
+func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
-	return [label, portrait_path(race[1]), "%s  ·  +%d HP  ·  d%d recovery  ·  %d ft" % [bonus, ancestry[0], ancestry[1], ancestry[2]], race[4], ancestry[3]]
+	return [race[0], portrait_path(race[1], draft_gender), "%s  ·  +%d HP  ·  d%d recovery  ·  %d ft" % [bonus, ancestry[0], ancestry[1], ancestry[2]], race[4], ancestry[3]]
 
-func origin_tile(parent: Container, label: String, path: String, selected: bool, callback: Callable, compact: bool = false) -> Button:
+func origin_tile(parent: Container, label: String, path: String, selected: bool, callback: Callable) -> Button:
 	var tile := action(parent, "", callback, selected)
 	tile.tooltip_text = label
 	tile.accessibility_name = "Preview " + label
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
-	if compact:
-		tile.custom_minimum_size.x = 64
-	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 57 if compact else 83 if wide and not short_window else 66
+	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 83 if wide and not short_window else 66
 	var contents := VBoxContainer.new()
 	tile.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	contents.mouse_filter = MOUSE_FILTER_IGNORE
 	contents.alignment = BoxContainer.ALIGNMENT_CENTER
 	contents.add_theme_constant_override("separation", 2)
-	var diameter := 32 if compact else 47 if wide and not short_window else 35
+	var diameter := 47 if wide and not short_window else 35
 	if stage == 2:
 		diameter = 70 if wide and not short_window else 54
 	picture(contents, path, Vector2(diameter, diameter))
-	var caption := text(contents, label, 11 if compact or not middle else 13)
+	var caption := text(contents, label, 11 if not middle else 13)
 	caption.mouse_filter = MOUSE_FILTER_IGNORE
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return tile
-
-func preview_human_subrace(subrace: String) -> void:
-	if human_subrace != subrace:
-		human_subrace = subrace
-		race_reference_page = 0
-		refresh(true)
 
 func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 	var references: Array = []
@@ -780,8 +752,6 @@ func read_backstory(race: String, story: String) -> void:
 func creation_step(destination: int) -> void:
 	preview_index = -1
 	race_reference_page = 0
-	if destination == 1:
-		human_subrace = draft_race[0] if not draft_race.is_empty() and draft_race[0] in HUMAN_SUBRACES else "Human"
 	stage = destination
 	refresh()
 
@@ -861,13 +831,14 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var entry := field(card, "Name your character", draft_name, 36)
 	text(card, "Dialogue address", 14, GOLD)
 	select_option(card, ["Male", "Female"], int(draft_gender == "female"), func(index: int) -> void:
-		draft_gender = "female" if index == 1 else "male")
+		draft_gender = "female" if index == 1 else "male"
+		refresh(true))
 	text(card, "Party starting location", 15, SOFT)
 	var names := []
 	for id in options:
 		names.append(zone_name(id))
 	var ticket := paper(split[1])
-	character_reference(ticket, draft_references, portrait_path(draft_race[1]), faction_accent(draft_faction), 230 if wide else 150)
+	character_reference(ticket, draft_references, portrait_path(draft_race[1], draft_gender), faction_accent(draft_faction), 230 if wide else 150)
 	reference_controls(ticket, draft_references, {})
 	text(ticket, "Your first journey", 25, INK, true)
 	var destination := text(ticket, zone_name(draft_zone), 19, INK)
@@ -2015,7 +1986,7 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 	for slot: String in Equipment.FLEX_SLOTS.slice(3):
 		equipment_tile(right, member, slot)
 	var references: Array = member.get("references", [])
-	character_reference(middle_panel, references, portrait_path(member.portrait), faction_accent(member.faction), 300 if wide else 210)
+	character_reference(middle_panel, references, portrait_path(member.portrait, member.get("gender", "male")), faction_accent(member.faction), 300 if wide else 210)
 	var weapons := row(parent, 6)
 	weapons.alignment = BoxContainer.ALIGNMENT_CENTER
 	for slot: String in Equipment.WEAPON_SLOTS:

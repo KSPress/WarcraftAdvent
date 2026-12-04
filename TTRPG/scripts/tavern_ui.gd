@@ -231,12 +231,17 @@ func margin(parent: Node, padding: int) -> MarginContainer:
 func icon_path(name: String) -> String:
 	return "res://assets/icons/%s.webp" % name if not name.is_empty() else DEFAULT_ICON
 
-func portrait_path(name: String) -> String:
-	if name == "kul-tiran":
-		return "res://assets/race-reference/icon-kul-tiran.jpg"
-	if name == "worgen":
-		var worgen := "res://assets/race-reference/icon-worgen.png"
-		return worgen if ResourceLoader.exists(worgen) else icon_path("ability_racial_darkflight")
+func portrait_path(name: String, gender: String = "male") -> String:
+	var variant := "female" if gender == "female" else "male"
+	var key := "kultiran" if name == "kul-tiran" else name
+	var extension := "tres" if key == "forgotten" else "webp"
+	var supplied := "res://assets/races/%s-%s.%s" % [key, variant, extension]
+	if ResourceLoader.exists(supplied):
+		return supplied
+	if variant == "female":
+		var female := "res://assets/portraits/female%s.webp" % name
+		if ResourceLoader.exists(female):
+			return female
 	if name == "bloodelf" and not ResourceLoader.exists("res://assets/portraits/bloodelf.webp"):
 		return icon_path("achievement_character_bloodelf_male")
 	return icon_path(name.substr(1)) if name.begins_with("@") else "res://assets/portraits/%s.webp" % name

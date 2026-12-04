@@ -8,10 +8,12 @@ const Rules = preload("res://scripts/four_rules.gd")
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const SAVE = "user://chronicle.cfg"
 const BACKPACK_SIZE = 16
-const RACE_BITS = {"Human": 1, "Kul Tiran": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16,
-	"Tauren": 32, "Gnome": 64, "Troll": 128, "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
-	"High Elf": 1 << 23, "Worgen": 1 << 24, "Forsaken": 1 << 28,
-	"Dark Iron Dwarf": 4, "Void Elf": 1 << 23, "Mag'har Orc": 2, "Zandalari Troll": 128}
+const RACE_BITS = {"Human": 1, "Kul Tiran": 1 | (1 << 30), "Orc": 2, "Dwarf": 4, "Night Elf": 8,
+	"Forgotten": 16, "Forsaken": 16 | (1 << 28), "Tauren": 32, "Gnome": 64,
+	"Darkspear": 128, "Zandalari": 128 | (1 << 22), "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
+	"High Elf": 1 << 23, "Worgen": 1 << 24, "Dark Iron": 4 | (1 << 21), "Void Elf": 1 << 23, "Mag'har Orc": 2}
+const SAVED_RACE_NAMES = {"Troll": "Darkspear", "Zandalari Troll": "Zandalari",
+	"Undead": "Forsaken", "Dark Iron Dwarf": "Dark Iron", "Taruen": "Tauren"}
 const WORLD_FACTION_RACES = {"Alliance": 1300251725, "Horde": 845153202}
 const CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Death Knight": 32,
 	"Shaman": 64, "Mage": 128, "Warlock": 256, "Druid": 1024}
@@ -646,6 +648,13 @@ func archive_retired_skills(actor: Dictionary) -> void:
 func setup_actor(actor: Dictionary) -> void:
 	if actor.get("class", "") == "Scion":
 		actor["class"] = "Psion"
+	var saved_race := str(actor.get("race", ""))
+	if SAVED_RACE_NAMES.has(saved_race):
+		actor.race = SAVED_RACE_NAMES[saved_race]
+	for race: Array in origins.get(actor.get("faction", ""), []):
+		if race[0] == actor.get("race", ""):
+			actor.portrait = race[1]
+			break
 	archive_retired_skills(actor)
 	var ancestry: Array = Rules.RACES.get(actor.get("race", ""), Rules.RACES.Custom)
 	if not actor.has("ancestry_hp"):

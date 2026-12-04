@@ -83,11 +83,14 @@ func run() -> void:
 	await settle()
 	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
 	expect(reference.texture.resource_path.ends_with("/1-3.png"), "The carousel page must survive orientation changes")
-	hub.find_child("HumanSubrace1", true, false).pressed.emit()
+	var choices := hub.find_child("OriginChoices", true, false)
+	for index in range(8):
+		expect(choices.get_child(index).accessibility_name == "Preview " + ["Human", "Kul Tiran", "Worgen", "Dwarf", "Dark Iron", "Gnome", "Night Elf", "High Elf"][index], "Alliance roster order must match the approved list")
+	choices.get_child(1).pressed.emit()
 	await settle()
 	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
 	expect(reference.texture.resource_path.ends_with("/2-1.png") and find_label(hub, "+1 Strength"), "Kul Tiran must show its reference figures and Strength bonus")
-	hub.find_child("HumanSubrace2", true, false).pressed.emit()
+	hub.find_child("OriginChoices", true, false).get_child(2).pressed.emit()
 	await settle()
 	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
 	expect(reference.texture.resource_path.ends_with("/3-1.png") and find_label(hub, "+1 Agility") and find_label(hub, "Claws"), "Worgen must show Gilneas figures and its Agility and Claws racials")
@@ -95,6 +98,13 @@ func run() -> void:
 	await settle()
 	expect(find_label(hub, "Blood Elf") and find_label(hub, "Goblin"), "Blood Elf and Goblin must both be available")
 	expect(hub.find_child("OriginChoices", true, false).get_child_count() == 8, "Horde must show eight primary choices")
+	choices = hub.find_child("OriginChoices", true, false)
+	for index in range(8):
+		expect(choices.get_child(index).accessibility_name == "Preview " + ["Orc", "Darkspear", "Zandalari", "Forgotten", "Forsaken", "Tauren", "Goblin", "Blood Elf"][index], "Horde roster order must match the approved list")
+	for key in ["kultiran", "worgen", "darkirondwarf", "highelf", "zandalaritroll", "forgotten", "goblin"]:
+		var male: String = hub.portrait_path(key)
+		var female: String = hub.portrait_path(key, "female")
+		expect(male != female and male.begins_with("res://assets/races/") and female.begins_with("res://assets/races/") and ResourceLoader.exists(male) and ResourceLoader.exists(female), "Both supplied icons must resolve for " + key)
 	hub.preview_origin(1)
 	await settle()
 	expect(find_label(hub, "Darkspear"), "Trolls must open their own first image")
@@ -102,7 +112,7 @@ func run() -> void:
 	hub.choose_faction("Alliance")
 	await settle()
 	expect(hub.find_child("OriginChoices", true, false).get_child_count() == 8, "Alliance must show eight primary choices")
-	hub.preview_origin(1)
+	hub.preview_origin(3)
 	await settle()
 	expect(hub.draft_race.is_empty() and find_label(hub, "+1 Strength"), "The Dwarf preview should update before confirmation")
 	var photo := Image.create_empty(1200, 600, false, Image.FORMAT_RGBA8)
@@ -112,7 +122,7 @@ func run() -> void:
 		"Character references should use a resized, aspect-preserving offline copy")
 	expect(hub.CharacterReference.encode("bad file".to_utf8_buffer()).is_empty(), "Invalid image data must be rejected")
 	hub.draft_references.append(encoded)
-	hub.choose_race(hub.book.origins.Alliance[1])
+	hub.choose_race(hub.book.origins.Alliance[3])
 	hub.choose_class(hub.book.origins.classes[0])
 	hub.scores = {"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 1}
 	hub.creation_step(4)
@@ -122,6 +132,12 @@ func run() -> void:
 	var reopened := Chronicle.new()
 	reopened.restore()
 	expect(reopened.hero().get("references", []) == [encoded], "The selected reference must survive save and restore")
+	for old_race in ["Troll", "Undead", "Dark Iron Dwarf", "Zandalari Troll"]:
+		var prior: Dictionary = hub.book.hero().duplicate(true)
+		prior.race = old_race
+		var old_stats: Dictionary = prior.stats.duplicate()
+		hub.book.setup_actor(prior)
+		expect(prior.race == Chronicle.SAVED_RACE_NAMES[old_race] and prior.stats == old_stats and prior.references == [encoded], "Legacy race rename must preserve saved character data")
 	hub.book.journal["783"] = {"state": "Completed", "progress": [], "zone": "9"}
 	hub.book.accept("7")
 	await settle()

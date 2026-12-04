@@ -171,8 +171,8 @@ def import_client_origins(args):
         return
     race_names = {
         "HUMAN": ("Human", "human"), "DWARF": ("Dwarf", "dwarf"), "GNOME": ("Gnome", "gnome"),
-        "NIGHTELF": ("Night Elf", "nelf"), "ORC": ("Orc", "orc"), "TROLL": ("Troll", "troll"),
-        "TAUREN": ("Tauren", "tauren"), "SCOURGE": ("Undead", "undead"),
+        "NIGHTELF": ("Night Elf", "nelf"), "ORC": ("Orc", "orc"), "TROLL": ("Darkspear", "troll"),
+        "TAUREN": ("Tauren", "tauren"), "SCOURGE": ("Forsaken", "undead"),
         "BLOODELF": ("Blood Elf", "bloodelf"),
     }
     sources = {
@@ -189,7 +189,17 @@ def import_client_origins(args):
         if stories.is_file():
             lookup = dict(re.findall(r'^RACE_INFO_([A-Z]+)\s*=\s*("(?:[^"\\]|\\.)*")',
                                      stories.read_text(encoding="utf-8-sig", errors="replace"), flags=re.M))
-            write_json("racial_lore", {name: json.loads(lookup[key]) for key, (name, _) in race_names.items() if key in lookup})
+            destination = PROJECT / "data" / "racial_lore.json"
+            lore = json.loads(destination.read_text(encoding="utf-8-sig")) if destination.is_file() else {}
+            for key, (name, _) in race_names.items():
+                if key == "SCOURGE" and "FORSAKEN" in lookup:
+                    # On the modified client, slot 5 describes Forgotten while slot 29 describes Forsaken.
+                    if key in lookup:
+                        lore["Forgotten"] = json.loads(lookup[key])
+                    lore[name] = json.loads(lookup["FORSAKEN"])
+                elif key in lookup:
+                    lore[name] = json.loads(lookup[key])
+            write_json("racial_lore", lore)
         sheet = scratch / "races.blp"
         creation = scratch / "creation.lua"
         if sheet.is_file() and creation.is_file():

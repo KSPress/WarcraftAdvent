@@ -106,7 +106,7 @@ func roster(parent: VBoxContainer) -> void:
 	for index in range(book.party.size()):
 		var actor: Dictionary = book.party[index]
 		var plate: VBoxContainer = ui.wood(crew, 10)
-		var name: Button = ui.action(plate, "%s · %s" % [actor.name, actor["class"]], select_actor.bind(index), index == book.active, ui.portrait_path(actor.portrait))
+		var name: Button = ui.action(plate, "%s · %s" % [actor.name, actor["class"]], select_actor.bind(index), index == book.active, ui.portrait_path(actor.portrait, actor.get("gender", "male")))
 		name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var line: HFlowContainer = ui.flow(plate, 4)
 		ui.text(line, "%d / %d HP" % [actor.hp, book.max_health(actor)], 15, ui.GOLD)
@@ -174,7 +174,7 @@ func sheet(parent: VBoxContainer) -> void:
 	var sides: Array = ui.half(parent)
 	var character: VBoxContainer = ui.wood(sides[0])
 	var title: HBoxContainer = ui.row(character)
-	ui.picture(title, ui.portrait_path(actor.portrait), Vector2(52, 52))
+	ui.picture(title, ui.portrait_path(actor.portrait, actor.get("gender", "male")), Vector2(52, 52))
 	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
 	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], actor.move])
 	var names: Array = []
