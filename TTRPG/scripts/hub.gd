@@ -5,6 +5,7 @@ const MapView = preload("res://scripts/map_view.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
+const RaceReferenceArt = preload("res://scripts/race_reference_art.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
 const BANNER_REGIONS = {
@@ -12,6 +13,19 @@ const BANNER_REGIONS = {
 	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
 }
 const STAT_ICONS = ["inv_gauntlets_04", "inv_misc_book_09", "spell_holy_holybolt", "ability_rogue_sprint"]
+const PAUSED_CREATION_RACES := ["Blood Elf"]
+const RACE_REFERENCES := {
+	"Human": [[1, "Stormwind"], [2, "Kul Tiras"], [3, "Gilneas"]],
+	"Dwarf": [[4, "Ironforge"], [5, "Dark Iron"]],
+	"Gnome": [[6, "Gnome"]],
+	"Night Elf": [[7, "Night Elf"]],
+	"High Elf": [[8, "High Elf"]],
+	"Orc": [[9, "Orc"]],
+	"Troll": [[10, "Darkspear"], [11, "Zandalari"]],
+	"Undead": [[12, "Forgotten"], [13, "Forsaken"]],
+	"Tauren": [[14, "Tauren"]],
+	"Goblin": [[16, "Goblin"]],
+}
 const HOME_ZONES = {"Alliance": ["9", "12", "132", "141", "1519"], "Horde": ["363", "14", "154", "215", "3430", "1637"]}
 const CONTINENTS = {0: "Eastern Kingdoms", 1: "Kalimdor", 571: "Northrend"}
 const STAT_HELP = {
@@ -29,6 +43,7 @@ var draft_signature := ""
 var tab := "Tavern"
 var stage := -1
 var preview_index := -1
+var race_reference_page := 0
 var draft_faction := ""
 var draft_race: Array = []
 var draft_class: Array = []
@@ -496,7 +511,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		if index < 0:
 			index = 1 if draft_faction == "Horde" else 0
 	elif stage == 1:
-		available = book.origins.get(draft_faction, [])
+		var faction_races: Array = book.origins.get(draft_faction, [])
+		available = faction_races.filter(func(race: Array) -> bool: return race[0] not in PAUSED_CREATION_RACES)
 		for race: Array in available:
 			var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 			var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
@@ -550,18 +566,24 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	var preview := paper(workbench, 16 if wide else 12)
 	if wide:
 		preview.size_flags_stretch_ratio = 1.18
+	if stage == 1 and not wide:
+		race_reference_gallery(preview, selected[0])
 	var accent := Color("#536da1") if (str(selected[0]) if stage == 0 else draft_faction) == "Alliance" else Color("#973b2a")
-	var feature := row(preview, 11) if short_window or not middle else null
+	var feature := row(preview, 11) if stage == 1 or short_window or not middle else null
 	var medallion_parent: Container = feature if feature else preview
-	origin_medallion(medallion_parent, selected[1], accent, 96 if feature else 142)
+	var diameter := 70 if stage == 1 else 96 if feature else 142
+	origin_medallion(medallion_parent, selected[1], accent, diameter)
 	var details := column(feature, 4) if feature else preview
 	var display_name := text(details, selected[0], 30 if wide else 25, INK, true)
 	var detail := text(details, selected[2], 14, INK)
 	if not feature:
 		display_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if stage == 1 and wide:
+		race_reference_gallery(preview, selected[0])
 	rule(preview, INK)
-	text(preview, selected[3], 15, INK)
+	if stage != 1:
+		text(preview, selected[3], 15, INK)
 	var controls := flow(preview, 6)
 	match stage:
 		0:
@@ -571,12 +593,54 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			var lore: String = book.racial_lore.get(selected[0], "")
 			if not lore.is_empty():
 				action(controls, "Read backstory", read_backstory.bind(selected[0], lore))
+			text(preview, selected[3], 15, INK)
 		2:
 			action(controls, "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 
 func preview_origin(index: int) -> void:
+	if index != preview_index:
+		race_reference_page = 0
 	preview_index = index
 	refresh(true)
+
+func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
+	var references: Array = RACE_REFERENCES.get(race, [])
+	if references.is_empty():
+		return
+	var gallery_frame := wood(parent, 8)
+	var toolbar := row(gallery_frame, 6)
+	var caption := text(toolbar, "", 16, GOLD, true)
+	caption.size_flags_horizontal = SIZE_EXPAND_FILL
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var art := RaceReferenceArt.new()
+	art.name = "RaceReferenceArt"
+	var approximate_width := size.x * (0.55 if wide else 1.0) - (160 if short_window else 72)
+	art.custom_minimum_size.y = clampf(approximate_width * 9.0 / 16.0, 135, 170 if short_window else 330)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter = MOUSE_FILTER_PASS if references.size() > 1 else MOUSE_FILTER_IGNORE
+	gallery_frame.add_child(art)
+	var show_page := func(offset: int) -> void:
+		race_reference_page = posmod(race_reference_page + offset, references.size())
+		var reference: Array = references[race_reference_page]
+		var title: String = reference[1]
+		caption.text = "%s  ·  %d / %d" % [title, race_reference_page + 1, references.size()] if references.size() > 1 else title
+		art.texture = texture("res://assets/race-reference/%d.png" % reference[0])
+		art.accessibility_name = "%s character reference" % title
+	if references.size() > 1:
+		var previous := action(toolbar, "‹", show_page.bind(-1))
+		previous.name = "PreviousRaceReference"
+		previous.accessibility_name = "Previous race reference"
+		previous.tooltip_text = previous.accessibility_name
+		var next := action(toolbar, "›", show_page.bind(1))
+		next.name = "NextRaceReference"
+		next.accessibility_name = "Next race reference"
+		next.tooltip_text = next.accessibility_name
+		for arrow in [previous, next]:
+			arrow.custom_minimum_size = Vector2(44, 44)
+			arrow.add_theme_font_size_override("font_size", 24)
+		art.page_swiped.connect(show_page)
+	show_page.call(0)
 
 func origin_medallion(parent: Container, path: String, accent: Color, diameter: float) -> void:
 	var crest := Control.new()
@@ -616,6 +680,7 @@ func read_backstory(race: String, story: String) -> void:
 
 func creation_step(destination: int) -> void:
 	preview_index = -1
+	race_reference_page = 0
 	stage = destination
 	refresh()
 

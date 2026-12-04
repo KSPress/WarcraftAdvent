@@ -1,6 +1,10 @@
 .godot/
 builds/
-assets/
+assets/*
+!assets/race-reference/
+assets/race-reference/*
+!assets/race-reference/*.png
+!assets/race-reference/README.md
 data/items.json
 data/item_tooltips.json
 data/racial_lore.json
