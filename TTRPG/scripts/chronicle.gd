@@ -57,6 +57,9 @@ var imported_items := {}
 var archived_vehicles: Array = []
 var roll_log: Array = []
 var encounter := {}
+var save_path := SAVE
+var cloud_revision := 0
+var cloud_dirty := false
 
 static func load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -100,24 +103,45 @@ func snapshot() -> Dictionary:
 		"roll_log": roll_log, "encounter": encounter
 	}
 
-func save() -> void:
+func save(track_cloud_change: bool = true) -> void:
 	for member: Dictionary in party:
 		place_bag_stacks(member)
+	if track_cloud_change and save_path != SAVE:
+		cloud_dirty = true
 	var cfg := ConfigFile.new()
 	cfg.set_value("party", "state", snapshot())
-	var temp := SAVE + ".tmp"
+	cfg.set_value("cloud", "revision", cloud_revision)
+	cfg.set_value("cloud", "dirty", cloud_dirty)
+	var temp := save_path + ".tmp"
 	if cfg.save(temp) == OK:
-		var err := DirAccess.rename_absolute(temp, SAVE)
+		var err := DirAccess.rename_absolute(temp, save_path)
 		if err != OK:
 			notice = "The chronicle could not be saved (%s)." % error_string(err)
 	else:
 		notice = "The chronicle could not be written."
 
 func restore() -> void:
+	var stored := read_profile(save_path)
+	if not stored.is_empty():
+		apply_snapshot(stored.snapshot)
+		cloud_revision = stored.revision
+		cloud_dirty = stored.dirty
+
+static func read_profile(path: String) -> Dictionary:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE) != OK:
-		return
-	apply_snapshot(cfg.get_value("party", "state", {}))
+	if cfg.load(path) != OK:
+		return {}
+	return {
+		"snapshot": cfg.get_value("party", "state", {}),
+		"revision": int(cfg.get_value("cloud", "revision", 0)),
+		"dirty": bool(cfg.get_value("cloud", "dirty", false)),
+	}
+
+func open_profile(path: String, state: Dictionary, revision: int = 0, pending: bool = false) -> void:
+	save_path = path
+	cloud_revision = revision
+	cloud_dirty = pending
+	apply_snapshot(state)
 
 func apply_snapshot(stored: Dictionary) -> void:
 	for id in imported_items.keys() + item_overrides.keys():

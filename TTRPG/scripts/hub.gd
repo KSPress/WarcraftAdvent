@@ -3,6 +3,7 @@ extends "res://scripts/tavern_ui.gd"
 const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
+const OnlineChronicle = preload("res://scripts/online_chronicle.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
@@ -48,6 +49,11 @@ const STAT_HELP = {
 
 
 var book := ChronicleScript.new()
+var online := OnlineChronicle.new()
+var online_login_name := ""
+var online_host_input := ""
+var party_name := ""
+var party_invite := ""
 var tabletop: RefCounted
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
@@ -115,6 +121,9 @@ func _ready() -> void:
 	book.load_catalog()
 	book.restore()
 	tabletop = RunnerPanel.new(self, book)
+	online.book = book
+	online.changed.connect(online_changed)
+	add_child(online)
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	audio.finished.connect(_audio_finished)
@@ -214,6 +223,7 @@ func _build() -> void:
 			"Journal": journal(content)
 			"Pack": inventory(content)
 			"Settings": app_settings(content)
+			"Online": online_screen(content)
 			"Party": tabletop.render(content)
 			_: home(content)
 	if tab == "Pack" and inventory_mode == "Backpack" and stage < 0 and quest_id.is_empty() and not book.hero().is_empty():
@@ -243,8 +253,7 @@ func make_header() -> void:
 		name.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if wide and not short_window:
-		var location := text(brand, "TABLETOP COMPANION", 13, SOFT)
-		location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		action(brand, "Online", go.bind("Online"), tab == "Online")
 	var preferences := action(brand, "Settings", go.bind("Settings"), tab == "Settings")
 	preferences.size_flags_horizontal = SIZE_SHRINK_END
 
@@ -381,6 +390,7 @@ func home(parent: VBoxContainer) -> void:
 	action(board, "Northshire Abbey", open_zone.bind("9"), true)
 	action(board, "Valley of Trials", open_zone.bind("363"))
 	var settings := flow(parent)
+	action(settings, "Account & online party", go.bind("Online"))
 	action(settings, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
 	action(settings, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
 
@@ -394,6 +404,7 @@ func app_settings(parent: VBoxContainer) -> void:
 	var panel := wood(parent)
 	heading(panel, "Settings")
 	var toggles := flow(panel)
+	action(toggles, "Account & online party", go.bind("Online"))
 	action(toggles, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
 	action(toggles, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
 	var updates := wood(parent)
@@ -405,6 +416,78 @@ func app_settings(parent: VBoxContainer) -> void:
 	action(controls, "GitHub releases", func() -> void: OS.shell_open(RELEASE_REPO))
 	if not update_message.is_empty():
 		text(updates, update_message, 15, SOFT)
+
+func online_changed(profile_changed: bool) -> void:
+	if profile_changed:
+		stage = -1
+		quest_id = ""
+		contact = {}
+		zone_id = ""
+		world_zone = ""
+		selected_stack = -1
+		selected_slot = ""
+		backpack_index = 0
+		tabletop = RunnerPanel.new(self, book)
+	if profile_changed or tab == "Online":
+		refresh(true)
+
+func online_screen(parent: VBoxContainer) -> void:
+	var panel := wood(parent)
+	heading(panel, "Online chronicle")
+	if not online.status.is_empty():
+		text(panel, online.status, 15, SOFT)
+	if online.token.is_empty():
+		var host := field(panel, "Game server URL", online.endpoint if online_host_input.is_empty() else online_host_input, 240)
+		host.text_changed.connect(func(value: String) -> void: online_host_input = value)
+		var name := field(panel, "Username", online_login_name, 24)
+		name.text_changed.connect(func(value: String) -> void: online_login_name = value)
+		var password := field(panel, "Password (12 or more characters)", "", 128)
+		password.secret = true
+		var controls := flow(panel, 6)
+		for signing_up: bool in [false, true]:
+			action(controls, "Create account" if signing_up else "Sign in", func() -> void:
+				var secret := password.text
+				password.clear()
+				online.login(host.text, name.text, secret, signing_up), not signing_up).disabled = online.busy
+		if not online.cached_path.is_empty() and book.save_path != online.cached_path:
+			action(controls, "Open cached account", online.open_cached)
+		if book.save_path != ChronicleScript.SAVE:
+			action(controls, "Open device chronicle", online.leave_account)
+		return
+	text(panel, online.username + (" · Connected" if online.online_now else " · Reconnecting"), 18, GOLD, true)
+	var account_actions := flow(panel, 6)
+	action(account_actions, "Play", go.bind("Party"), true)
+	action(account_actions, "Sign out", online.leave_account)
+	if online.allow_import and book.party.is_empty():
+		action(account_actions, "Copy device chronicle to account", online.import_local)
+	if online.conflict:
+		action(account_actions, "Keep this device’s copy", online.resolve_conflict.bind(true))
+		action(account_actions, "Load cloud copy", online.resolve_conflict.bind(false))
+	var group := wood(parent)
+	heading(group, "Online party")
+	if online.party.is_empty():
+		var party_entry := field(group, "Party name", party_name, 60)
+		party_entry.text_changed.connect(func(value: String) -> void: party_name = value)
+		action(group, "Create party", func() -> void:
+			online.change_party("party", HTTPClient.METHOD_POST, {"name": party_entry.text}), true)
+		var invite := field(group, "Invite code", party_invite, 32)
+		invite.text_changed.connect(func(value: String) -> void: party_invite = value)
+		action(group, "Join party", func() -> void:
+			online.change_party("party/join", HTTPClient.METHOD_POST, {"invite": invite.text}))
+		return
+	text(group, online.party.name, 21, GOLD, true)
+	if not str(online.party.invite).is_empty():
+		var code := field(group, "Party invite code", online.party.invite, 32)
+		code.editable = false
+		code.accessibility_name = "Party invite code"
+		action(group, "Copy invite code", func() -> void: DisplayServer.clipboard_set(online.party.invite))
+	for member: Dictionary in online.party.members:
+		var character: Dictionary = member.get("character", {})
+		var details := column(group, 2)
+		text(details, "%s · %s" % [member.username, "Online" if member.online else "Offline"], 15, GREEN if member.online else SOFT, true)
+		if not character.is_empty():
+			text(details, "%s · %s %s" % [character.name, character.race, character["class"]], 14, CREAM)
+	action(group, "Leave party", online.change_party.bind("party", HTTPClient.METHOD_DELETE, {}))
 
 func check_app_update() -> void:
 	if update_checking:
