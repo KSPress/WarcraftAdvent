@@ -5,7 +5,7 @@ const Rules = preload("res://scripts/four_rules.gd")
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const SAVE = "user://chronicle.cfg"
 const BACKPACK_SIZE = 16
-const RACE_BITS = {"Human": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16,
+const RACE_BITS = {"Human": 1, "Kul Tiran": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16,
 	"Tauren": 32, "Gnome": 64, "Troll": 128, "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
 	"High Elf": 1 << 23, "Worgen": 1 << 24, "Forsaken": 1 << 28}
 const WORLD_FACTION_RACES = {"Alliance": 1300251725, "Horde": 845153202}

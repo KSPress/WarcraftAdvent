@@ -232,6 +232,11 @@ func icon_path(name: String) -> String:
 	return "res://assets/icons/%s.webp" % name if not name.is_empty() else DEFAULT_ICON
 
 func portrait_path(name: String) -> String:
+	if name == "kul-tiran":
+		return "res://assets/race-reference/icon-kul-tiran.jpg"
+	if name == "worgen":
+		var worgen := "res://assets/race-reference/icon-worgen.png"
+		return worgen if ResourceLoader.exists(worgen) else icon_path("ability_racial_darkflight")
 	if name == "bloodelf" and not ResourceLoader.exists("res://assets/portraits/bloodelf.webp"):
 		return icon_path("achievement_character_bloodelf_male")
 	return icon_path(name.substr(1)) if name.begins_with("@") else "res://assets/portraits/%s.webp" % name

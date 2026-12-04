@@ -10,6 +10,7 @@ const RUNES = ["Blue", "Green", "Yellow", "Orange", "Purple", "White", "Red"]
 const RUNE_COLORS = ["#82baff", "#8de9a0", "#ffdc83", "#ffae6d", "#ce9cff", "#f7f3e8", "#ff8c7c"]
 const RACES = {
 	"Human": [8, 8, 30, "Versatile. Choose a second background."],
+	"Kul Tiran": [8, 8, 30, ""],
 	"Dwarf": [8, 8, 25, "Stoneform. Discuss resisting poison and disease with the GM."],
 	"Gnome": [6, 6, 25, "Inventive. Small size helps when working in tight spaces."],
 	"Night Elf": [8, 8, 30, "Shadowmeld. Find concealment when you can stay still."],

@@ -17,3 +17,4 @@ The source filenames preserve the page numbers from the supplied character refer
 
 Page 15 is reserved for Blood Elves, whose creation is temporarily paused.
 
+From the project directory, run `python tools/extract_race_references.py` before importing in Godot to rebuild the individual portrait textures from the supplied sheets. The extraction uses the visible art on each sheet, including where one figure partly covers another.

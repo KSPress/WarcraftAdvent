@@ -5,7 +5,8 @@
     ["Gnome","gnome","Intellect",64,"Driven from Gnomeregan, the gnomes of Dun Morogh rebuild through invention and fellowship. Their workshops give the Alliance ingenuity when numbers fail."],
     ["Night Elf","nelf","Agility",8,"The kaldorei watched ancient empires rise and fall. Sentinels and druids guard the forests of Kalimdor, carrying traditions older than the Alliance."],
     ["High Elf","@achievement_character_bloodelf_male","Intellect",0,"The quel'dorei who held to the Alliance carry the arcane traditions of Quel'Thalas. Many live among human kingdoms or serve the Kirin Tor in exile."],
-    ["Worgen","@ability_racial_darkflight","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties."]
+    ["Worgen","worgen","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties."],
+    ["Kul Tiran","kul-tiran","Strength",1,"The sailors of Kul Tiras built a sea kingdom around a great fleet. Its shipwrights, mariners, and tide sages carry the traditions of the island across Azeroth."]
   ],
   "Horde": [
     ["Orc","orc","Strength",2,"The orcs who crossed the sea founded a new home in Durotar. In its red canyons, young warriors forge a place between the clans' traditions and the Horde's future."],

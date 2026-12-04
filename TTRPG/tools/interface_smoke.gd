@@ -66,22 +66,31 @@ func run() -> void:
 	hub.choose_faction("Alliance")
 	await settle()
 	var reference := hub.find_child("RaceReferenceArt", true, false) as TextureRect
-	expect(reference != null and reference.texture.resource_path.ends_with("/1.png"), "Human must begin with Stormwind")
+	expect(reference != null and reference.texture.resource_path.ends_with("/1-1.png"), "Human must begin with the first Stormwind example")
 	var next := hub.find_child("NextRaceReference", true, false) as Button
 	if next != null:
 		var at := next.get_global_rect().get_center()
 		mouse_button(at, MOUSE_BUTTON_LEFT, true)
 		mouse_button(at, MOUSE_BUTTON_LEFT, false)
-	expect(find_label(hub, "Kul Tiras"), "Next arrow must show Kul Tiras")
+	expect(reference.texture.resource_path.ends_with("/1-2.png"), "Next arrow must show the second Stormwind figure")
 	if reference != null:
 		var at := reference.get_global_rect().get_center()
 		touch(at, 0, true)
 		touch_drag(at, at - Vector2(80, 0), 0)
 		touch(at - Vector2(80, 0), 0, false)
-	expect(find_label(hub, "Gilneas"), "A left swipe must show Gilneas")
+	expect(reference.texture.resource_path.ends_with("/1-3.png"), "A left swipe must show the third Stormwind figure")
 	root.size = Vector2i(412, 844)
 	await settle()
-	expect(find_label(hub, "Gilneas"), "The carousel page must survive orientation changes")
+	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
+	expect(reference.texture.resource_path.ends_with("/1-3.png"), "The carousel page must survive orientation changes")
+	hub.find_child("HumanSubrace1", true, false).pressed.emit()
+	await settle()
+	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
+	expect(reference.texture.resource_path.ends_with("/2-1.png") and find_label(hub, "+1 Strength"), "Kul Tiran must show its reference figures and Strength bonus")
+	hub.find_child("HumanSubrace2", true, false).pressed.emit()
+	await settle()
+	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
+	expect(reference.texture.resource_path.ends_with("/3-1.png") and find_label(hub, "+1 Agility") and find_label(hub, "Claws"), "Worgen must show Gilneas figures and its Agility and Claws racials")
 	hub.choose_faction("Horde")
 	await settle()
 	expect(not find_label(hub, "Blood Elf") and find_label(hub, "Goblin"), "Blood Elves must be unavailable during creation")
@@ -151,5 +160,20 @@ func run() -> void:
 	root.size = Vector2i(412, 844)
 	await settle()
 	expect(not hub.wide and find_label(hub, "Quest givers & journal"), "Portrait atlas did not retain the quest journal")
+	var alliance: Array = hub.book.origins.Alliance
+	for race_name in ["Kul Tiran", "Worgen"]:
+		hub.begin_creation()
+		hub.choose_faction("Alliance")
+		var race: Array = alliance.filter(func(origin: Array) -> bool: return origin[0] == race_name)[0]
+		hub.choose_race(race)
+		hub.choose_class(hub.book.origins.classes[0])
+		hub.scores = {"Strength": 1, "Intellect": 1, "Spirit": 0, "Agility": 1}
+		hub.draft_name = "Racial Test " + race_name
+		hub.draft_zone = "9"
+		hub.creation_step(4)
+		hub.create_from_draft()
+		var hero: Dictionary = hub.book.hero()
+		expect(hero.race == race_name and hero.stats[race[2]] == 2, "The selected subrace must persist with its racial stat")
+		await settle()
 	print("Checked race galleries, arrow clicks, swipes, portrait rotation, Blood Elf availability, quest maps, pinch, and map pins.")
 	quit(1 if failed else 0)
