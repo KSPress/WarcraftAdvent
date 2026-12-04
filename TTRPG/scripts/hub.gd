@@ -8,6 +8,7 @@ const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
 const RaceReferenceArt = preload("res://scripts/race_reference_art.gd")
+const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
 const BANNER_REGIONS = {
@@ -15,7 +16,6 @@ const BANNER_REGIONS = {
 	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
 }
 const STAT_ICONS = ["inv_gauntlets_04", "inv_misc_book_09", "spell_holy_holybolt", "ability_rogue_sprint"]
-const PAUSED_CREATION_RACES := ["Blood Elf"]
 const HUMAN_SUBRACES := ["Human", "Kul Tiran", "Worgen"]
 const HUMAN_SUBRACE_LABELS := ["Human (Stormwind)", "Kul Tiran", "Worgen"]
 const RACE_REFERENCES := {
@@ -23,16 +23,22 @@ const RACE_REFERENCES := {
 	"Kul Tiran": [[2, "Kul Tiras"]],
 	"Worgen": [[3, "Gilneas"]],
 	"Dwarf": [[4, "Ironforge"], [5, "Dark Iron"]],
+	"Dark Iron Dwarf": [[5, "Dark Iron"]],
 	"Gnome": [[6, "Gnome"]],
 	"Night Elf": [[7, "Night Elf"]],
 	"High Elf": [[8, "High Elf"]],
 	"Orc": [[9, "Orc"]],
 	"Troll": [[10, "Darkspear"], [11, "Zandalari"]],
+	"Zandalari Troll": [[11, "Zandalari"]],
 	"Undead": [[12, "Forgotten"], [13, "Forsaken"]],
 	"Tauren": [[14, "Tauren"]],
 	"Goblin": [[16, "Goblin"]],
 }
 const HOME_ZONES = {"Alliance": ["9", "12", "132", "141", "1519"], "Horde": ["363", "14", "154", "215", "3430", "1637"]}
+const FACTION_LORE := {
+	"Alliance": "Kingdoms and peoples bound by mutual defense. From Stormwind to the forests of Kalimdor, they send soldiers, scholars, and explorers to protect their homes.",
+	"Horde": "Peoples united by survival and sworn loyalty. From Orgrimmar, they defend the homes they fought to build and make room for those who seek allies."
+}
 const STAT_HELP = {
 	"Strength": "Health, melee, armor, and carrying",
 	"Intellect": "Arcane magic, invention, and knowledge",
@@ -45,10 +51,15 @@ var book := ChronicleScript.new()
 var tabletop: RefCounted
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
+var reference_picker := CharacterReference.new()
+var draft_references: Array = []
+var draft_generation := 0
+var reference_page := 0
 var tab := "Tavern"
 var stage := -1
 var preview_index := -1
 var race_reference_page := 0
+var show_race_examples := false
 var human_subrace := "Human"
 var draft_faction := ""
 var draft_race: Array = []
@@ -479,6 +490,10 @@ func begin_creation() -> void:
 	scores = {"Strength": 0, "Intellect": 0, "Spirit": 0, "Agility": 0}
 	draft_backgrounds = [-1, -1]
 	draft_signature = ""
+	draft_references = []
+	draft_generation += 1
+	reference_page = 0
+	show_race_examples = false
 	refresh()
 
 func creation(parent: VBoxContainer) -> void:
@@ -511,8 +526,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	var index := preview_index
 	if stage == 0:
 		catalog = [
-			["Alliance", icon_path("inv_bannerpvp_02"), "Eastern Kingdoms", "Defend the kingdoms and forest roads that bind the Alliance."],
-			["Horde", icon_path("inv_bannerpvp_01"), "Kalimdor", "Stand beside the peoples who forged a new home in Azeroth."]
+			["Alliance", icon_path("inv_bannerpvp_02"), "", FACTION_LORE.Alliance],
+			["Horde", icon_path("inv_bannerpvp_01"), "", FACTION_LORE.Horde]
 		]
 		available = ["Alliance", "Horde"]
 		if index < 0:
@@ -522,7 +537,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		for race: Array in faction_races:
 			if race[0] in HUMAN_SUBRACES:
 				human_origins[race[0]] = race
-			if race[0] in PAUSED_CREATION_RACES or race[0] in ["Kul Tiran", "Worgen"]:
+			if race[0] in ["Kul Tiran", "Worgen"]:
 				continue
 			available.append(race)
 			catalog.append(creation_race_preview(race, race[0]))
@@ -548,13 +563,14 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			selected = creation_race_preview(human_origins[race_key], HUMAN_SUBRACE_LABELS[HUMAN_SUBRACES.find(race_key)])
 	var frame := wood(parent, 15 if middle else 10)
 	corner_trim(frame.get_parent())
-	var workbench: BoxContainer = row(frame, 14) if wide else column(frame, 10)
+	var workbench: BoxContainer = row(frame, 12) if wide else column(frame, 10)
 	var picker := column(workbench, 7)
 	if wide:
-		picker.size_flags_stretch_ratio = 0.75
+		picker.size_flags_stretch_ratio = 0.85
 	text(picker, ["Swear allegiance", "Choose your race", "Choose your class"][stage], 23, GOLD, true)
 	var grid := GridContainer.new()
-	grid.columns = 2 if stage == 0 or wide and stage == 1 else (3 if wide or stage == 1 else 4)
+	grid.columns = 2 if stage == 0 or wide and stage == 1 else (3 if wide else 4)
+	grid.name = "OriginChoices"
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	picker.add_child(grid)
@@ -564,37 +580,43 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		if stage == 0:
 			tile.disabled = option[0] not in available
 
-	var preview := paper(workbench, 16 if wide else 12)
-	if wide:
-		preview.size_flags_stretch_ratio = 1.18
 	if human_family:
-		var lineages := row(preview, 5)
+		var lineages := flow(picker, 4)
 		for lineage in range(HUMAN_SUBRACES.size()):
 			var key: String = HUMAN_SUBRACES[lineage]
 			var tile := origin_tile(lineages, HUMAN_SUBRACE_LABELS[lineage], portrait_path(human_origins[key][1]), key == race_key, preview_human_subrace.bind(key), true)
 			tile.name = "HumanSubrace%d" % lineage
-	if stage == 1 and not wide and not human_family:
-		race_reference_gallery(preview, race_key)
+	var gallery_column := column(workbench, 8)
+	gallery_column.size_flags_stretch_ratio = 1.2
 	var accent := Color("#536da1") if (str(selected[0]) if stage == 0 else draft_faction) == "Alliance" else Color("#973b2a")
-	var feature := row(preview, 11) if stage == 1 or short_window or not middle else null
-	var medallion_parent: Container = feature if feature else preview
-	var diameter := 70 if stage == 1 else 96 if feature else 142
-	if stage == 2:
-		diameter = 116 if feature else 174
-	origin_medallion(medallion_parent, selected[1], accent, diameter)
-	var details := column(feature, 4) if feature else preview
-	var display_name := text(details, selected[0], 30 if wide else 25, INK, true)
-	var detail := text(details, selected[2], 14, INK)
+	var has_examples := stage == 1 and RACE_REFERENCES.has(race_key)
+	if has_examples and (draft_references.is_empty() or show_race_examples):
+		race_reference_gallery(gallery_column, race_key)
+	else:
+		var fallback: String = portrait_path(draft_race[1]) if stage == 2 else selected[1]
+		character_reference(gallery_column, draft_references, fallback, accent, 280 if wide else 200)
+	reference_controls(gallery_column, draft_references, {})
+	if has_examples and not draft_references.is_empty():
+		action(gallery_column, "My photos" if show_race_examples else "Race examples", func() -> void:
+			show_race_examples = not show_race_examples
+			refresh(true))
+	var preview := paper(workbench, 14 if wide else 12)
+	preview.size_flags_stretch_ratio = 0.85
+	text(preview, selected[0], 29 if wide else 25, INK, true)
+	if not str(selected[2]).is_empty():
+		text(preview, selected[2], 14, INK)
 	if stage == 1 and not str(selected[4]).is_empty():
-		text(details, selected[4], 14, INK)
-	if not feature:
-		display_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if stage == 1 and (wide or human_family):
-		race_reference_gallery(preview, race_key)
+		text(preview, selected[4], 14, INK)
 	rule(preview, INK)
-	if stage != 1:
-		text(preview, selected[3], 15, INK)
+	text(preview, selected[3], 15, INK)
+	if stage > 0:
+		rule(preview, INK)
+		text(preview, draft_faction, 19, INK, true)
+		text(preview, FACTION_LORE.get(draft_faction, ""), 14, INK)
+	if stage == 2 and not draft_race.is_empty():
+		rule(preview, INK)
+		text(preview, draft_race[0], 19, INK, true)
+		text(preview, draft_race[4], 14, INK)
 	var controls := flow(preview, 6)
 	match stage:
 		0:
@@ -604,8 +626,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			action(controls, "Choose " + str(selected[0]), choose_race.bind(choice), true)
 			var lore: String = book.racial_lore.get(race_key, "")
 			if not lore.is_empty():
-				action(controls, "Read backstory", read_backstory.bind(selected[0], lore))
-			text(preview, selected[3], 15, INK)
+				action(controls, "Read backstory", read_backstory.bind(selected[0], lore.replace("|n", "\n")))
 		2:
 			action(controls, "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 
@@ -625,6 +646,8 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	tile.tooltip_text = label
 	tile.accessibility_name = "Preview " + label
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
+	if compact:
+		tile.custom_minimum_size.x = 64
 	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 57 if compact else 83 if wide and not short_window else 66
 	var contents := VBoxContainer.new()
 	tile.add_child(contents)
@@ -638,6 +661,7 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	picture(contents, path, Vector2(diameter, diameter))
 	var caption := text(contents, label, 11 if compact or not middle else 13)
 	caption.mouse_filter = MOUSE_FILTER_IGNORE
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return tile
 
@@ -843,7 +867,8 @@ func creation_departure(parent: VBoxContainer) -> void:
 	for id in options:
 		names.append(zone_name(id))
 	var ticket := paper(split[1])
-	origin_medallion(ticket, portrait_path(draft_race[1]), Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 112)
+	character_reference(ticket, draft_references, portrait_path(draft_race[1]), faction_accent(draft_faction), 230 if wide else 150)
+	reference_controls(ticket, draft_references, {})
 	text(ticket, "Your first journey", 25, INK, true)
 	var destination := text(ticket, zone_name(draft_zone), 19, INK)
 	select_option(card, names, options.find(draft_zone), func(index: int) -> void:
@@ -875,7 +900,7 @@ func create_from_draft() -> void:
 		return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
-	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender)
+	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references)
 	stage = -1
 	open_zone(book.location)
 
@@ -1667,6 +1692,18 @@ func inventory(parent: VBoxContainer) -> void:
 		item_details(info, book.items[member.equip[selected_slot]], 1)
 		action(info, "Unequip " + ChronicleScript.SLOT_NAMES[selected_slot], unequip_item, true)
 		tabletop.transfer_picker(info, member, -1, selected_slot)
+	elif not selected_slot.is_empty() and inventory_mode == "Equipment":
+		text(info, ChronicleScript.SLOT_NAMES[selected_slot], 24, INK, true)
+		var matches := 0
+		for index in range(member.bag.size()):
+			var item: Dictionary = book.items.get(member.bag[index].id, {})
+			if not Equipment.slots_for(item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
+				continue
+			var equip_button := action(info, "Equip " + item.name, equip_from_sheet.bind(index, selected_slot), true, icon_path(item.icon))
+			equip_button.tooltip_text = item_tooltip(item)
+			matches += 1
+		if matches == 0:
+			text(info, "No eligible items in your bags.", 15, INK)
 	else:
 		text(info, "Item details", 28, INK, true)
 		text(info, "Select an item to see its quality, tabletop effects, and actions.", 16, INK)
@@ -1885,28 +1922,132 @@ func drop_bag_stack(index: int, address: int) -> void:
 	moving_stack = -1
 	refresh(true)
 
+func faction_accent(faction: String) -> Color:
+	return BLUE if faction == "Alliance" else Color("#db7655")
+
+func character_reference(parent: Node, references: Array, fallback: String, accent: Color, height: int) -> void:
+	var stage_frame := PanelContainer.new()
+	stage_frame.add_theme_stylebox_override("panel", box(Color("#211810"), accent.darkened(0.38), 12, 2, 8))
+	stage_frame.size_flags_horizontal = SIZE_EXPAND_FILL
+	parent.add_child(stage_frame)
+	var stage_body := column(stage_frame, 4)
+	var photo := picture(stage_body, fallback, Vector2(0, height))
+	photo.name = "CharacterReferencePhoto"
+	if references.is_empty():
+		photo.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		photo.modulate = Color("#ddc4a4")
+	else:
+		photo.texture = reference_picker.preview(str(references[clampi(reference_page, 0, references.size() - 1)]))
+	var caption := text(stage_body, "Character reference" if references.is_empty() else "%d / %d" % [clampi(reference_page + 1, 1, references.size()), references.size()], 13, SOFT)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func reference_controls(parent: Node, references: Array, member: Dictionary) -> void:
+	var controls := flow(parent, 5)
+	if references.size() > 1 and (not show_race_examples or not member.is_empty() or stage != 1):
+		action(controls, "‹", change_reference.bind(-1, references.size())).accessibility_name = "Previous character photo"
+		action(controls, "›", change_reference.bind(1, references.size())).accessibility_name = "Next character photo"
+	var add_photo := action(controls, "Add photo", choose_reference.bind(member))
+	add_photo.name = "AddCharacterPhoto"
+	add_photo.disabled = references.size() >= CharacterReference.LIMIT
+	add_photo.tooltip_text = "PNG, JPG, or WebP · Up to three photos per hero"
+	if not references.is_empty():
+		action(controls, "Remove photo", remove_reference.bind(member))
+
+func change_reference(delta: int, count: int) -> void:
+	reference_page = posmod(reference_page + delta, count)
+	refresh(true)
+
+func choose_reference(member: Dictionary) -> void:
+	var generation := draft_generation
+	reference_picker.pick(self, func(bytes: PackedByteArray, error: String) -> void:
+		if member.is_empty() and (stage < 0 or draft_generation != generation):
+			return
+		if not member.is_empty() and not book.party.any(func(hero: Dictionary) -> bool: return is_same(hero, member)):
+			return
+		var references: Array = member.get("references", []) if not member.is_empty() else draft_references
+		if not error.is_empty():
+			show_reference_error(error)
+			return
+		if references.size() >= CharacterReference.LIMIT:
+			return
+		var encoded := CharacterReference.encode(bytes)
+		if encoded.is_empty():
+			show_reference_error("Choose a readable PNG, JPG, or WebP image.")
+			return
+		references.append(encoded)
+		reference_page = references.size() - 1
+		show_race_examples = false
+		if not member.is_empty():
+			member.references = references
+			book.save()
+		refresh(true))
+
+func remove_reference(member: Dictionary) -> void:
+	var references: Array = member.get("references", []) if not member.is_empty() else draft_references
+	if references.is_empty():
+		return
+	references.remove_at(clampi(reference_page, 0, references.size() - 1))
+	reference_page = clampi(reference_page, 0, maxi(0, references.size() - 1))
+	if not member.is_empty():
+		book.save()
+	refresh(true)
+
+func show_reference_error(message: String) -> void:
+	book.notice = message
+	refresh(true)
+
 func equipment_panel(parent: Node, member: Dictionary) -> void:
 	var identity := row(parent, 9)
 	picture(identity, "res://assets/crests/%s.webp" % member.crest, Vector2(88, 88) if middle else Vector2(72, 72))
 	var info := column(identity, 4)
-	heading(info, "Equipment", "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])])
+	heading(info, member.name, "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])])
 	var rating := book.armor_rating(member)
 	var die := Equipment.armor_die(rating)
 	text(info, "Armor rating %d%s" % [rating, " · d%d reduction" % die if die > 0 else ""], 14, SOFT)
-	for group: Array in [["Gear", Equipment.FLEX_SLOTS], ["Weapons", Equipment.WEAPON_SLOTS], ["Bags", Equipment.BAG_SLOTS]]:
-		text(parent, group[0], 20, GOLD, true)
-		var slots := flow(parent, 5)
-		for slot: String in group[1]:
-			var item: Dictionary = book.items.get(member.equip.get(slot, ""), {})
-			var caption: String = ChronicleScript.SLOT_NAMES[slot]
+	var display := row(parent, 6)
+	var left := column(display, 5)
+	var middle_panel := column(display, 5)
+	var right := column(display, 5)
+	left.size_flags_horizontal = SIZE_SHRINK_CENTER
+	right.size_flags_horizontal = SIZE_SHRINK_CENTER
+	for slot: String in Equipment.FLEX_SLOTS.slice(0, 3):
+		equipment_tile(left, member, slot)
+	for slot: String in Equipment.FLEX_SLOTS.slice(3):
+		equipment_tile(right, member, slot)
+	var references: Array = member.get("references", [])
+	character_reference(middle_panel, references, portrait_path(member.portrait), faction_accent(member.faction), 300 if wide else 210)
+	var weapons := row(parent, 6)
+	weapons.alignment = BoxContainer.ALIGNMENT_CENTER
+	for slot: String in Equipment.WEAPON_SLOTS:
+		equipment_tile(weapons, member, slot)
+	reference_controls(parent, references, member)
+	var bags := flow(parent, 5)
+	for slot: String in Equipment.BAG_SLOTS:
+		if member.equip.has(slot):
+			var item: Dictionary = book.items.get(member.equip[slot], {})
 			if not item.is_empty():
-				caption += " · " + item.name
-			var button := action(slots, caption, select_equip.bind(slot), selected_slot == slot, icon_path(item.get("icon", "")) if not item.is_empty() else "")
-			button.name = "Equipment" + slot
-			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			button.disabled = item.is_empty()
-			if not item.is_empty():
-				button.tooltip_text = item_tooltip(item)
+				action(bags, ChronicleScript.SLOT_NAMES[slot], select_equip.bind(slot), selected_slot == slot, icon_path(item.get("icon", ""))).tooltip_text = item_tooltip(item)
+
+func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void:
+	var item: Dictionary = book.items.get(member.equip.get(slot, ""), {})
+	var caption: String = ChronicleScript.SLOT_NAMES[slot]
+	var button := action(parent, "", select_equip.bind(slot), selected_slot == slot)
+	button.name = "Equipment" + slot
+	button.accessibility_name = "%s · %s" % [caption, item.get("name", "Empty")]
+	button.tooltip_text = item_tooltip(item) if not item.is_empty() else caption + " · Empty"
+	button.custom_minimum_size = Vector2(72, 83) if middle else Vector2(51, 68)
+	var art_box := column(button, 1)
+	art_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	art_box.mouse_filter = MOUSE_FILTER_IGNORE
+	art_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var glyphs := {"main": "inv_sword_04", "off": "inv_shield_04", "ranged": "inv_weapon_bow_07"}
+	var art_path := icon_path(item.get("icon", "") if not item.is_empty() else glyphs.get(slot, "inv_misc_gem_01"))
+	var tile_icon := picture(art_box, art_path, Vector2(0, 46 if middle else 35))
+	if item.is_empty():
+		tile_icon.modulate = Color("#907354")
+	var title := text(art_box, caption, 12 if middle else 10, GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.mouse_filter = MOUSE_FILTER_IGNORE
 
 func collections_panel(parent: Node, member: Dictionary) -> void:
 	for group in ["mounts", "pets"]:
@@ -2070,6 +2211,10 @@ func trade_bag_item(index: int) -> void:
 func select_equip(slot: String) -> void:
 	selected_slot = slot
 	refresh(true)
+
+func equip_from_sheet(index: int, slot: String) -> void:
+	selected_stack = index
+	equip_item(slot)
 
 func equip_item(slot: String) -> void:
 	if book.equip(selected_stack, slot):

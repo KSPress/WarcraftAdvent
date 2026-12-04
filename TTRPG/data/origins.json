@@ -6,7 +6,10 @@
     ["Night Elf","nelf","Agility",8,"The kaldorei watched ancient empires rise and fall. Sentinels and druids guard the forests of Kalimdor, carrying traditions older than the Alliance."],
     ["High Elf","@achievement_character_bloodelf_male","Intellect",0,"The quel'dorei who held to the Alliance carry the arcane traditions of Quel'Thalas. Many live among human kingdoms or serve the Kirin Tor in exile."],
     ["Worgen","worgen","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties."],
-    ["Kul Tiran","kul-tiran","Strength",1,"The sailors of Kul Tiras built a sea kingdom around a great fleet. Its shipwrights, mariners, and tide sages carry the traditions of the island across Azeroth."]
+    ["Kul Tiran","kul-tiran","Strength",1,"The sailors of Kul Tiras built a sea kingdom around a great fleet. Its shipwrights, mariners, and tide sages carry the traditions of the island across Azeroth."],
+    ["Draenei","draenei","Spirit",1024,"The draenei fled Argus and endured generations of exile. Survivors of the Exodar bring the teachings of the Light and the craft of crystalworking to their Alliance allies."],
+    ["Dark Iron Dwarf","@spell_fire_fire","Strength",4,"The Dark Iron clans built their stronghold beneath Blackrock Mountain. Their smiths know the secrets of fire and stone, and those who join the Alliance carry a complicated legacy into Ironforge."],
+    ["Void Elf","@spell_shadow_shadowwordpain","Intellect",0,"These exiles study the Void under Alleria Windrunner. They lend their magic to the Alliance while learning to resist the voices that come with it."]
   ],
   "Horde": [
     ["Orc","orc","Strength",2,"The orcs who crossed the sea founded a new home in Durotar. In its red canyons, young warriors forge a place between the clans' traditions and the Horde's future."],
@@ -14,7 +17,9 @@
     ["Tauren","tauren","Strength",32,"The tauren of Mulgore follow the rhythms of the plains and honor the Earth Mother. Thunder Bluff gives the tribes a place to gather after generations of wandering."],
     ["Undead","undead","Spirit",16,"The Forsaken broke free of the Lich King. Beneath the ruins of Lordaeron, they defend the freedom they won and seek a place in a world that fears them."],
     ["Blood Elf","bloodelf","Intellect",512,"After the fall of the Sunwell, the sin'dorei struggled to survive their hunger for magic. They guard the remains of Quel'Thalas with the aid of the Horde."],
-    ["Goblin","@ability_racial_rocketbarrage","Intellect",0,"Goblins from Kezan turned trade and tinkering into the tools of survival. Their crews bring powerful inventions and complicated bargains to the Horde."]
+    ["Goblin","@ability_racial_rocketbarrage","Intellect",0,"Goblins from Kezan turned trade and tinkering into the tools of survival. Their crews bring powerful inventions and complicated bargains to the Horde."],
+    ["Mag'har Orc","@racial_orc_berserkerstrength","Strength",2,"The Mag'har clans resisted the bargains that remade so many of their kin. They bring the clan traditions, riders, and warcraft of Draenor to the Horde."],
+    ["Zandalari Troll","@inv_misc_head_troll_02","Spirit",128,"The Zandalari trace their kingdom to the earliest troll empires. Priests serve the loa, while warriors defend the island of Zandalar and its place in the Horde."]
   ],
   "classes":[
     ["Warrior","warrior","Strength","Agility","A veteran of the front line who favors decisive strikes, sweeping attacks, and unshakable defense.",2361],

@@ -10,7 +10,8 @@ const SAVE = "user://chronicle.cfg"
 const BACKPACK_SIZE = 16
 const RACE_BITS = {"Human": 1, "Kul Tiran": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16,
 	"Tauren": 32, "Gnome": 64, "Troll": 128, "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
-	"High Elf": 1 << 23, "Worgen": 1 << 24, "Forsaken": 1 << 28}
+	"High Elf": 1 << 23, "Worgen": 1 << 24, "Forsaken": 1 << 28,
+	"Dark Iron Dwarf": 4, "Void Elf": 1 << 23, "Mag'har Orc": 2, "Zandalari Troll": 128}
 const WORLD_FACTION_RACES = {"Alliance": 1300251725, "Horde": 845153202}
 const CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Death Knight": 32,
 	"Shaman": 64, "Mage": 128, "Warlock": 256, "Druid": 1024}
@@ -152,10 +153,10 @@ func starting_health(stats: Dictionary, ancestry: int = 0) -> int:
 	var training := int(stats.Strength) + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility)
 	return clampi(training + int(stats.Strength) + ancestry, 30 if training >= 20 else 1, 50)
 
-func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male") -> void:
+func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male", references: Array = []) -> void:
 	var recruit := {
 		"name": name, "faction": faction, "race": race[0], "portrait": race[1], "class": job[0], "gender": gender,
-		"crest": job[1], "primary": job[2], "secondary": job[3], "stats": stats.duplicate(),
+		"crest": job[1], "primary": job[2], "secondary": job[3], "stats": stats.duplicate(), "references": references.duplicate(),
 		"bag": [], "equip": {}, "coin": 0, "hp": starting_health(stats), "last_stat": "",
 		"milestones": 0, "mounts": [], "pets": [], "hearth": start
 	}
