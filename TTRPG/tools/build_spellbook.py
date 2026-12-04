@@ -60,7 +60,7 @@ SPELLS = {
         (8921, 6, "Call down moonlight. The GM tracks any ongoing effect."),
         (339, 0, "Root a target that fails its resistance check. Terrain determines where roots can take hold."),
     ],
-    "Scion": [
+    "Psion": [
         (30451, 6, "Strike a target with a focused burst of arcane force."),
         (1953, 0, "Blink up to {{Sx5}} feet to a visible, unoccupied space."),
         (1463, 0, "Ward yourself for {{S}} damage against the next hit."),

@@ -2,6 +2,7 @@ class_name Chronicle
 extends RefCounted
 
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
+const Equipment = preload("res://scripts/equipment_rules.gd")
 
 const Rules = preload("res://scripts/four_rules.gd")
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
@@ -20,20 +21,9 @@ const RETIRED_SKILLS = {
 	"seed-177": "Reroute Power", "seed-185": "Coordinate Crew"
 }
 const SLOT_NAMES = {
-	"head": "Head", "neck": "Neck", "shoulders": "Shoulders", "shirt": "Shirt",
-	"chest": "Chest", "waist": "Waist", "legs": "Legs", "feet": "Feet",
-	"wrists": "Wrists", "hands": "Hands", "ring1": "Ring I", "ring2": "Ring II",
-	"trinket1": "Trinket I", "trinket2": "Trinket II", "cloak": "Back",
-	"main": "Main hand", "off": "Off hand", "ranged": "Ranged", "tabard": "Tabard",
+	"gear1": "Gear I", "gear2": "Gear II", "gear3": "Gear III", "gear4": "Gear IV", "gear5": "Gear V",
+	"main": "Main hand", "off": "Off hand", "ranged": "Ranged",
 	"bag1": "Bag I", "bag2": "Bag II", "bag3": "Bag III", "bag4": "Bag IV"
-}
-const EQUIP_SLOTS = {
-	1: ["head"], 2: ["neck"], 3: ["shoulders"], 4: ["shirt"], 5: ["chest"],
-	6: ["waist"], 7: ["legs"], 8: ["feet"], 9: ["wrists"], 10: ["hands"],
-	11: ["ring1", "ring2"], 12: ["trinket1", "trinket2"], 13: ["main", "off"],
-	14: ["off"], 15: ["ranged"], 16: ["cloak"], 17: ["main"], 18: ["bag1", "bag2", "bag3", "bag4"],
-	19: ["tabard"], 20: ["chest"], 21: ["main"], 22: ["off"], 23: ["off"],
-	25: ["ranged"], 26: ["ranged"], 27: ["bag1", "bag2", "bag3", "bag4"], 28: ["ranged"]
 }
 const RARITY = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"]
 const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#ff9954", "#f5d988", "#8de1df"]
@@ -84,6 +74,8 @@ func load_catalog() -> void:
 	for id in tooltip_data:
 		if items.has(id):
 			items[id].merge(tooltip_data[id])
+	for item: Dictionary in items.values():
+		Equipment.tune_warcraft(item)
 	seed_items = load_json("res://data/fourrunner_library.json")
 	for id in RETIRED_SKILLS:
 		seed_items.erase(id)
@@ -157,7 +149,8 @@ func hero() -> Dictionary:
 	return party[active] if not party.is_empty() else {}
 
 func starting_health(stats: Dictionary, ancestry: int = 0) -> int:
-	return int(stats.Strength) * 2 + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility) + ancestry
+	var training := int(stats.Strength) + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility)
+	return clampi(training + int(stats.Strength) + ancestry, 30 if training >= 20 else 1, 50)
 
 func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male") -> void:
 	var recruit := {
@@ -211,14 +204,30 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 		var info: Dictionary = items.get(item_id, {})
 		if info.get("bonus", "") == stat and not bonuses.has(item_id):
 			bonuses.append(item_id)
-			total += 1
-	return total
+	var boost: Dictionary = member.get("temporary", {})
+	return total + mini(2, bonuses.size()) + int(boost.get(stat, 0))
 
 func max_health(member: Dictionary) -> int:
+	if member.get("kind", "") == "Opponent" and int(member.get("boss_health", 0)) > 0:
+		return clampi(int(member.boss_health), 1, 100)
 	var scores := {}
 	for stat in STATS:
 		scores[stat] = effective_stat(member, stat)
-	return starting_health(scores, int(member.get("ancestry_hp", 0)))
+	var bonus := int(member.get("temporary", {}).get("stamina", 0))
+	var used := {}
+	for id: String in member.equip.values():
+		if not used.has(id):
+			bonus += int(items.get(id, {}).get("health_bonus", 0))
+			used[id] = true
+	return mini(50, starting_health(scores, int(member.get("ancestry_hp", 0))) + mini(6, bonus))
+
+func armor_rating(member: Dictionary) -> int:
+	var temporary: Dictionary = member.get("temporary", {})
+	var rating := int(temporary.get("guard", 0)) + int(temporary.get("decoy", 0))
+	for id: String in member.equip.values():
+		var item: Dictionary = items.get(id, {})
+		rating += int(item.get("armor_rating", clampi(int(item.get("armor", 0)) / 2, 0, 5)))
+	return rating
 
 func grant_milestone() -> void:
 	if not hero().is_empty():
@@ -359,10 +368,14 @@ func equip(index: int, slot: String) -> bool:
 		return false
 	var id: String = member.bag[index].id
 	var info: Dictionary = items[id]
+	var restriction := Equipment.restriction(member, info)
+	if not restriction.is_empty():
+		notice = restriction
+		return false
 	if effective_stat(member, info.get("stat", "Strength")) < int(info.get("statReq", 0)):
 		notice = "%s requires %s %d." % [info.name, info.stat, info.statReq]
 		return false
-	if not EQUIP_SLOTS.get(int(info.type), []).has(slot):
+	if not Equipment.slots_for(info).has(slot):
 		return false
 	var worn: Dictionary = member.equip.duplicate()
 	var bag: Array = member.bag.duplicate(true)
@@ -630,18 +643,95 @@ func archive_retired_skills(actor: Dictionary) -> void:
 		actor.retired_gear = retired
 
 func setup_actor(actor: Dictionary) -> void:
+	if actor.get("class", "") == "Scion":
+		actor["class"] = "Psion"
 	archive_retired_skills(actor)
 	var ancestry: Array = Rules.RACES.get(actor.get("race", ""), Rules.RACES.Custom)
 	if not actor.has("ancestry_hp"):
 		actor.ancestry_hp = ancestry[0]
 		if int(actor.hp) > 0:
 			actor.hp = int(actor.hp) + int(ancestry[0])
+	if actor.get("kind", "") == "Opponent" and not actor.has("boss_health"):
+		var old_max := int(actor.ancestry_hp) + effective_stat(actor, "Strength") * 2
+		for stat in ["Intellect", "Spirit", "Agility"]:
+			old_max += effective_stat(actor, stat)
+		if old_max > 50:
+			actor.boss_health = mini(100, old_max)
 	actor.merge({"identity": make_id("hero"), "kind": "Hero", "owner": "", "move": ancestry[2],
 		"healing_die": ancestry[1], "feature": ancestry[3], "backgrounds": [{}, {}], "background_paid": [],
 		"signature": "", "signature_notes": "", "signature_used": false, "actor_notes": "", "heroic": true,
-		"door": Rules.empty_door()}, false)
+		"door": Rules.empty_door(), "temporary": {}, "boss_health": 0}, false)
+	migrate_loadout(actor)
+	actor.hp = mini(int(actor.hp), max_health(actor))
 	if int(actor.hp) == 0:
 		actor.door.active = true
+
+func migrate_loadout(actor: Dictionary) -> void:
+	var saved: Dictionary = actor.equip
+	var loadout := {}
+	for slot: String in saved:
+		var item: Dictionary = items.get(saved[slot], {})
+		if Equipment.slots_for(item).has(slot) and Equipment.restriction(actor, item).is_empty():
+			loadout[slot] = saved[slot]
+	for slot: String in saved:
+		if loadout.has(slot):
+			continue
+		var id: String = saved[slot]
+		var item: Dictionary = items.get(id, {})
+		var placed := false
+		if Equipment.restriction(actor, item).is_empty():
+			for candidate: String in Equipment.slots_for(item):
+				if not loadout.has(candidate):
+					loadout[candidate] = id
+					placed = true
+					break
+		if not placed:
+			if items.has(id):
+				receive(actor.bag, id, 1)
+			else:
+				var archived: Array = actor.get("retired_gear", [])
+				archived.append({"id": id, "qty": 1})
+				actor.retired_gear = archived
+	actor.equip = loadout
+
+func use_consumable(index: int) -> bool:
+	var actor := hero()
+	if actor.is_empty() or index < 0 or index >= actor.bag.size():
+		return false
+	var item: Dictionary = items.get(actor.bag[index].id, {})
+	var effect := Equipment.supply(item)
+	var temporary: Dictionary = actor.temporary
+	var outcome := ""
+	match effect.get("kind", ""):
+		"heal", "restore":
+			var before := int(actor.hp)
+			var restores: bool = effect.kind == "restore" and bool(actor.signature_used)
+			Rules.adjust_hp(actor, effect.amount, max_health(actor))
+			if restores and int(actor.door.failures) < 3:
+				actor.signature_used = false
+				outcome = " · signature skill refreshed"
+			if actor.hp != before:
+				outcome = " · restored %d HP" % (actor.hp - before) + outcome
+		"stat", "guard", "stamina", "decoy":
+			var key: String = effect.get("stat", effect.kind)
+			if not temporary.has(key):
+				temporary[key] = 2 if key == "guard" else 3 if key == "stamina" else 4 if key == "decoy" else 1
+				outcome = " · " + Equipment.supply_description(effect)
+		"explosive":
+			var result := rules.dice_roll(effect.die)
+			outcome = " · %d damage to one nearby target" % result.total
+	if outcome.is_empty():
+		notice = "This item would have no effect right now."
+		return false
+	remove(actor.bag, index)
+	notice = item.name + outcome
+	log_roll("%s used %s" % [actor.name, notice], {}, false)
+	save()
+	return true
+
+func expire_supplies(actor: Dictionary) -> void:
+	actor.temporary.clear()
+	actor.hp = mini(int(actor.hp), max_health(actor))
 
 func make_id(prefix: String) -> String:
 	return "%s-%s" % [prefix, Crypto.new().generate_random_bytes(8).hex_encode()]
@@ -660,7 +750,10 @@ func item_dice(item: Dictionary, actor: Dictionary = {}) -> Vector2i:
 	var raw_die := int(item.get("die", maxi(int(item.get("damage", 0)), int(item.get("armor", 0)))))
 	var raw_count := int(item.get("diceCount", 1))
 	var stat := effective_stat(actor, item.get("stat", "Strength")) if actor.has("equip") else int(actor.get("stats", {}).get(item.get("stat", "Strength"), 0))
-	return Vector2i(Rules.scale(item.get("dieByStat", {}), stat, raw_die), Rules.scale(item.get("diceCountByStat", {}), stat, raw_count))
+	var die := Rules.scale(item.get("dieByStat", {}), stat, raw_die)
+	if Equipment.is_weapon(item):
+		return Vector2i(mini(12, die), 1)
+	return Vector2i(die, Rules.scale(item.get("diceCountByStat", {}), stat, raw_count))
 
 func choose_background(actor: Dictionary, slot: int, index: int, persist: bool = true) -> bool:
 	if slot not in [0, 1] or (slot == 1 and actor.race != "Human") or index < 0 or index >= Rules.BACKGROUNDS.size():

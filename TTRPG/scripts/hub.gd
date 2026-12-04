@@ -3,6 +3,7 @@ extends "res://scripts/tavern_ui.gd"
 const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
+const Equipment = preload("res://scripts/equipment_rules.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
@@ -530,7 +531,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	else:
 		available = book.origins.get("classes", [])
 		for role: Array in available:
-			catalog.append([role[0], "res://assets/crests/%s.webp" % role[1], "%s and %s" % [role[2], role[3]], role[4]])
+			catalog.append([role[0], "res://assets/crests/%s.webp" % role[1], "%s and %s · Up to %s armor" % [role[2], role[3], Equipment.armor_limit(role[0])], role[4]])
 		if index < 0:
 			index = maxi(0, available.find(draft_class))
 	if catalog.is_empty():
@@ -578,6 +579,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	var feature := row(preview, 11) if stage == 1 or short_window or not middle else null
 	var medallion_parent: Container = feature if feature else preview
 	var diameter := 70 if stage == 1 else 96 if feature else 142
+	if stage == 2:
+		diameter = 116 if feature else 174
 	origin_medallion(medallion_parent, selected[1], accent, diameter)
 	var details := column(feature, 4) if feature else preview
 	var display_name := text(details, selected[0], 30 if wide else 25, INK, true)
@@ -622,7 +625,7 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	tile.tooltip_text = label
 	tile.accessibility_name = "Preview " + label
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
-	tile.custom_minimum_size.y = 57 if compact else 83 if wide and not short_window else 66
+	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 57 if compact else 83 if wide and not short_window else 66
 	var contents := VBoxContainer.new()
 	tile.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -630,6 +633,8 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	contents.alignment = BoxContainer.ALIGNMENT_CENTER
 	contents.add_theme_constant_override("separation", 2)
 	var diameter := 32 if compact else 47 if wide and not short_window else 35
+	if stage == 2:
+		diameter = 70 if wide and not short_window else 54
 	picture(contents, path, Vector2(diameter, diameter))
 	var caption := text(contents, label, 11 if compact or not middle else 13)
 	caption.mouse_filter = MOUSE_FILTER_IGNORE
@@ -813,7 +818,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 	var totals := paper(sides[1])
 	var final_scores := scores.duplicate()
 	final_scores[bonus] += 1
-	origin_medallion(totals, "res://assets/crests/%s.webp" % draft_class[1], Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 106)
+	origin_medallion(totals, "res://assets/crests/%s.webp" % draft_class[1], Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 144)
 	text(totals, "%s %s" % [draft_race[0], draft_class[0]], 28, INK, true)
 	text(totals, "Primary: %s\nSecondary: %s" % [draft_class[2], draft_class[3]], 16, INK)
 	rule(totals, INK)
@@ -1642,12 +1647,13 @@ func inventory(parent: VBoxContainer) -> void:
 		item_details(info, item, int(stack.qty))
 		var buttons := flow(info)
 		action(buttons, "Cancel move" if moving_stack == selected_stack else "Move stack", arm_stack_move.bind(selected_stack), moving_stack == selected_stack)
-		for slot in ChronicleScript.EQUIP_SLOTS.get(int(item.type), []):
+		var restriction := Equipment.restriction(member, item)
+		for slot in Equipment.slots_for(item):
 			var verb := "Replace" if member.equip.has(slot) else "Equip"
-			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true)
+			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true).disabled = not restriction.is_empty()
 		if stack.id == "6948":
 			action(buttons, "Hearth to camp", hearth_home, true)
-		if int(item["class"]) == 0:
+		if not Equipment.supply(item).is_empty():
 			action(buttons, "Use one", use_supply, true)
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
@@ -1687,8 +1693,10 @@ func item_tooltip(item: Dictionary) -> String:
 	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
 	var type_name: String = tabletop.item_category(item)
 	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
-	var slots: Array = ChronicleScript.EQUIP_SLOTS.get(int(item.type), [])
-	if not slots.is_empty():
+	var slots := Equipment.slots_for(item)
+	if slots == Equipment.FLEX_SLOTS:
+		lines.append("Fits any of the five gear slots")
+	elif not slots.is_empty():
 		var names := PackedStringArray()
 		for slot: String in slots:
 			names.append(ChronicleScript.SLOT_NAMES[slot])
@@ -1696,9 +1704,21 @@ func item_tooltip(item: Dictionary) -> String:
 	var actor := book.hero()
 	var dice := book.item_dice(item, actor)
 	if int(item.damage):
-		lines.append("Attack %dd%d · exploding" % [dice.y, dice.x])
+		lines.append("Attack %dd%d%s" % [dice.y, dice.x, "" if Equipment.is_weapon(item) else " · exploding"])
 	if int(item.armor):
-		lines.append("Reduction %dd%d" % [dice.y, dice.x])
+		lines.append("+%d armor rating" % clampi(int(item.armor) / 2, 0, 5))
+	if int(item.get("armor_rating", 0)) > 0:
+		var rank := Equipment.material(item)
+		lines.append("%s · +%d armor rating" % ["Shield" if int(item.type) == 14 else Equipment.MATERIALS[rank], item.armor_rating])
+	if int(item.get("health_bonus", 0)) > 0:
+		lines.append("+%d maximum HP while equipped" % item.health_bonus)
+	if not actor.is_empty():
+		var restriction := Equipment.restriction(actor, item)
+		if not restriction.is_empty():
+			lines.append(restriction)
+	var effect := Equipment.supply_description(Equipment.supply(item))
+	if not effect.is_empty():
+		lines.append(effect)
 	if not str(item.bonus).is_empty():
 		lines.append("+1 " + str(item.bonus) + " while equipped")
 	if int(item.bag):
@@ -1866,29 +1886,27 @@ func drop_bag_stack(index: int, address: int) -> void:
 	refresh(true)
 
 func equipment_panel(parent: Node, member: Dictionary) -> void:
-	text(parent, "Paper doll", 26, GOLD, true)
-	var doll := row(parent, 6) if middle else null
-	var left: VBoxContainer
-	var right: VBoxContainer
-	if doll != null:
-		left = column(doll, 5)
-		var portrait := column(doll, 8)
-		picture(portrait, portrait_path(member.portrait), Vector2(64, 120))
-		var desc := text(portrait, member.race + "\n" + member["class"], 16, SOFT, true)
-		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		right = column(doll, 5)
-	else:
-		picture(parent, portrait_path(member.portrait), Vector2(64, 86))
-		left = column(parent, 5)
-		right = column(parent, 5)
-	for key in ChronicleScript.SLOT_NAMES:
-		var group := left if ["head", "neck", "shoulders", "chest", "shirt", "wrists", "hands", "main", "off", "bag1", "bag2"].has(key) else right
-		var item: Dictionary = book.items.get(member.equip.get(key, ""), {})
-		var button := action(group, ChronicleScript.SLOT_NAMES[key] + ("  ·  " + item.name if not item.is_empty() else ""), select_equip.bind(key), selected_slot == key, icon_path(item.icon) if not item.is_empty() else "")
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.disabled = item.is_empty()
-		if not item.is_empty():
-			button.tooltip_text = item_tooltip(item)
+	var identity := row(parent, 9)
+	picture(identity, "res://assets/crests/%s.webp" % member.crest, Vector2(88, 88) if middle else Vector2(72, 72))
+	var info := column(identity, 4)
+	heading(info, "Equipment", "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])])
+	var rating := book.armor_rating(member)
+	var die := Equipment.armor_die(rating)
+	text(info, "Armor rating %d%s" % [rating, " · d%d reduction" % die if die > 0 else ""], 14, SOFT)
+	for group: Array in [["Gear", Equipment.FLEX_SLOTS], ["Weapons", Equipment.WEAPON_SLOTS], ["Bags", Equipment.BAG_SLOTS]]:
+		text(parent, group[0], 20, GOLD, true)
+		var slots := flow(parent, 5)
+		for slot: String in group[1]:
+			var item: Dictionary = book.items.get(member.equip.get(slot, ""), {})
+			var caption: String = ChronicleScript.SLOT_NAMES[slot]
+			if not item.is_empty():
+				caption += " · " + item.name
+			var button := action(slots, caption, select_equip.bind(slot), selected_slot == slot, icon_path(item.get("icon", "")) if not item.is_empty() else "")
+			button.name = "Equipment" + slot
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.disabled = item.is_empty()
+			if not item.is_empty():
+				button.tooltip_text = item_tooltip(item)
 
 func collections_panel(parent: Node, member: Dictionary) -> void:
 	for group in ["mounts", "pets"]:
@@ -1979,13 +1997,14 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	var vendor_value := int(item.get("sell", 0))
 	menu.add_item("Sell for " + ChronicleScript.coin_text(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(2, vendor_value <= 0)
-	for slot: String in ChronicleScript.EQUIP_SLOTS.get(int(item.get("type", 0)), []):
+	for slot: String in Equipment.slots_for(item):
 		menu.add_item("Equip · " + ChronicleScript.SLOT_NAMES[slot], handlers.size())
+		menu.set_item_disabled(menu.item_count - 1, not Equipment.restriction(book.hero(), item).is_empty())
 		handlers.append(equip_item.bind(slot))
 	if int(item.get("collection", 0)):
 		menu.add_item("Learn collectible", handlers.size())
 		handlers.append(learn_collectible)
-	elif int(item.get("class", -1)) == 0:
+	elif not Equipment.supply(item).is_empty():
 		menu.add_item("Consume one", handlers.size())
 		handlers.append(use_supply)
 	menu.add_separator()
@@ -2096,14 +2115,9 @@ func confirm_discard() -> void:
 	dialog.popup_centered()
 
 func use_supply() -> void:
-	var member := book.hero()
-	var stack: Dictionary = member.bag[selected_stack]
-	var item: Dictionary = book.items[stack.id]
-	var heal := 0
-	if int(item.get("subclass", 0)) in [5, 7] or stack.id in ["117", "4540", "4604", "2070"]:
-		heal = mini(book.max_health(member) - int(member.hp), 2 + int(item.quality))
-		Rules.adjust_hp(member, heal, book.max_health(member))
-	remove_supply("Used %s%s." % [item.name, " and restored %d health" % heal if heal > 0 else ""])
+	if book.use_consumable(selected_stack):
+		selected_stack = -1
+	refresh(true)
 
 func learn_collectible() -> void:
 	var member := book.hero()
@@ -2205,7 +2219,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 	var stat: String = actor.get("primary", "Intellect")
 	var score := int(actor.stats.get(stat, 0))
 	var header_title := row(header)
-	picture(header_title, "res://assets/crests/%s.webp" % actor.get("crest", "mage"), Vector2(54, 54))
+	picture(header_title, "res://assets/crests/%s.webp" % actor.get("crest", "mage"), Vector2(96, 96) if middle else Vector2(78, 78))
 	heading(column(header_title, 3), character_class + " spellbook", "%s  ·  %s %d" % [actor.name, stat, score])
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)

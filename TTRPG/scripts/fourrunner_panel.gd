@@ -175,6 +175,7 @@ func sheet(parent: VBoxContainer) -> void:
 	var character: VBoxContainer = ui.wood(sides[0])
 	var title: HBoxContainer = ui.row(character)
 	ui.picture(title, ui.portrait_path(actor.portrait), Vector2(52, 52))
+	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
 	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], actor.move])
 	var names: Array = []
 	for member: Dictionary in book.party:
@@ -233,6 +234,7 @@ func adjust_actor(actor: Dictionary, amount: int) -> void:
 
 func rest(actor: Dictionary) -> void:
 	var result: Dictionary = book.rules.dice_roll(actor.healing_die)
+	book.expire_supplies(actor)
 	var before := int(actor.hp)
 	Rules.adjust_hp(actor, result.total, book.max_health(actor))
 	actor.signature_used = false
@@ -338,6 +340,7 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		result_text = "dodge %d vs %d–%d" % [raw, band.x, band.y]
 	elif defense == "Armor":
 		var armor := roll_armor(actor)
+		actor.temporary.erase("decoy")
 		applied = maxi(0, applied - int(armor.total))
 		result_text = "armor %s" % armor.text
 	if applied > 0:
@@ -345,24 +348,19 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 	report("%s takes %d / %d · %s" % [actor.name, applied, incoming, result_text])
 
 func roll_armor(actor: Dictionary) -> Dictionary:
-	var total := 0
-	var parts := PackedStringArray()
-	for id in actor.equip.values():
-		var item: Dictionary = book.items.get(id, {})
-		if int(item.get("armor", 0)) < 2:
-			continue
-		var die: Vector2i = book.item_dice(item, actor)
-		var result: Dictionary = book.rules.dice_roll(die.x, die.y)
-		total += result.total
-		parts.append("%sd%d (%s)" % [str(die.y) if die.y > 1 else "", die.x, Rules.dice_text(result.groups)])
-	return {"total": total, "text": "%s = %d" % [" + ".join(parts), total] if not parts.is_empty() else "0"}
+	var die: int = book.Equipment.armor_die(book.armor_rating(actor))
+	if die == 0:
+		return {"total": 0, "text": "0"}
+	var result: Dictionary = book.rules.dice_roll(die)
+	return {"total": result.total, "text": "d%d (%d)" % [die, result.total]}
 
 func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Readied gear & abilities", 24, ui.GOLD, true)
 	var line: HFlowContainer = ui.flow(parent)
 	ui.action(line, "Unarmed d4", roll_item.bind(actor, {"name": "Unarmed", "damage": 4}, ""), true)
-	ui.action(line, "Armor total", func() -> void:
-		report("Damage reduction · " + str(roll_armor(actor).text)))
+	var rating: int = book.armor_rating(actor)
+	var die: int = book.Equipment.armor_die(rating)
+	ui.text(line, "Armor %d · %s" % [rating, "d%d reduction" % die if die else "No reduction"], 15, ui.SOFT)
 	for slot in actor.equip:
 		var id: String = actor.equip[slot]
 		var details: Dictionary = book.items.get(id, {})
@@ -384,6 +382,12 @@ func power_row(parent: Node, actor: Dictionary, item: Dictionary, id: String) ->
 	ui.text(parent, description, 13, ui.SOFT)
 
 func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
+	if not id.is_empty() and not book.Equipment.supply(item).is_empty() and actor == book.hero():
+		var stack: int = actor.bag.find_custom(func(entry: Dictionary) -> bool: return entry.id == id)
+		if stack >= 0:
+			book.use_consumable(stack)
+			refresh()
+			return
 	var stat: String = item.get("stat", "Strength")
 	if actor.has("equip") and book.effective_stat(actor, stat) < int(item.get("statReq", 0)):
 		book.notice = "Requires %s %d." % [stat, item.statReq]
@@ -396,7 +400,8 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 		return
 	var reduction := int(item.get("armor", 0)) > 0
 	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")
-	var result: Dictionary = book.rules.dice_roll(die.x, die.y, not reduction and not healing, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false))
+	var explosive: bool = not reduction and not healing and not book.Equipment.is_weapon(item)
+	var result: Dictionary = book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false))
 	report("%s · %s · %dd%d (%s) = %d%s" % [actor.name, item.name, die.y, die.x, Rules.dice_text(result.groups), result.total,
 		" reduction" if reduction else " healing" if healing else " " + str(item.get("damageType", "Physical"))], result)
 
@@ -489,6 +494,13 @@ func custom_actor(parent: VBoxContainer, actor: Dictionary) -> void:
 	entry(parent, "Ancestry feature", actor, "feature")
 	setting(parent, "Movement in feet", actor, "move", 0, 500)
 	setting(parent, "Racial healing die", actor, "healing_die", 0, 20)
+	if actor.kind == "Opponent":
+		control_number(parent, "Maximum HP (0 = automatic)", actor.boss_health, 0, 100, func(value: int) -> void:
+			var healthy: bool = int(actor.hp) == book.max_health(actor)
+			actor.boss_health = value
+			var maximum: int = book.max_health(actor)
+			actor.hp = maximum if healthy else mini(int(actor.hp), maximum)
+			book.save())
 	control_number(parent, "Racial health bonus", actor.ancestry_hp, 0, 100, func(value: int) -> void:
 		var change := value - int(actor.ancestry_hp)
 		actor.ancestry_hp = value

@@ -47,8 +47,10 @@ func run() -> void:
 	book.store_item("fr-custom-shield-test", {"name": "Test Shield", "category": "Armor", "die": 4, "diceCount": 2})
 	hero.equip.chest = "fr-custom-armor-test"
 	hero.equip.off = "fr-custom-shield-test"
+	book.migrate_loadout(hero)
 	var reduction: Dictionary = hub.tabletop.roll_armor(hero)
-	expect(str(reduction.text).contains("d6") and str(reduction.text).contains("2d4"), "All worn reduction dice must be combined")
+	expect(hero.equip.has("gear1") and hero.equip.has("gear2") and not hero.equip.has("off"), "Armor and shields must migrate into flexible slots")
+	expect(book.armor_rating(hero) == 5 and str(reduction.text).begins_with("d6") and int(reduction.total) <= 6, "A mixed loadout must produce one bounded armor die")
 	hero.equip.clear()
 	var currency: int = hero.coin
 	book.grant_background(hero, 0)

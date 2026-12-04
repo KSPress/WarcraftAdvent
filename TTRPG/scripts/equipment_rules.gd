@@ -1,0 +1,126 @@
+extends RefCounted
+
+const FLEX_SLOTS := ["gear1", "gear2", "gear3", "gear4", "gear5"]
+const WEAPON_SLOTS := ["main", "off", "ranged"]
+const BAG_SLOTS := ["bag1", "bag2", "bag3", "bag4"]
+const SLOTS := FLEX_SLOTS + WEAPON_SLOTS + BAG_SLOTS
+const MATERIALS := ["Cosmetic", "Cloth", "Leather", "Mail", "Plate"]
+const CLASS_LIMITS := {
+	"Warrior": 4, "Paladin": 4, "Death Knight": 4,
+	"Hunter": 3, "Shaman": 3, "Primalist": 3,
+	"Druid": 2, "Rogue": 2, "Bard": 2,
+	"Priest": 1, "Mage": 1, "Warlock": 1, "Psion": 1, "Scion": 1,
+}
+const SHIELD_CLASSES := ["Warrior", "Paladin", "Shaman", "Primalist"]
+const ACCESSORIES := [2, 11, 12, 23, 28]
+const GARMENTS := [1, 3, 5, 6, 7, 8, 9, 10, 16, 20]
+
+static func slots_for(item: Dictionary) -> Array:
+	match int(item.get("type", 0)):
+		0: return []
+		13: return ["main", "off"]
+		15, 25, 26: return ["ranged"]
+		17, 21: return ["main"]
+		22: return ["off"]
+		18, 27: return BAG_SLOTS
+		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 19, 20, 23, 28: return FLEX_SLOTS
+	return []
+
+static func is_weapon(item: Dictionary) -> bool:
+	return int(item.get("type", 0)) in [13, 15, 17, 21, 22, 25, 26]
+
+static func material(item: Dictionary) -> int:
+	var inventory := int(item.get("type", 0))
+	if inventory not in GARMENTS:
+		return 0
+	if int(item.get("class", 0)) == 4:
+		return clampi(int(item.get("subclass", 0)), 0, 4)
+	return 1 if item.get("category", "") == "Armor" else 0
+
+static func armor_limit(job: String) -> String:
+	return MATERIALS[int(CLASS_LIMITS.get(job, 4))]
+
+static func restriction(member: Dictionary, item: Dictionary) -> String:
+	var job: String = member.get("class", "")
+	if not CLASS_LIMITS.has(job):
+		return ""
+	if int(item.get("type", 0)) == 14 and job not in SHIELD_CLASSES:
+		return "%s cannot equip shields." % job
+	var rank := material(item)
+	if rank > int(CLASS_LIMITS[job]):
+		return "%s can equip up to %s armor." % [job, armor_limit(job)]
+	return ""
+
+static func tune_warcraft(item: Dictionary) -> void:
+	var group := int(item.get("class", 0))
+	var type := int(item.get("type", 0))
+	var rarity := int(item.get("quality", 0))
+	var level := int(item.get("item_level", 1))
+	if group == 2 and is_weapon(item):
+		var die := 4 if int(item.get("subclass", 0)) in [15, 19] else 8 if type in [15, 17, 26] else 6
+		item.damage = mini(12, die + (2 if rarity >= 3 else 0) + (2 if level >= 65 and rarity >= 2 else 0))
+		item.stat = "Agility" if type in [15, 25, 26] else "Strength"
+		if int(item.get("subclass", 0)) in [10, 19] and item.get("bonus", "") in ["Intellect", "Spirit"]:
+			item.stat = item.bonus
+	var rank := 3 if type == 14 else material(item)
+	item.armor_rating = rank + (1 if rank > 0 and rarity >= 3 and level >= 40 else 0)
+	item.armor = 0
+	if type in ACCESSORIES:
+		for row: Array in item.get("stats", []):
+			match row[0]:
+				"Stamina":
+					item.health_bonus = 2 if rarity >= 3 else 1
+				"Spell power", "Healing":
+					if str(item.get("bonus", "")).is_empty():
+						item.bonus = "Intellect"
+				"Critical strike", "Hit", "Haste", "Attack Power":
+					if str(item.get("bonus", "")).is_empty():
+						item.bonus = "Agility"
+
+static func armor_die(rating: int) -> int:
+	if rating <= 0:
+		return 0
+	if rating < 5:
+		return 4
+	if rating < 10:
+		return 6
+	return 8 if rating < 15 else 10
+
+static func supply(item: Dictionary) -> Dictionary:
+	var name := str(item.get("name", "")).to_lower()
+	var icon := str(item.get("icon", ""))
+	var group := int(item.get("class", -1))
+	var subtype := int(item.get("subclass", -1))
+	var tier := clampi(int(item.get("item_level", 1)) / 20, 0, 3)
+	if group == 0 and subtype in [2, 3, 4]:
+		for stat in ["Strength", "Intellect", "Spirit", "Agility"]:
+			if stat.to_lower() in name:
+				return {"kind": "stat", "stat": stat}
+		if "protection" in name:
+			return {"kind": "guard"}
+		if "stamina" in name or "fortitude" in name:
+			return {"kind": "stamina"}
+	if not name.begins_with("schematic:") and (group == 7 and subtype in [2, 3] or group == 0):
+		if "target dummy" in name:
+			return {"kind": "decoy"}
+		if "bomb" in name or "grenade" in name or "dynamite" in name or subtype == 2 and icon.begins_with("inv_misc_bomb"):
+			return {"kind": "explosive", "die": 6 if tier < 2 else 8}
+	if group == 0:
+		if subtype == 5 and (icon.begins_with("inv_drink") or "water" in name or "milk" in name or "juice" in name):
+			return {"kind": "restore", "amount": 2 + tier}
+		if subtype in [5, 7] or "healing potion" in name or "draught" in name and "healing" in name:
+			return {"kind": "heal", "amount": 4 + tier * 2}
+		if subtype == 1 and ("mana" in name or "restorative" in name):
+			return {"kind": "restore", "amount": 2 + tier}
+	return {}
+
+static func supply_description(effect: Dictionary) -> String:
+	match effect.get("kind", ""):
+		"heal": return "Recover up to %d health." % effect.amount
+		"restore": return "Recover up to %d health and refresh your signature skill." % effect.amount
+		"stat": return "+1 %s until you rest. Scroll bonuses of the same type do not stack." % effect.stat
+		"guard": return "+2 armor rating until you rest."
+		"stamina": return "+3 maximum health until you rest."
+		"decoy": return "+4 armor rating against the next hit you defend with armor."
+		"explosive": return "Roll 1d%d damage against one nearby target." % effect.die
+	return ""

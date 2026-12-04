@@ -450,6 +450,8 @@ def build(args):
                                       "bag": m["ContainerSlots"], "description": m["description"], "damage": 0,
                                       "armor": 0, "bonus": "", "sell": m["SellPrice"], "buy": m["BuyPrice"]}
     for item_id, item in items.items():
+        if item_id in catalog_items:
+            catalog_items[item_id]["item_level"] = item["ItemLevel"]
         if item_id in catalog_items and item["startquest"] in catalog_quests:
             catalog_items[item_id]["starts_quest"] = item["startquest"]
             catalog_quests[item["startquest"]].setdefault("offer_items", []).append(item_id)

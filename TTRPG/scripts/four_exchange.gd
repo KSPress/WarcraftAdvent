@@ -136,7 +136,7 @@ static func legacy_actor(book: RefCounted, row: Dictionary, mapping: Dictionary)
 	for old in row.get("equipped", []):
 		var id: String = mapping.get(str(old), "")
 		var item: Dictionary = book.items.get(id, {})
-		for slot in book.EQUIP_SLOTS.get(int(item.get("type", 0)), []):
+		for slot in book.Equipment.slots_for(item):
 			if who.equip.has(slot):
 				continue
 			for index in range(who.bag.size()):

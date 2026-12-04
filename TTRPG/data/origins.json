@@ -26,7 +26,7 @@
     ["Primalist","primalist","Spirit","Strength","A speaker for the land and elements who calls on storm, stone, flame, and water.",36],
     ["Mage","mage","Intellect","Spirit","A scholar who shapes arcane force into frost, flame, and unexpected solutions.",35],
     ["Druid","druid","Spirit","Agility","A keeper of the wilds who heals, changes shape, and defends the natural balance.",35],
-    ["Scion","scion","Intellect","Spirit","An arcane spellblade inspired by the traditions of Quel'Thalas and Dalaran.",25],
+    ["Psion","scion","Intellect","Spirit","An arcane adept who uses focus and illusion to shape the battlefield.",25],
     ["Bard","bard","Spirit","Agility","A keeper of stories who rallies companions with performance, wit, and shared lore.",25]
   ]
 }

@@ -138,6 +138,40 @@ func run() -> void:
 	book.apply_snapshot(snapshot)
 	actor = book.hero()
 	verify(book.stack_at(actor, 258) >= 0, "Cross-bag positions must survive restore")
+	var equipment = book.Equipment
+	var mail: Dictionary = book.items["14727"]
+	var ring: Dictionary = book.items["19990"]
+	verify(equipment.slots_for(mail) == equipment.FLEX_SLOTS and equipment.slots_for(ring) == equipment.FLEX_SLOTS, "Armor and accessories must share five slots")
+	verify(not equipment.restriction(actor, mail).is_empty(), "A mage must not wear mail")
+	verify(not equipment.restriction({"class": "Bard"}, mail).is_empty() and equipment.restriction({"class": "Bard"}, book.items["5199"]).is_empty(), "Bards must be limited to Leather")
+	verify(not equipment.restriction({"class": "Psion"}, book.items["5199"]).is_empty(), "Psions must be Cloth only")
+	verify(equipment.restriction({"class": "Warrior"}, mail).is_empty() and int(mail.armor_rating) > 0, "Warriors can use mail with tabletop armor rating")
+	book.receive(actor.bag, "19990", 1)
+	var trinket: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "19990")
+	verify(book.equip(trinket, "gear5"), "A mage must be able to use a trinket in any gear slot")
+	book.receive(actor.bag, "3012", 2)
+	var scroll_index: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "3012")
+	var agility: int = book.effective_stat(actor, "Agility")
+	verify(book.use_consumable(scroll_index) and book.effective_stat(actor, "Agility") == agility + 1, "Scrolls must give a temporary stat bonus")
+	verify(not book.use_consumable(scroll_index) and int(actor.bag[scroll_index].qty) == 1, "A duplicate buff must not consume an item")
+	book.expire_supplies(actor)
+	verify(book.effective_stat(actor, "Agility") == agility, "Rest must clear temporary item buffs")
+	var maximum: int = book.max_health(actor)
+	actor.hp = maximum - 5
+	book.receive(actor.bag, "117", 1)
+	var food: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "117")
+	verify(book.use_consumable(food) and int(actor.hp) > maximum - 5 and int(actor.hp) <= maximum, "Food must restore bounded health")
+	verify(equipment.supply(book.items["4358"]).kind == "explosive", "Engineering explosives must have a defined effect")
+	var advanced: Dictionary = actor.duplicate(true)
+	advanced.stats = {"Strength": 8, "Intellect": 5, "Spirit": 4, "Agility": 3}
+	verify(book.max_health(advanced) >= 30 and book.max_health(advanced) <= 50, "Fully trained player health must stay in the tabletop range")
+	advanced.kind = "Opponent"
+	advanced.boss_health = 130
+	verify(book.max_health(advanced) == 100, "Boss health must cap at 100")
+	hub.go("Pack")
+	hub.set_inventory_mode("Equipment")
+	await settle()
+	verify(hub.find_children("Equipmentgear*", "Button", true, false).size() == 5, "Equipment must present exactly five flexible gear slots")
 	hub.go("Spells")
 	await settle()
 	verify(find_text(hub, "Fireball") and find_text(hub, "Frostbolt") and not find_text(hub, "Polymorph"), "Spellbook did not filter by class and progression")
