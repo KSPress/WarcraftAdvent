@@ -3,6 +3,7 @@ extends RefCounted
 
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
+const ClassKit = preload("res://scripts/class_kit.gd")
 
 const Rules = preload("res://scripts/four_rules.gd")
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
@@ -34,6 +35,7 @@ const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#
 var origins := {}
 var racial_lore := {}
 var spellbook := {}
+var class_kits := {}
 var zones := {}
 var quests := {}
 var voice_review := {}
@@ -71,6 +73,7 @@ func load_catalog() -> void:
 	origins = load_json("res://data/origins.json")
 	racial_lore = load_json("res://data/racial_lore.json")
 	spellbook = load_json("res://data/class_spellbook.json")
+	class_kits = load_json("res://data/class_kits.json")
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	quests = load_json("res://data/quests.json")
@@ -240,7 +243,7 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 		if info.get("bonus", "") == stat and not bonuses.has(item_id):
 			bonuses.append(item_id)
 	var boost: Dictionary = member.get("temporary", {})
-	return total + mini(2, bonuses.size()) + int(boost.get(stat, 0))
+	return total + mini(2, bonuses.size()) + int(boost.get(stat, 0)) + ClassKit.attribute(member, stat)
 
 func max_health(member: Dictionary) -> int:
 	if member.get("kind", "") == "Opponent" and int(member.get("boss_health", 0)) > 0:
@@ -256,7 +259,7 @@ func max_health(member: Dictionary) -> int:
 			used[id] = true
 	return mini(50, starting_health(scores, int(member.get("ancestry_hp", 0))) + mini(6, bonus))
 
-func armor_pool(member: Dictionary) -> Dictionary:
+func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	var temporary: Dictionary = member.get("temporary", {})
 	var flat := int(temporary.get("guard", 0)) + int(temporary.get("decoy", 0))
 	var dice := {}
@@ -273,6 +276,11 @@ func armor_pool(member: Dictionary) -> Dictionary:
 		sources.append("Protection · %d" % int(temporary.guard))
 	if int(temporary.get("decoy", 0)) > 0:
 		sources.append("Target dummy · %d" % int(temporary.decoy))
+	for term: Array in ClassKit.armor_terms(self, member, attacker):
+		flat += int(term[1])
+		if int(term[2]) > 1:
+			dice[term[2]] = int(dice.get(term[2], 0)) + 1
+		sources.append("%s · %s" % [term[0], "d%d" % term[2] if int(term[2]) > 1 else str(term[1])])
 	return {"flat": flat, "dice": dice, "formula": Equipment.dice_expression(dice, flat), "sources": sources}
 
 func grant_milestone() -> void:
@@ -714,6 +722,8 @@ func setup_actor(actor: Dictionary) -> void:
 		"healing_die": ancestry[1], "feature": ancestry[3], "backgrounds": [{}, {}], "background_paid": [],
 		"signature": "", "signature_notes": "", "signature_used": false, "actor_notes": "", "heroic": true,
 		"door": Rules.empty_door(), "temporary": {}, "boss_health": 0}, false)
+	if ClassKit.resource_max(actor) > 0:
+		ClassKit.state(actor)
 	migrate_loadout(actor)
 	actor.hp = mini(int(actor.hp), max_health(actor))
 	if int(actor.hp) == 0:
@@ -753,6 +763,26 @@ func use_consumable(index: int) -> bool:
 		return false
 	var item: Dictionary = items.get(actor.bag[index].id, {})
 	var effect := Equipment.supply(item)
+	var title := str(item.get("name", "")).to_lower()
+	var mana_drink: bool = ClassKit.resource_max(actor) == 10 and (title.contains("mana potion") or title.contains("water") and effect.get("kind") == "restore")
+	if mana_drink:
+		var water := title.contains("water")
+		var ap := 3 if water else 1
+		var problem := ClassKit.ap_error(self, actor, ap)
+		if not problem.is_empty():
+			notice = problem
+			return false
+		var before_mana := int(ClassKit.state(actor).pool)
+		ClassKit.adjust_resource(actor, 1 if water else 2)
+		var gained := int(ClassKit.state(actor).pool) - before_mana
+		if gained <= 0:
+			notice = "Mana is already full."
+			return false
+		ClassKit.spend_ap(self, ap)
+		remove(actor.bag, index)
+		notice = "%s · restores %d Mana" % [item.name, gained]
+		log_roll("%s used %s" % [actor.name, notice])
+		return true
 	var temporary: Dictionary = actor.temporary
 	var outcome := ""
 	match effect.get("kind", ""):
@@ -972,7 +1002,7 @@ func start_encounter(side: String, opener: String, groups: bool) -> void:
 	for actor: Dictionary in party:
 		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
 			continue
-		var rolled: Dictionary = rules.check(effective_stat(actor, "Agility")) if groups or actor.identity == opener else {"total": -1}
+		var rolled: Dictionary = rules.check(effective_stat(actor, "Agility") + ClassKit.d20_bonus(actor, "Agility")) if groups or actor.identity == opener else {"total": -1}
 		queue.append({"id": actor.identity, "initiative": rolled.total, "side": "Opponents" if actor.kind == "Opponent" else "Party"})
 	if groups:
 		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.initiative > b.initiative)
@@ -989,6 +1019,8 @@ func start_encounter(side: String, opener: String, groups: bool) -> void:
 			if actor.owner == entry.id:
 				sequenced.append({"id": actor.identity, "initiative": entry.initiative})
 	encounter = {"entries": sequenced, "round": 1, "turn": 0, "spent": 0, "side": side}
+	if not turn_actor().is_empty():
+		ClassKit.begin_turn(self, turn_actor())
 	save()
 
 func turn_actor() -> Dictionary:
@@ -1003,5 +1035,8 @@ func next_turn() -> void:
 	if encounter.turn >= encounter.entries.size():
 		encounter.turn = 0
 		encounter.round += 1
+		ClassKit.tick(self, 1)
 	encounter.spent = 0
+	if not turn_actor().is_empty():
+		ClassKit.begin_turn(self, turn_actor())
 	save()

@@ -1,0 +1,89 @@
+{
+  "Paladin": {
+    "Shared": [
+      {"id":"righteousness","name":"Seal of Righteousness","school":"Seal","target":"self","cost":0,"ap":1,"description":"Successful melee attacks add scaling Holy damage.","icon":"kit_righteousness"},
+      {"id":"judgment","name":"Judgment","school":"Holy","target":"enemy","cost":1,"ap":1,"description":"Medium range. Deal Spirit Holy damage and trigger your active Seal.","icon":"kit_judgment"},
+      {"id":"flash","name":"Flash of Light","school":"Holy","target":"ally","cost":1,"ap":1,"description":"Heal an ally for 2 + Spirit.","icon":"kit_flash"},
+      {"id":"might","name":"Blessing of Might","school":"Holy","target":"ally","cost":1,"ap":1,"description":"Add your Spirit to the recipient’s next Strength roll.","icon":"kit_might"},
+      {"id":"hammer","name":"Hammer of Justice","school":"Holy","target":"enemy","cost":2,"ap":1,"description":"On a hit, remove 1 AP from the target’s next turn.","icon":"kit_hammer"}
+    ],
+    "Holy": [
+      {"id":"wisdom","name":"Seal of Wisdom","school":"Seal","target":"self","cost":0,"ap":1,"description":"Successful melee attacks restore scaling Mana.","icon":"kit_wisdom"},
+      {"id":"kings","name":"Blessing of Kings","school":"Holy","target":"ally","cost":1,"ap":1,"description":"Add your Spirit to the recipient’s next Spirit roll.","icon":"kit_kings"},
+      {"id":"lay_hands","name":"Lay on Hands","school":"Holy","target":"ally","cost":5,"ap":2,"description":"Restore an ally to full Health once per rest.","icon":"kit_lay_hands"},
+      {"id":"holy_shock","name":"Holy Shock","school":"Holy","target":"either","cost":4,"ap":2,"description":"Heal an ally or damage an enemy for Spirit plus the scaling result.","icon":"kit_holy_shock"}
+    ],
+    "Guardian": [
+      {"id":"justice","name":"Seal of Justice","school":"Seal","target":"self","cost":0,"ap":1,"description":"Add your scaling result to every armor defense.","icon":"kit_justice"},
+      {"id":"sanctuary","name":"Blessing of Sanctuary","school":"Holy","target":"ally","cost":1,"ap":1,"description":"Add your Spirit to the recipient’s next armor defense.","icon":"kit_sanctuary"},
+      {"id":"consecration","name":"Consecration","school":"Holy","target":"enemies","cost":3,"ap":2,"description":"Place a Spirit × 5 ft zone for three rounds. Chosen occupants take Spirit Holy damage at each round boundary.","icon":"kit_consecration"},
+      {"id":"devotion","name":"Devotion Aura","school":"Holy","target":"allies","cost":2,"ap":1,"description":"Grant +1 Armor to yourself and selected allies while in aura range. Dispel or recast as the group moves.","icon":"kit_devotion"},
+      {"id":"avenger","name":"Avenger’s Shield","school":"Holy","target":"enemies","cost":4,"ap":2,"description":"Requires a shield. Hit selected enemies in order up to the scaling result, dealing Holy damage and removing 1 AP from each.","icon":"kit_avenger"}
+    ],
+    "Retribution": [
+      {"id":"command","name":"Seal of Command","school":"Seal","target":"self","cost":0,"ap":1,"description":"Add scaling Holy damage to a successful melee hit and a nearby enemy.","icon":"kit_command"},
+      {"id":"crusader","name":"Crusader Strike","school":"Holy","target":"enemies","cost":2,"ap":1,"description":"Strike with your main-hand weapon, add scaling Holy damage, and trigger your Seal.","icon":"kit_crusader"},
+      {"id":"divine_storm","name":"Divine Storm","school":"Holy","target":"enemies","cost":4,"ap":2,"description":"Strike selected nearby enemies with your main-hand weapon; the same Seal bonus applies to each hit.","icon":"kit_divine_storm"}
+    ]
+  },
+  "Primalist": {
+    "Shared": [
+      {"id":"lightning_bolt","name":"Lightning Bolt","school":"Lightning","target":"enemy","cost":2,"ap":2,"description":"Long range. Make a Spirit attack for 2 + Spirit Lightning damage.","icon":"kit_lightning_bolt"},
+      {"id":"imbue","name":"Elemental Imbuement","school":"Fire","target":"self","cost":1,"ap":1,"description":"Flametongue adds 1 Fire damage to melee hits for three rounds. Enhancement can also choose Windfury or Frostbrand.","icon":"kit_imbue"},
+      {"id":"healing_wave","name":"Healing Wave","school":"Water","target":"ally","cost":2,"ap":2,"description":"Heal an ally for 2 + Spirit.","icon":"kit_healing_wave"},
+      {"id":"earthbind","name":"Earthbind Totem","school":"Earth","target":"enemies","cost":1,"ap":1,"description":"Place a stationary totem. Chosen nearby enemies lose 10 ft of movement for three rounds.","icon":"kit_earthbind"},
+      {"id":"air_form","name":"Air Form","school":"Air","target":"self","cost":1,"ap":1,"description":"Gain 10 ft of movement for three rounds.","icon":"kit_air_form"}
+    ],
+    "Elemental": [
+      {"id":"flame_shock","name":"Flame Shock","school":"Fire","target":"enemy","cost":1,"ap":1,"description":"Medium range. Deal Spirit Fire damage on a hit.","icon":"kit_flame_shock"},
+      {"id":"earth_shield","name":"Earth Shield","school":"Earth","target":"ally","cost":1,"ap":1,"description":"Add the caster’s Spirit as flat Armor on the next three resolved armor defenses.","icon":"kit_earth_shield"},
+      {"id":"fire_elemental","name":"Fire Elemental Totem","school":"Fire","target":"self","cost":3,"ap":2,"description":"Summon a ranged Fire Elemental with 10 + Spirit HP.","icon":"kit_fire_elemental"},
+      {"id":"chain_lightning","name":"Chain Lightning","school":"Lightning","target":"enemies","cost":3,"ap":2,"description":"Make Spirit attacks against up to three selected nearby enemies for Spirit Lightning damage each.","icon":"kit_chain_lightning"},
+      {"id":"thunderstorm","name":"Thunderstorm","school":"Lightning","target":"enemies","cost":4,"ap":2,"description":"Deal Spirit Lightning damage to selected nearby enemies and push them 10 ft.","icon":"kit_thunderstorm"}
+    ],
+    "Enhancement": [
+      {"id":"earth_shock","name":"Earth Shock","school":"Earth","target":"enemy","cost":1,"ap":1,"description":"Short range. Deal Strength damage and remove 1 AP from the target’s next turn on a hit.","icon":"kit_earth_shock"},
+      {"id":"lightning_shield","name":"Lightning Shield","school":"Lightning","target":"ally","cost":1,"ap":1,"description":"Up to three melee hits retaliate for the caster’s Strength against the selected attacker.","icon":"kit_lightning_shield"},
+      {"id":"earth_elemental","name":"Earth Elemental Totem","school":"Earth","target":"self","cost":3,"ap":2,"description":"Summon an Earth Elemental with 10 + Strength HP and an Armor die.","icon":"kit_earth_elemental"},
+      {"id":"stormstrike","name":"Stormstrike","school":"Lightning","target":"enemy","cost":2,"ap":2,"description":"Attack with both equipped melee weapons and add Strength Lightning damage.","icon":"kit_stormstrike"},
+      {"id":"ascension","name":"Elemental Ascension","school":"Lightning","target":"self","cost":4,"ap":2,"description":"Add your Strength as Lightning damage on melee hits for three rounds.","icon":"kit_ascension"}
+    ],
+    "Restoration": [
+      {"id":"frost_shock","name":"Frost Shock","school":"Frost","target":"enemy","cost":1,"ap":1,"description":"Medium range. On a hit, deal Spirit Frost damage and subtract 5 ft per two Spirit for two rounds.","icon":"kit_frost_shock"},
+      {"id":"water_shield","name":"Water Shield","school":"Water","target":"ally","cost":1,"ap":1,"description":"Restore 1 Mana to the recipient on each of their next three damaging hits.","icon":"kit_water_shield"},
+      {"id":"water_elemental","name":"Water Elemental Totem","school":"Water","target":"self","cost":3,"ap":2,"description":"Summon a healing Water Elemental with 10 + Spirit HP.","icon":"kit_water_elemental"},
+      {"id":"chain_heal","name":"Chain Heal","school":"Water","target":"allies","cost":3,"ap":2,"description":"Heal up to three selected nearby allies for Spirit each.","icon":"kit_chain_heal"},
+      {"id":"tidal_wave","name":"Tidal Wave","school":"Water","target":"all","cost":4,"ap":2,"description":"Heal chosen allies for Spirit and push chosen enemies in the wave 10 ft.","icon":"kit_tidal_wave"}
+    ]
+  },
+  "Bard": {
+    "Shared": [
+      {"id":"stepping","name":"Stepping Strike","school":"Song","target":"enemy","cost":0,"ap":1,"description":"Melee weapon attack within Spirit × 5 ft. Gain 1 Inspire.","icon":"kit_stepping"},
+      {"id":"ballad","name":"Ballad","school":"Song","target":"self","cost":0,"ap":1,"description":"Gain 1 Inspire. Outside an encounter, takes 1 minute.","icon":"kit_ballad"},
+      {"id":"travel","name":"Song of Travel","school":"Song","target":"ally","cost":1,"ap":1,"description":"Spend 1–5 Inspire. Grant 5 ft of movement per Inspire for 1 minute.","icon":"kit_travel"},
+      {"id":"respite","name":"Song of Respite","school":"Song","target":"ally","cost":1,"ap":0,"description":"Outside combat. Double the recipient’s next Health Die roll when resting.","icon":"kit_respite"},
+      {"id":"inspire","name":"Inspire","school":"Song","target":"either","cost":1,"ap":0,"description":"Add an Inspire result to an ally’s next d20 or subtract it from an enemy’s next d20.","icon":"kit_inspire"}
+    ],
+    "Thorn": [
+      {"id":"resonating","name":"Resonating Blow","school":"Thorn","target":"enemy","cost":0,"ap":1,"description":"Add an Inspire roll to a melee hit’s damage. Gain 1 Inspire on a hit.","icon":"kit_resonating"},
+      {"id":"widow","name":"Widow’s Wail","school":"Thorn","target":"enemy","cost":0,"ap":1,"description":"Opposed Spirit. On success, deal the Inspire result and add it to future hits against the target for that many rounds.","icon":"kit_widow"},
+      {"id":"dance","name":"Battle Dance","school":"Thorn","target":"self","cost":1,"ap":1,"description":"Add the Inspire result to melee attacks and defenses for that many rounds.","icon":"kit_dance"},
+      {"id":"mock","name":"Mocking Verse","school":"Thorn","target":"enemy","cost":1,"ap":1,"description":"Compel the target to attack you and add the Inspire result to defenses against it for that many rounds.","icon":"kit_mock"},
+      {"id":"twirl","name":"Twirl","school":"Thorn","target":"enemy","cost":1,"ap":0,"description":"After blocking or dodging, counterattack with additional Inspire damage and gain that much Armor against the next hit.","icon":"kit_twirl"}
+    ],
+    "Petal": [
+      {"id":"invigorate","name":"Invigorate","school":"Petal","target":"ally","cost":1,"ap":1,"description":"Restore one of the ally’s Health Dice each round for the Inspire result in rounds.","icon":"kit_invigorate"},
+      {"id":"morale","name":"Raise Morale","school":"Petal","target":"ally","cost":1,"ap":1,"description":"Add the Inspire result to the recipient’s next attack, defense, or attribute roll.","icon":"kit_morale"},
+      {"id":"heroes","name":"Song of Heroes","school":"Petal","target":"ally","cost":1,"ap":1,"description":"Increase a chosen attribute by the Inspire result for that many minutes.","icon":"kit_heroes"},
+      {"id":"mending","name":"Song of Mending","school":"Petal","target":"allies","cost":1,"ap":1,"description":"Remove poison, bleeding, and curses from selected allies up to the Inspire result.","icon":"kit_mending"},
+      {"id":"lifeline","name":"Lifeline","school":"Petal","target":"ally","cost":1,"ap":1,"description":"The ally cannot fall below 1 HP for the Inspire result in rounds.","icon":"kit_lifeline"}
+    ],
+    "Leaf": [
+      {"id":"withering","name":"Withering Words","school":"Leaf","target":"enemy","cost":0,"ap":1,"description":"Opposed Spirit. On success, subtract the Inspire result from attacks for that many rounds.","icon":"kit_withering"},
+      {"id":"lullaby","name":"Lullaby","school":"Leaf","target":"either","cost":0,"ap":1,"description":"Opposed Spirit. Non-hostile beasts or humanoids sleep for the Inspire result in minutes. Damage wakes them.","icon":"kit_lullaby"},
+      {"id":"torpor","name":"Song of Torpor","school":"Leaf","target":"enemies","cost":1,"ap":1,"description":"Oppose Spirit. On success, slow chosen enemies by 5 ft per Inspire result for that many rounds.","icon":"kit_torpor"},
+      {"id":"loremaster","name":"Loremaster","school":"Leaf","target":"enemy","cost":0,"ap":1,"description":"Study a creature and reveal a number of details equal to the Inspire result.","icon":"kit_loremaster"},
+      {"id":"enthrall","name":"Enthrall","school":"Leaf","target":"enemy","cost":1,"ap":1,"description":"Opposed Spirit. A humanoid follows reasonable commands for 5 × the Inspire result in minutes.","icon":"kit_enthrall"}
+    ]
+  }
+}

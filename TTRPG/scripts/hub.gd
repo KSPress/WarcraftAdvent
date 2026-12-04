@@ -3,6 +3,7 @@ extends "res://scripts/tavern_ui.gd"
 const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
+const Kit = preload("res://scripts/class_kit.gd")
 const OnlineChronicle = preload("res://scripts/online_chronicle.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
@@ -2458,6 +2459,11 @@ func spells_screen(parent: VBoxContainer) -> void:
 	var header_title := row(header)
 	picture(header_title, "res://assets/crests/%s.webp" % actor.get("crest", "mage"), Vector2(96, 96) if middle else Vector2(78, 78))
 	heading(column(header_title, 3), character_class + " spellbook", "%s  ·  %s %d" % [actor.name, stat, score])
+	class_status(header, actor)
+	companion_status(header, actor)
+	if book.class_kits.has(character_class):
+		class_spellbook(parent, header, actor, book.class_kits[character_class])
+		return
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
 	action(switch, "Class progression", change_spell_filter.bind(true), show_future_spells)
@@ -2496,6 +2502,220 @@ func spells_screen(parent: VBoxContainer) -> void:
 func change_spell_filter(future: bool) -> void:
 	show_future_spells = future
 	refresh()
+
+func class_status(parent: VBoxContainer, actor: Dictionary) -> void:
+	var maximum := Kit.resource_max(actor)
+	if maximum > 0:
+		var data := Kit.state(actor)
+		var resource_row := flow(parent, 5)
+		var name := "Inspire dice" if maximum == 5 else "Mana"
+		var die := Kit.scale_die(actor)
+		var suffix := " · %s each" % ("1" if die == 1 else "d%d" % die) if maximum == 5 else ""
+		var label := text(resource_row, "%s %d / %d%s" % [name, int(data.pool), maximum, suffix], 20, GOLD, true)
+		label.name = "ClassResource"
+		var pips := ""
+		for index in range(maximum):
+			pips += "◆" if index < int(data.pool) else "◇"
+		text(resource_row, pips, 16, BLUE if maximum == 10 else GOLD)
+		if not str(data.seal).is_empty():
+			text(parent, "Seal of " + str(Kit.SEALS.get(data.seal, "")), 15, SOFT)
+		if not str(data.totem).is_empty() and data.totem == "earthbind":
+			text(parent, "Earthbind Totem · %d rounds" % int(data.get("totem_rounds", 0)), 15, SOFT)
+	var effects := Kit.active(actor)
+	for entry: Dictionary in effects.values():
+		var details := str(entry.label)
+		if entry.has("armor"):
+			details += " · +%d Armor" % int(entry.armor)
+		if entry.has("charges"):
+			details += " · %d uses" % int(entry.charges)
+		if entry.has("rounds"):
+			details += " · %d rounds" % int(entry.rounds)
+		if not str(entry.get("focus", "")).is_empty():
+			details += " · Focus " + entry.focus
+		if entry.has("notice"):
+			details += " · " + str(entry.notice)
+		text(parent, details, 14, SOFT)
+
+func companion_status(parent: VBoxContainer, actor: Dictionary) -> void:
+	for member: Dictionary in book.party:
+		if member.get("owner", "") == actor.identity:
+			text(parent, "%s · %d/%d HP · %d ft · Armor %s · Agility %d" % [
+				member.name, member.hp, book.max_health(member), Kit.movement(member),
+				book.armor_pool(member).formula, book.effective_stat(member, "Agility")], 15, GOLD)
+	if not Kit.pet_active(actor):
+		return
+	var pet: Dictionary = Kit.state(actor).elemental
+	var line := row(parent, 8)
+	picture(line, "res://assets/class-kits/kit_%s.webp" % pet.id, Vector2(42, 42))
+	var caption := column(line, 3)
+	var title := text(caption, pet.name, 22, GOLD, true)
+	title.name = "ElementalCompanion"
+	var defense := "Armor d%d" % Kit.pet_armor_die(pet) if pet.id == "earth_elemental" else "Dodge ±%d" % int(pet.stat)
+	text(caption, "%d/%d HP · %d ft · %s · %d rounds" % [pet.hp, pet.max_hp, pet.move, defense, pet.rounds], 15, SOFT)
+	var controls := flow(parent, 5)
+	var names: Array = Kit.ELEMENTALS[pet.id]
+	var icons: Array = {"fire_elemental": ["spell_fire_firebolt02", "spell_fire_immolation"],
+		"earth_elemental": ["inv_elemental_primal_earth", "spell_nature_stoneclawtotem"],
+		"water_elemental": ["spell_frost_frostbolt02", "spell_frost_summonwaterelemental"]}[pet.id]
+	var first := {"name": names[3], "id": "elemental_action", "target": "enemy", "index": 0}
+	var second := {"name": names[4], "id": "elemental_action", "target": "ally" if pet.id == "water_elemental" else "enemies" if pet.id == "fire_elemental" else "enemy", "index": 1}
+	for spell: Dictionary in [first, second]:
+		action(controls, "%s · 1 AP" % spell.name, class_target_picker.bind(actor, spell), false, icon_path(icons[int(spell.index)]))
+	action(controls, "Resolve hit on elemental", elemental_defense.bind(actor))
+	action(controls, "Dismiss", func() -> void:
+		Kit.remove_totem(book, actor)
+		book.save()
+		refresh(true))
+
+func elemental_defense(actor: Dictionary) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Hit on " + str(Kit.state(actor).elemental.name)
+	dialog.ok_button_text = "Resolve"
+	var controls := column(dialog, 8)
+	text(controls, "Incoming damage", 15)
+	var value := SpinBox.new()
+	value.min_value = 1
+	value.max_value = 1000
+	value.value = 5
+	controls.add_child(value)
+	var defend := CheckButton.new()
+	defend.text = "Use elemental defense"
+	defend.button_pressed = true
+	controls.add_child(defend)
+	dialog.confirmed.connect(func() -> void:
+		book.notice = Kit.defend_pet(book, actor, int(value.value), defend.button_pressed)
+		dialog.queue_free()
+		refresh(true))
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(int(size.x) - 28, 390), 210))
+
+func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictionary, groups: Dictionary) -> void:
+	var data := Kit.state(actor)
+	var specializations := groups.keys()
+	specializations.erase("Shared")
+	var choices := ["Choose specialization"] + specializations
+	select_option(header, choices, maxi(0, choices.find(data.spec)), func(index: int) -> void:
+		if not book.encounter.is_empty():
+			book.notice = "Change specialization outside an encounter."
+		else:
+			Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index]))
+			book.save()
+		refresh(true))
+	if book.encounter.is_empty():
+		action(header, "Advance 1 minute", func() -> void:
+			Kit.tick(book, 10)
+			book.save()
+			refresh(true))
+	elif book.turn_actor().get("identity", "") == actor.identity:
+		var limit := maxi(0, Kit.action_limit(actor) - int(book.encounter.get("class_ap_loss", 0)))
+		text(header, "%d/%d AP · %d companion AP used" % [maxi(0, limit - int(book.encounter.spent)), limit, int(book.encounter.get("pet_spent", 0))], 15, SOFT)
+		action(header, "End turn", tabletop.next_turn)
+	var switch := flow(header, 4)
+	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
+	action(switch, "All specializations", change_spell_filter.bind(true), show_future_spells)
+	for group: String in groups:
+		var unlocked: bool = group == "Shared" or group == data.spec
+		if not unlocked and not show_future_spells:
+			continue
+		text(parent, group, 24, GOLD, true)
+		var grid := GridContainer.new()
+		grid.columns = 2 if wide else 1
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 10)
+		parent.add_child(grid)
+		for spell: Dictionary in groups[group]:
+			var card := wood(grid, 11)
+			var line := row(card, 7)
+			picture(line, "res://assets/class-kits/%s.webp" % spell.icon, Vector2(44, 44))
+			var labels := column(line, 2)
+			text(labels, spell.name, 22, GOLD, true)
+			var cost := "1–5 Inspire" if spell.id == "travel" else "%d %s" % [int(spell.cost), Kit.resource(actor)] if int(spell.cost) > 0 else "No " + Kit.resource(actor)
+			text(labels, "%s · %s · %d AP" % [spell.school, cost, int(spell.ap)], 13, SOFT)
+			text(card, spell.description, 15)
+			var button := action(card, "Use ability" if unlocked else "Requires " + group, class_target_picker.bind(actor, spell), true)
+			button.disabled = not unlocked
+	if not show_future_spells:
+		for stack: Dictionary in actor.bag:
+			var learned: Dictionary = book.items.get(stack.id, {})
+			if learned.get("category") == "Spell":
+				tabletop.power_row(wood(parent, 12), actor, learned, stack.id)
+
+func class_weapon_picker(actor: Dictionary, weapon: Dictionary) -> void:
+	class_target_picker(actor, {"id": "weapon_action", "name": weapon.name, "target": "enemies" if Kit.state(actor).seal == "command" else "enemy", "weapon": weapon})
+
+func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
+	var target_type: String = spell.target
+	var multiple: bool = target_type in ["all", "allies", "enemies"] or spell.id == "judgment" and Kit.state(actor).seal == "command"
+	var needs_options: bool = spell.id in ["imbue", "heroes", "travel"]
+	if target_type == "self" and not needs_options:
+		finish_class_cast(actor, spell, [])
+		return
+	var choices: Array = []
+	for member: Dictionary in book.party:
+		var enemy := Kit.is_enemy(actor, member)
+		if target_type in ["enemy", "enemies"] and enemy or target_type in ["ally", "allies"] and not enemy or target_type in ["either", "all"]:
+			choices.append(member)
+	var dialog := ConfirmationDialog.new()
+	dialog.title = spell.name
+	dialog.ok_button_text = "Use ability"
+	var panel := column(dialog, 6)
+	if spell.id == "lullaby" or spell.id == "enthrall":
+		text(panel, "Choose a non-hostile beast or humanoid." if spell.id == "lullaby" else "Choose a humanoid.", 14, SOFT)
+	var selected: Array = []
+	var option := [""]
+	var points := [1]
+	if target_type != "self":
+		if choices.is_empty():
+			book.notice = "Add a combatant of the appropriate side to the roster first."
+			dialog.queue_free()
+			refresh(true)
+			return
+		if multiple:
+			var scroller := ScrollContainer.new()
+			scroller.custom_minimum_size.y = mini(220, 42 * choices.size())
+			panel.add_child(scroller)
+			var checklist := column(scroller, 4)
+			for member: Dictionary in choices:
+				var check := CheckBox.new()
+				check.text = member.name
+				checklist.add_child(check)
+				check.toggled.connect(func(on: bool) -> void:
+					if on:
+						selected.append(member)
+					else:
+						selected.erase(member))
+		else:
+			selected.append(choices[0])
+			select_option(panel, choices.map(func(entry): return entry.name), 0, func(index: int) -> void: selected[0] = choices[index])
+	if spell.id in ["imbue", "heroes"]:
+		var modes: Array = Rules.STATS if spell.id == "heroes" else ["Flametongue", "Windfury", "Frostbrand"] if Kit.state(actor).spec == "Enhancement" else ["Flametongue"]
+		option[0] = modes[0]
+		select_option(panel, modes, 0, func(index: int) -> void: option[0] = modes[index])
+	if spell.id == "travel":
+		var amount := SpinBox.new()
+		amount.min_value = 1
+		amount.max_value = maxi(1, int(Kit.state(actor).pool))
+		amount.value = 1
+		amount.suffix = "Inspire"
+		amount.value_changed.connect(func(value: float) -> void: points[0] = int(value))
+		panel.add_child(amount)
+	dialog.confirmed.connect(func() -> void:
+		finish_class_cast(actor, spell, selected, option[0], points[0])
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
+
+func finish_class_cast(actor: Dictionary, spell: Dictionary, chosen: Array, option: String = "", points: int = 1) -> void:
+	match spell.id:
+		"elemental_action":
+			book.notice = Kit.companion_action(book, actor, int(spell.index), chosen)
+		"weapon_action":
+			book.notice = Kit.weapon_action(book, actor, spell.weapon, chosen)
+		_:
+			book.notice = Kit.cast(book, actor, spell, chosen, option, points)
+	refresh(true)
 
 func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 	if int(actor.stats.get(spell.stat, 0)) < int(spell.statReq):
