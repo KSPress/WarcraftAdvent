@@ -8,6 +8,7 @@ const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
 const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
 const RaceReferenceArt = preload("res://scripts/race_reference_art.gd")
+const RaceBackdrop = preload("res://scripts/race_backdrop.gdshader")
 const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
@@ -368,7 +369,7 @@ func home(parent: VBoxContainer) -> void:
 		text(group, "%s  ·  %s" % [zone_name(book.location), book.hero().faction], 16, SOFT)
 		for member in book.party:
 			var line := row(group)
-			picture(line, portrait_path(member.portrait, member.get("gender", "male")), Vector2(48, 48))
+			picture(line, "", Vector2(48, 48)).texture = race_badge(portrait_path(member.portrait, member.get("gender", "male")))
 			var labels := column(line, 2)
 			text(labels, member.name, 20, GOLD, true)
 			text(labels, "%s %s" % [member.race, member["class"]], 14, SOFT)
@@ -502,6 +503,17 @@ func creation(parent: VBoxContainer) -> void:
 	var title_box := column(intro, 0)
 	text(title_box, "Create a hero", 31 if middle else 26, GOLD, true)
 	text(title_box, steps[stage] + "  ·  %d of %d" % [stage + 1, steps.size()], 13, SOFT)
+	var portraits := row(intro, 4)
+	portraits.size_flags_horizontal = SIZE_SHRINK_END
+	portraits.alignment = BoxContainer.ALIGNMENT_END
+	for choice: Array in [["male", "♂︎"], ["female", "♀︎"]]:
+		var label := str(choice[0]).capitalize()
+		var selector := action(portraits, choice[1], select_draft_gender.bind(choice[0]), draft_gender == choice[0])
+		selector.name = "Portrait" + label
+		selector.accessibility_name = label + " portrait"
+		selector.tooltip_text = selector.accessibility_name
+		selector.custom_minimum_size = Vector2(44, 44)
+		selector.add_theme_font_size_override("font_size", 22)
 	action(intro, "Back" if stage > 0 else "Cancel", creation_step.bind(stage - 1) if stage > 0 else go.bind("Party"))
 	var trail := row(header, 4)
 	for index in range(steps.size()):
@@ -575,7 +587,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		race_reference_gallery(gallery_column, race_key)
 	else:
 		var fallback: String = portrait_path(draft_race[1], draft_gender) if stage == 2 else selected[1]
-		character_reference(gallery_column, draft_references, fallback, accent, 280 if wide else 200)
+		var race: String = draft_race[0] if stage == 2 else race_key
+		character_reference(gallery_column, draft_references, fallback, accent, 280 if wide else 200, race)
 	reference_controls(gallery_column, draft_references, {})
 	if has_examples and not draft_references.is_empty():
 		action(gallery_column, "My photos" if show_race_examples else "Race examples", func() -> void:
@@ -616,6 +629,10 @@ func preview_origin(index: int) -> void:
 	preview_index = index
 	refresh(true)
 
+func select_draft_gender(gender: String) -> void:
+	draft_gender = gender
+	refresh(true)
+
 func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
@@ -636,12 +653,32 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	var diameter := 47 if wide and not short_window else 35
 	if stage == 2:
 		diameter = 70 if wide and not short_window else 54
-	picture(contents, path, Vector2(diameter, diameter))
+	var portrait := picture(contents, "" if stage == 1 else path, Vector2(diameter, diameter))
+	if stage == 1:
+		portrait.texture = race_badge(path)
 	var caption := text(contents, label, 11 if not middle else 13)
 	caption.mouse_filter = MOUSE_FILTER_IGNORE
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return tile
+
+func reference_stage(parent: Node, height: float, race: String) -> Control:
+	var stage_surface := Control.new()
+	stage_surface.custom_minimum_size.y = height
+	stage_surface.clip_contents = true
+	stage_surface.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(stage_surface)
+	if not race.is_empty():
+		var backdrop := picture(stage_surface, "res://assets/race-backgrounds/%s.webp" % race.to_snake_case(), Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+		if backdrop.texture != null:
+			var blur := ShaderMaterial.new()
+			blur.shader = RaceBackdrop
+			backdrop.material = blur
+			backdrop.name = "RaceBackdrop"
+			backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		else:
+			backdrop.queue_free()
+	return stage_surface
 
 func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 	var references: Array = []
@@ -662,11 +699,12 @@ func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 	var art := RaceReferenceArt.new()
 	art.name = "RaceReferenceArt"
 	var approximate_width := size.x * (0.55 if wide else 1.0) - (160 if short_window else 72)
-	art.custom_minimum_size.y = clampf(approximate_width * 9.0 / 16.0, 135, 170 if short_window else 330)
+	var stage_surface := reference_stage(gallery_frame, clampf(approximate_width * 9.0 / 16.0, 135, 170 if short_window else 330), race)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.mouse_filter = MOUSE_FILTER_PASS if references.size() > 1 else MOUSE_FILTER_IGNORE
-	gallery_frame.add_child(art)
+	stage_surface.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var strip := ScrollContainer.new()
 	strip.name = "RaceExampleStrip"
 	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -829,16 +867,12 @@ func creation_departure(parent: VBoxContainer) -> void:
 		draft_zone = options[0]
 	text(card, "Character name", 15, SOFT)
 	var entry := field(card, "Name your character", draft_name, 36)
-	text(card, "Dialogue address", 14, GOLD)
-	select_option(card, ["Male", "Female"], int(draft_gender == "female"), func(index: int) -> void:
-		draft_gender = "female" if index == 1 else "male"
-		refresh(true))
 	text(card, "Party starting location", 15, SOFT)
 	var names := []
 	for id in options:
 		names.append(zone_name(id))
 	var ticket := paper(split[1])
-	character_reference(ticket, draft_references, portrait_path(draft_race[1], draft_gender), faction_accent(draft_faction), 230 if wide else 150)
+	character_reference(ticket, draft_references, portrait_path(draft_race[1], draft_gender), faction_accent(draft_faction), 230 if wide else 150, draft_race[0])
 	reference_controls(ticket, draft_references, {})
 	text(ticket, "Your first journey", 25, INK, true)
 	var destination := text(ticket, zone_name(draft_zone), 19, INK)
@@ -1703,7 +1737,7 @@ func item_tooltip(item: Dictionary) -> String:
 	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
 	var slots := Equipment.slots_for(item)
 	if slots == Equipment.FLEX_SLOTS:
-		lines.append("Fits any of the five gear slots")
+		lines.append("Fits any of the six gear slots")
 	elif not slots.is_empty():
 		var names := PackedStringArray()
 		for slot: String in slots:
@@ -1713,11 +1747,11 @@ func item_tooltip(item: Dictionary) -> String:
 	var dice := book.item_dice(item, actor)
 	if int(item.damage):
 		lines.append("Attack %dd%d%s" % [dice.y, dice.x, "" if Equipment.is_weapon(item) else " · exploding"])
-	if int(item.armor):
-		lines.append("+%d armor rating" % clampi(int(item.armor) / 2, 0, 5))
-	if int(item.get("armor_rating", 0)) > 0:
-		var rank := Equipment.material(item)
-		lines.append("%s · +%d armor rating" % ["Shield" if int(item.type) == 14 else Equipment.MATERIALS[rank], item.armor_rating])
+	var armor := Equipment.reduction(item)
+	if armor.x > 0 or armor.z > 0:
+		lines.append("Damage reduction · " + Equipment.reduction_text(armor))
+	if int(item.get("arcana_bonus", 0)) > 0:
+		lines.append("+%d Arcana while equipped" % int(item.arcana_bonus))
 	if int(item.get("health_bonus", 0)) > 0:
 		lines.append("+%d maximum HP while equipped" % item.health_bonus)
 	if not actor.is_empty():
@@ -1896,17 +1930,20 @@ func drop_bag_stack(index: int, address: int) -> void:
 func faction_accent(faction: String) -> Color:
 	return BLUE if faction == "Alliance" else Color("#db7655")
 
-func character_reference(parent: Node, references: Array, fallback: String, accent: Color, height: int) -> void:
+func character_reference(parent: Node, references: Array, fallback: String, accent: Color, height: int, race: String = "") -> void:
 	var stage_frame := PanelContainer.new()
 	stage_frame.add_theme_stylebox_override("panel", box(Color("#211810"), accent.darkened(0.38), 12, 2, 8))
 	stage_frame.size_flags_horizontal = SIZE_EXPAND_FILL
 	parent.add_child(stage_frame)
 	var stage_body := column(stage_frame, 4)
-	var photo := picture(stage_body, fallback, Vector2(0, height))
+	var stage_surface := reference_stage(stage_body, height, race)
+	var photo := picture(stage_surface, fallback if race.is_empty() else "", Vector2.ZERO)
+	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	photo.name = "CharacterReferencePhoto"
 	if references.is_empty():
 		photo.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		photo.modulate = Color("#ddc4a4")
+		if not race.is_empty():
+			photo.texture = race_badge(fallback)
 	else:
 		photo.texture = reference_picker.preview(str(references[clampi(reference_page, 0, references.size() - 1)]))
 	var caption := text(stage_body, "Character reference" if references.is_empty() else "%d / %d" % [clampi(reference_page + 1, 1, references.size()), references.size()], 13, SOFT)
@@ -1972,9 +2009,10 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 	picture(identity, "res://assets/crests/%s.webp" % member.crest, Vector2(88, 88) if middle else Vector2(72, 72))
 	var info := column(identity, 4)
 	heading(info, member.name, "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])])
-	var rating := book.armor_rating(member)
-	var die := Equipment.armor_die(rating)
-	text(info, "Armor rating %d%s" % [rating, " · d%d reduction" % die if die > 0 else ""], 14, SOFT)
+	var armor := book.armor_pool(member)
+	var total := text(info, "Armor total  ·  " + str(armor.formula), 14, SOFT)
+	total.mouse_filter = MOUSE_FILTER_PASS
+	total.tooltip_text = "\n".join(armor.sources)
 	var display := row(parent, 6)
 	var left := column(display, 5)
 	var middle_panel := column(display, 5)
@@ -1986,7 +2024,7 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 	for slot: String in Equipment.FLEX_SLOTS.slice(3):
 		equipment_tile(right, member, slot)
 	var references: Array = member.get("references", [])
-	character_reference(middle_panel, references, portrait_path(member.portrait, member.get("gender", "male")), faction_accent(member.faction), 300 if wide else 210)
+	character_reference(middle_panel, references, portrait_path(member.portrait, member.get("gender", "male")), faction_accent(member.faction), 300 if wide else 210, member.race)
 	var weapons := row(parent, 6)
 	weapons.alignment = BoxContainer.ALIGNMENT_CENTER
 	for slot: String in Equipment.WEAPON_SLOTS:

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const FLEX_SLOTS := ["gear1", "gear2", "gear3", "gear4", "gear5"]
+const FLEX_SLOTS := ["gear1", "gear2", "gear3", "gear4", "gear5", "gear6"]
 const WEAPON_SLOTS := ["main", "off", "ranged"]
 const BAG_SLOTS := ["bag1", "bag2", "bag3", "bag4"]
 const SLOTS := FLEX_SLOTS + WEAPON_SLOTS + BAG_SLOTS
@@ -62,8 +62,16 @@ static func tune_warcraft(item: Dictionary) -> void:
 		item.stat = "Agility" if type in [15, 25, 26] else "Strength"
 		if int(item.get("subclass", 0)) in [10, 19] and item.get("bonus", "") in ["Intellect", "Spirit"]:
 			item.stat = item.bonus
-	var rank := 3 if type == 14 else material(item)
-	item.armor_rating = rank + (1 if rank > 0 and rarity >= 3 and level >= 40 else 0)
+	var rank := material(item)
+	item.armor_flat = 0
+	item.armor_die = 0
+	if type == 14:
+		item.armor_die = 6
+	elif rank > 0:
+		if type in [5, 7, 20] and rank >= 3:
+			item.armor_die = 6 if rank == 4 else 4
+		else:
+			item.armor_flat = 2 if rank == 4 and type in [1, 3, 5, 7, 20] else 1
 	item.armor = 0
 	if type in ACCESSORIES:
 		for row: Array in item.get("stats", []):
@@ -71,20 +79,40 @@ static func tune_warcraft(item: Dictionary) -> void:
 				"Stamina":
 					item.health_bonus = 2 if rarity >= 3 else 1
 				"Spell power", "Healing":
-					if str(item.get("bonus", "")).is_empty():
+					if type == 2:
+						item.arcana_bonus = 1
+					elif str(item.get("bonus", "")).is_empty():
 						item.bonus = "Intellect"
+				"Intellect", "Spell penetration":
+					if type == 2:
+						item.arcana_bonus = 1
 				"Critical strike", "Hit", "Haste", "Attack Power":
 					if str(item.get("bonus", "")).is_empty():
 						item.bonus = "Agility"
 
-static func armor_die(rating: int) -> int:
-	if rating <= 0:
-		return 0
-	if rating < 5:
-		return 4
-	if rating < 10:
-		return 6
-	return 8 if rating < 15 else 10
+static func reduction(item: Dictionary) -> Vector3i:
+	if item.has("armor_die") or item.has("armor_flat"):
+		var sides := maxi(0, int(item.get("armor_die", 0)))
+		return Vector3i(maxi(0, int(item.get("armor_flat", 0))), sides, 1 if sides > 1 else 0)
+	var legacy := int(item.get("armor", 0))
+	if legacy in [4, 6, 8, 10, 12, 20]:
+		return Vector3i(0, legacy, clampi(int(item.get("diceCount", 1)), 1, 24))
+	return Vector3i(clampi(legacy, 0, 3), 0, 0)
+
+static func dice_expression(dice: Dictionary, flat: int) -> String:
+	var terms := PackedStringArray()
+	var sides := dice.keys()
+	sides.sort()
+	sides.reverse()
+	for die: int in sides:
+		var count := int(dice[die])
+		terms.append(("%d" % count if count > 1 else "") + ("d%d" % die))
+	if flat > 0 or terms.is_empty():
+		terms.append(str(flat))
+	return " + ".join(terms)
+
+static func reduction_text(profile: Vector3i) -> String:
+	return dice_expression({profile.y: profile.z} if profile.z > 0 else {}, profile.x)
 
 static func supply(item: Dictionary) -> Dictionary:
 	var name := str(item.get("name", "")).to_lower()
@@ -119,8 +147,8 @@ static func supply_description(effect: Dictionary) -> String:
 		"heal": return "Recover up to %d health." % effect.amount
 		"restore": return "Recover up to %d health and refresh your signature skill." % effect.amount
 		"stat": return "+1 %s until you rest. Scroll bonuses of the same type do not stack." % effect.stat
-		"guard": return "+2 armor rating until you rest."
+		"guard": return "+2 flat damage reduction until you rest."
 		"stamina": return "+3 maximum health until you rest."
-		"decoy": return "+4 armor rating against the next hit you defend with armor."
+		"decoy": return "+4 flat damage reduction against the next hit you defend with armor."
 		"explosive": return "Roll 1d%d damage against one nearby target." % effect.die
 	return ""

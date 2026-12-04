@@ -246,3 +246,38 @@ func portrait_path(name: String, gender: String = "male") -> String:
 		return icon_path("achievement_character_bloodelf_male")
 	return icon_path(name.substr(1)) if name.begins_with("@") else "res://assets/portraits/%s.webp" % name
 
+func race_badge(path: String) -> Texture2D:
+	var key := "race badge:" + path
+	if art.has(key):
+		return art[key]
+	var source := texture(path)
+	if source == null:
+		return null
+	var portrait: Image = source.atlas.get_image().get_region(Rect2i(source.region)) if source is AtlasTexture else source.get_image()
+	if portrait == null or portrait.is_empty():
+		return source
+	if portrait.is_compressed() and portrait.decompress() != OK:
+		return source
+	# Crop the original frame so the same beveled border surrounds every portrait.
+	var inset := Vector2i(Vector2(portrait.get_size()) * 0.09)
+	portrait = portrait.get_region(Rect2i(inset, portrait.get_size() - inset * 2))
+	portrait.resize(66, 66, Image.INTERPOLATE_LANCZOS)
+	var badge := Image.create_empty(80, 80, false, Image.FORMAT_RGBA8)
+	for y in range(80):
+		for x in range(80):
+			var nearest_x := mini(x, 79 - x)
+			var nearest_y := mini(y, 79 - y)
+			var edge := minf(mini(nearest_x, nearest_y), (nearest_x + nearest_y - 11) * 0.707)
+			if edge < 0:
+				continue
+			var bevel := Color("#373739")
+			if edge >= 7:
+				bevel = portrait.get_pixel(x - 7, y - 7)
+			elif edge >= 2 and edge < 5:
+				bevel = Color("#bbbcc0") if x + y < 83 else Color("#76777c")
+			elif edge >= 5:
+				bevel = Color("#515256")
+			badge.set_pixel(x, y, bevel)
+	art[key] = ImageTexture.create_from_image(badge)
+	return art[key]
+

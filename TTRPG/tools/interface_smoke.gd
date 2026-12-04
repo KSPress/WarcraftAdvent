@@ -67,6 +67,14 @@ func run() -> void:
 	await settle()
 	var reference := hub.find_child("RaceReferenceArt", true, false) as TextureRect
 	expect(reference != null and reference.texture.resource_path.ends_with("/1-1.png"), "Human must begin with the first Stormwind example")
+	var backdrop := hub.find_child("RaceBackdrop", true, false) as TextureRect
+	expect(backdrop != null and backdrop.texture.resource_path.ends_with("/human.webp") and backdrop.material is ShaderMaterial, "Human art needs a softly blurred Human backdrop")
+	var female_selector := hub.find_child("PortraitFemale", true, false) as Button
+	expect(female_selector != null, "The Female portrait control must be present at the top")
+	female_selector.pressed.emit()
+	await settle()
+	expect(hub.draft_gender == "female" and hub.portrait_path("human", hub.draft_gender).ends_with("/femalehuman.webp"), "The top selector must switch the draft portrait")
+	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
 	var next := hub.find_child("NextRaceReference", true, false) as Button
 	if next != null:
 		var at := next.get_global_rect().get_center()
@@ -105,6 +113,9 @@ func run() -> void:
 		var male: String = hub.portrait_path(key)
 		var female: String = hub.portrait_path(key, "female")
 		expect(male != female and male.begins_with("res://assets/races/") and female.begins_with("res://assets/races/") and ResourceLoader.exists(male) and ResourceLoader.exists(female), "Both supplied icons must resolve for " + key)
+	for faction in ["Alliance", "Horde"]:
+		for race: Array in hub.book.origins[faction]:
+			expect(ResourceLoader.exists("res://assets/race-backgrounds/%s.webp" % str(race[0]).to_snake_case()), "Every race needs its own backdrop")
 	hub.preview_origin(1)
 	await settle()
 	expect(find_label(hub, "Darkspear"), "Trolls must open their own first image")
@@ -132,6 +143,7 @@ func run() -> void:
 	var reopened := Chronicle.new()
 	reopened.restore()
 	expect(reopened.hero().get("references", []) == [encoded], "The selected reference must survive save and restore")
+	expect(reopened.hero().gender == "female", "The portrait selection must be saved with the character")
 	for old_race in ["Troll", "Undead", "Dark Iron Dwarf", "Zandalari Troll"]:
 		var prior: Dictionary = hub.book.hero().duplicate(true)
 		prior.race = old_race

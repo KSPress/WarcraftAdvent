@@ -106,7 +106,8 @@ func roster(parent: VBoxContainer) -> void:
 	for index in range(book.party.size()):
 		var actor: Dictionary = book.party[index]
 		var plate: VBoxContainer = ui.wood(crew, 10)
-		var name: Button = ui.action(plate, "%s · %s" % [actor.name, actor["class"]], select_actor.bind(index), index == book.active, ui.portrait_path(actor.portrait, actor.get("gender", "male")))
+		var name: Button = ui.action(plate, "%s · %s" % [actor.name, actor["class"]], select_actor.bind(index), index == book.active)
+		name.icon = ui.race_badge(ui.portrait_path(actor.portrait, actor.get("gender", "male")))
 		name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var line: HFlowContainer = ui.flow(plate, 4)
 		ui.text(line, "%d / %d HP" % [actor.hp, book.max_health(actor)], 15, ui.GOLD)
@@ -174,7 +175,7 @@ func sheet(parent: VBoxContainer) -> void:
 	var sides: Array = ui.half(parent)
 	var character: VBoxContainer = ui.wood(sides[0])
 	var title: HBoxContainer = ui.row(character)
-	ui.picture(title, ui.portrait_path(actor.portrait, actor.get("gender", "male")), Vector2(52, 52))
+	ui.picture(title, "", Vector2(52, 52)).texture = ui.race_badge(ui.portrait_path(actor.portrait, actor.get("gender", "male")))
 	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
 	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], actor.move])
 	var names: Array = []
@@ -265,6 +266,7 @@ func checks(parent: VBoxContainer, actor: Dictionary) -> void:
 	var checks_row: HFlowContainer = ui.flow(parent, 5)
 	for stat: String in Rules.STATS:
 		ui.action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
+	ui.action(checks_row, "Arcana %+d" % book.effective_stat(actor, "Arcana"), stat_roll.bind(actor, "Arcana")).tooltip_text = "Intellect plus equipped Arcana bonuses"
 	ui.action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
 	var dice: HFlowContainer = ui.flow(parent, 4)
 	for die: int in Rules.DICE:
@@ -295,6 +297,14 @@ func plain_die(die: int) -> void:
 
 func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Defend against a hit", 23, ui.GOLD, true)
+	var armor: Dictionary = book.armor_pool(actor)
+	var summary: HFlowContainer = ui.flow(parent, 8)
+	var total: Label = ui.text(summary, "Armor total  ·  " + str(armor.formula), 18, ui.CREAM, true)
+	total.name = "ArmorTotal"
+	total.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	total.size_flags_vertical = Control.SIZE_FILL
+	if not armor.sources.is_empty():
+		ui.action(summary, "Armor details", armor_details.bind(armor))
 	var incoming_line: HBoxContainer = ui.row(parent)
 	var damage: SpinBox = control_number(incoming_line, "", incoming, 1, 10000, func(value: int) -> void: incoming = value)
 	var band: Label = ui.text(incoming_line, "", 14, ui.SOFT)
@@ -324,8 +334,18 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 	crit.toggled.connect(func(value: bool) -> void: incoming_critical = value)
 	var actions: HFlowContainer = ui.flow(parent, 5)
 	ui.action(actions, "Roll Dodge", take_hit.bind(actor, "Dodge"), true)
-	ui.action(actions, "Roll Armor", take_hit.bind(actor, "Armor"))
+	ui.action(actions, "Apply armor reduction" if armor.dice.is_empty() else "Roll Armor", take_hit.bind(actor, "Armor")).disabled = armor.formula == "0"
 	ui.action(actions, "Take full hit", take_hit.bind(actor, "None"))
+
+func armor_details(armor: Dictionary) -> void:
+	var details := AcceptDialog.new()
+	details.title = "Armor total  ·  " + str(armor.formula)
+	details.dialog_text = "\n".join(armor.sources)
+	details.dialog_autowrap = true
+	details.confirmed.connect(details.queue_free)
+	details.canceled.connect(details.queue_free)
+	ui.add_child(details)
+	details.popup_centered(Vector2i(mini(int(ui.size.x) - 28, 395), 140))
 
 func take_hit(actor: Dictionary, defense: String) -> void:
 	var applied := incoming
@@ -348,19 +368,26 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 	report("%s takes %d / %d · %s" % [actor.name, applied, incoming, result_text])
 
 func roll_armor(actor: Dictionary) -> Dictionary:
-	var die: int = book.Equipment.armor_die(book.armor_rating(actor))
-	if die == 0:
-		return {"total": 0, "text": "0"}
-	var result: Dictionary = book.rules.dice_roll(die)
-	return {"total": result.total, "text": "d%d (%d)" % [die, result.total]}
+	var pool: Dictionary = book.armor_pool(actor)
+	var total: int = pool.flat
+	var rolls := PackedStringArray()
+	var sides: Array = pool.dice.keys()
+	sides.sort()
+	sides.reverse()
+	for die: int in sides:
+		for index in range(int(pool.dice[die])):
+			var amount: int = book.rules.dice_roll(die).total
+			rolls.append(str(amount))
+			total += amount
+	if int(pool.flat) > 0:
+		rolls.append(str(pool.flat))
+	var detail := " (%s = %d)" % [" + ".join(rolls), total] if not pool.dice.is_empty() else ""
+	return {"total": total, "text": pool.formula + detail}
 
 func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Readied gear & abilities", 24, ui.GOLD, true)
 	var line: HFlowContainer = ui.flow(parent)
 	ui.action(line, "Unarmed d4", roll_item.bind(actor, {"name": "Unarmed", "damage": 4}, ""), true)
-	var rating: int = book.armor_rating(actor)
-	var die: int = book.Equipment.armor_die(rating)
-	ui.text(line, "Armor %d · %s" % [rating, "d%d reduction" % die if die else "No reduction"], 15, ui.SOFT)
 	for slot in actor.equip:
 		var id: String = actor.equip[slot]
 		var details: Dictionary = book.items.get(id, {})

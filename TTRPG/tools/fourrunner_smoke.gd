@@ -50,7 +50,23 @@ func run() -> void:
 	book.migrate_loadout(hero)
 	var reduction: Dictionary = hub.tabletop.roll_armor(hero)
 	expect(hero.equip.has("gear1") and hero.equip.has("gear2") and not hero.equip.has("off"), "Armor and shields must migrate into flexible slots")
-	expect(book.armor_rating(hero) == 5 and str(reduction.text).begins_with("d6") and int(reduction.total) <= 6, "A mixed loadout must produce one bounded armor die")
+	expect(book.armor_pool(hero).formula == "d6 + 2d4" and int(reduction.total) in range(3, 15), "Imported armor must keep all of its reduction dice")
+	hero.equip = {"gear1": "1201", "gear2": "285", "gear3": "718", "gear6": "40680"}
+	expect(book.armor_pool(hero).formula == "d6 + d4 + 1", "A shield, mail vest and gloves must combine as d6 + d4 + 1")
+	for index in range(20):
+		var stacked: Dictionary = hub.tabletop.roll_armor(hero)
+		expect(int(stacked.total) in range(3, 12), "Armor must roll every equipped die once and add flat reduction")
+	expect(book.effective_stat(hero, "Arcana") == book.effective_stat(hero, "Intellect") + 1, "A spellcaster necklace must add one to Arcana")
+	hub.go("Party")
+	hub.tabletop.select_page("Sheet")
+	await settle()
+	var armor_label := hub.find_child("ArmorTotal", true, false) as Label
+	expect(armor_label != null and "d6 + d4 + 1" in armor_label.text, "The character sheet must show the full reduction formula")
+	hero.equip = {"gear6": "718"}
+	hub.tabletop.incoming = 6
+	var before_hit: int = hero.hp
+	hub.tabletop.take_hit(hero, "Armor")
+	expect(hero.hp == before_hit - 5, "Flat-only armor must reduce an incoming hit without rolling")
 	hero.equip.clear()
 	var currency: int = hero.coin
 	book.grant_background(hero, 0)

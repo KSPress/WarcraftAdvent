@@ -141,14 +141,14 @@ func run() -> void:
 	var equipment = book.Equipment
 	var mail: Dictionary = book.items["14727"]
 	var ring: Dictionary = book.items["19990"]
-	verify(equipment.slots_for(mail) == equipment.FLEX_SLOTS and equipment.slots_for(ring) == equipment.FLEX_SLOTS, "Armor and accessories must share five slots")
+	verify(equipment.slots_for(mail) == equipment.FLEX_SLOTS and equipment.slots_for(ring) == equipment.FLEX_SLOTS, "Armor and accessories must share six slots")
 	verify(not equipment.restriction(actor, mail).is_empty(), "A mage must not wear mail")
 	verify(not equipment.restriction({"class": "Bard"}, mail).is_empty() and equipment.restriction({"class": "Bard"}, book.items["5199"]).is_empty(), "Bards must be limited to Leather")
 	verify(not equipment.restriction({"class": "Psion"}, book.items["5199"]).is_empty(), "Psions must be Cloth only")
-	verify(equipment.restriction({"class": "Warrior"}, mail).is_empty() and int(mail.armor_rating) > 0, "Warriors can use mail with tabletop armor rating")
+	verify(equipment.restriction({"class": "Warrior"}, mail).is_empty() and equipment.reduction(mail).y == 4, "Warriors can use mail with a tabletop armor die")
 	book.receive(actor.bag, "19990", 1)
 	var trinket: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "19990")
-	verify(book.equip(trinket, "gear5"), "A mage must be able to use a trinket in any gear slot")
+	verify(book.equip(trinket, "gear6"), "A mage must be able to use a trinket in the sixth gear slot")
 	book.receive(actor.bag, "3012", 2)
 	var scroll_index: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "3012")
 	var agility: int = book.effective_stat(actor, "Agility")
@@ -171,7 +171,7 @@ func run() -> void:
 	hub.go("Pack")
 	hub.set_inventory_mode("Equipment")
 	await settle()
-	verify(hub.find_children("Equipmentgear*", "Button", true, false).size() == 5, "Equipment must present exactly five flexible gear slots")
+	verify(hub.find_children("Equipmentgear*", "Button", true, false).size() == 6, "Equipment must present exactly six flexible gear slots")
 	hub.go("Spells")
 	await settle()
 	verify(find_text(hub, "Fireball") and find_text(hub, "Frostbolt") and not find_text(hub, "Polymorph"), "Spellbook did not filter by class and progression")

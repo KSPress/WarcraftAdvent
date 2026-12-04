@@ -24,7 +24,7 @@ const RETIRED_SKILLS = {
 	"seed-177": "Reroute Power", "seed-185": "Coordinate Crew"
 }
 const SLOT_NAMES = {
-	"gear1": "Gear I", "gear2": "Gear II", "gear3": "Gear III", "gear4": "Gear IV", "gear5": "Gear V",
+	"gear1": "Gear I", "gear2": "Gear II", "gear3": "Gear III", "gear4": "Gear IV", "gear5": "Gear V", "gear6": "Gear VI",
 	"main": "Main hand", "off": "Off hand", "ranged": "Ranged",
 	"bag1": "Bag I", "bag2": "Bag II", "bag3": "Bag III", "bag4": "Bag IV"
 }
@@ -201,6 +201,14 @@ func meet(npc: Dictionary) -> void:
 	save()
 
 func effective_stat(member: Dictionary, stat: String) -> int:
+	if stat == "Arcana":
+		var items_seen := {}
+		var skill_bonus := 0
+		for id: String in member.equip.values():
+			if not items_seen.has(id):
+				skill_bonus += int(items.get(id, {}).get("arcana_bonus", 0))
+				items_seen[id] = true
+		return effective_stat(member, "Intellect") + mini(2, skill_bonus)
 	var total: int = member.stats.get(stat, 0)
 	var bonuses: Array = []
 	for item_id in member.equip.values():
@@ -224,13 +232,24 @@ func max_health(member: Dictionary) -> int:
 			used[id] = true
 	return mini(50, starting_health(scores, int(member.get("ancestry_hp", 0))) + mini(6, bonus))
 
-func armor_rating(member: Dictionary) -> int:
+func armor_pool(member: Dictionary) -> Dictionary:
 	var temporary: Dictionary = member.get("temporary", {})
-	var rating := int(temporary.get("guard", 0)) + int(temporary.get("decoy", 0))
-	for id: String in member.equip.values():
-		var item: Dictionary = items.get(id, {})
-		rating += int(item.get("armor_rating", clampi(int(item.get("armor", 0)) / 2, 0, 5)))
-	return rating
+	var flat := int(temporary.get("guard", 0)) + int(temporary.get("decoy", 0))
+	var dice := {}
+	var sources := PackedStringArray()
+	for slot: String in Equipment.FLEX_SLOTS:
+		var item: Dictionary = items.get(member.equip.get(slot, ""), {})
+		var profile := Equipment.reduction(item)
+		flat += profile.x
+		if profile.z > 0:
+			dice[profile.y] = int(dice.get(profile.y, 0)) + profile.z
+		if profile.x > 0 or profile.z > 0:
+			sources.append("%s · %s" % [item.name, Equipment.reduction_text(profile)])
+	if int(temporary.get("guard", 0)) > 0:
+		sources.append("Protection · %d" % int(temporary.guard))
+	if int(temporary.get("decoy", 0)) > 0:
+		sources.append("Target dummy · %d" % int(temporary.decoy))
+	return {"flat": flat, "dice": dice, "formula": Equipment.dice_expression(dice, flat), "sources": sources}
 
 func grant_milestone() -> void:
 	if not hero().is_empty():
