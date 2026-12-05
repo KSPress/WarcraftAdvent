@@ -288,14 +288,42 @@ func grant_milestone() -> void:
 		hero().milestones += 1
 		save()
 
-func train(stat: String) -> bool:
-	var member := hero()
-	if member.is_empty() or not STATS.has(stat) or member.milestones <= 0 or member.last_stat == stat:
+static func stat_ceiling(actor: Dictionary, stat: String) -> int:
+	if actor.get("class") == "Druid" and stat in ["Spirit", "Agility"] or actor.get("class") == "Rogue" and stat == "Agility":
+		return 20
+	return 10
+
+static func training_budget(actor: Dictionary) -> int:
+	return 30 if actor.get("class") in ["Druid", "Rogue"] else 20
+
+static func can_train(actor: Dictionary, stat: String) -> bool:
+	if actor.is_empty() or not STATS.has(stat) or int(actor.milestones) <= 0:
+		return false
+	var score := int(actor.stats[stat])
+	if score >= stat_ceiling(actor, stat) or actor.last_stat == stat and score < 10:
 		return false
 	var total := 0
-	for score in member.stats.values():
-		total += int(score)
-	if total >= 20 or member.stats[stat] >= 10:
+	for value in actor.stats.values():
+		total += int(value)
+	return total < training_budget(actor)
+
+func gear_slots(member: Dictionary, item: Dictionary) -> Array:
+	return Equipment.slots_for(item, ClassKit.titan_grip(member))
+
+func reconcile_grip(member: Dictionary) -> bool:
+	var worn: Dictionary = member.equip.duplicate()
+	var bag: Array = member.bag.duplicate(true)
+	if int(items.get(worn.get("off", ""), {}).get("type", 0)) == 17:
+		receive(bag, worn.off, 1)
+		worn.erase("off")
+	if int(items.get(worn.get("main", ""), {}).get("type", 0)) == 17 and worn.has("off"):
+		receive(bag, worn.off, 1)
+		worn.erase("off")
+	return apply_loadout(member, bag, worn)
+
+func train(stat: String) -> bool:
+	var member := hero()
+	if not can_train(member, stat):
 		return false
 	member.stats[stat] += 1
 	member.last_stat = stat
@@ -429,7 +457,7 @@ func equip(index: int, slot: String) -> bool:
 	if effective_stat(member, info.get("stat", "Strength")) < int(info.get("statReq", 0)):
 		notice = "%s requires %s %d." % [info.name, info.stat, info.statReq]
 		return false
-	if not Equipment.slots_for(info).has(slot):
+	if not gear_slots(member, info).has(slot):
 		return false
 	var worn: Dictionary = member.equip.duplicate()
 	var bag: Array = member.bag.duplicate(true)
@@ -437,10 +465,10 @@ func equip(index: int, slot: String) -> bool:
 	if worn.has(slot):
 		receive(bag, worn[slot], 1)
 	worn[slot] = id
-	if slot == "main" and int(info.type) == 17 and worn.has("off"):
+	if not ClassKit.titan_grip(member) and slot == "main" and int(info.type) == 17 and worn.has("off"):
 		receive(bag, worn["off"], 1)
 		worn.erase("off")
-	if slot == "off" and int(items.get(worn.get("main", ""), {}).get("type", 0)) == 17:
+	if not ClassKit.titan_grip(member) and slot == "off" and int(items.get(worn.get("main", ""), {}).get("type", 0)) == 17:
 		receive(bag, worn["main"], 1)
 		worn.erase("main")
 	return apply_loadout(member, bag, worn)
@@ -734,7 +762,7 @@ func migrate_loadout(actor: Dictionary) -> void:
 	var loadout := {}
 	for slot: String in saved:
 		var item: Dictionary = items.get(saved[slot], {})
-		if Equipment.slots_for(item).has(slot) and Equipment.restriction(actor, item).is_empty():
+		if gear_slots(actor, item).has(slot) and Equipment.restriction(actor, item).is_empty():
 			loadout[slot] = saved[slot]
 	for slot: String in saved:
 		if loadout.has(slot):
@@ -743,7 +771,7 @@ func migrate_loadout(actor: Dictionary) -> void:
 		var item: Dictionary = items.get(id, {})
 		var placed := false
 		if Equipment.restriction(actor, item).is_empty():
-			for candidate: String in Equipment.slots_for(item):
+			for candidate: String in gear_slots(actor, item):
 				if not loadout.has(candidate):
 					loadout[candidate] = id
 					placed = true
@@ -764,7 +792,7 @@ func use_consumable(index: int) -> bool:
 	var item: Dictionary = items.get(actor.bag[index].id, {})
 	var effect := Equipment.supply(item)
 	var title := str(item.get("name", "")).to_lower()
-	var mana_drink: bool = ClassKit.resource_max(actor) == 10 and (title.contains("mana potion") or title.contains("water") and effect.get("kind") == "restore")
+	var mana_drink: bool = ClassKit.resource(actor) == "Mana" and ClassKit.resource_max(actor) > 0 and (title.contains("mana potion") or title.contains("water") and effect.get("kind") == "restore")
 	if mana_drink:
 		var water := title.contains("water")
 		var ap := 3 if water else 1
@@ -1000,6 +1028,7 @@ func erase_item(id: String) -> bool:
 func start_encounter(side: String, opener: String, groups: bool) -> void:
 	var queue: Array = []
 	for actor: Dictionary in party:
+		ClassKit.combat_reset(actor)
 		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
 			continue
 		var rolled: Dictionary = rules.check(effective_stat(actor, "Agility") + ClassKit.d20_bonus(actor, "Agility")) if groups or actor.identity == opener else {"total": -1}

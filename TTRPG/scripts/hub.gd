@@ -1762,7 +1762,7 @@ func inventory(parent: VBoxContainer) -> void:
 		var buttons := flow(info)
 		action(buttons, "Cancel move" if moving_stack == selected_stack else "Move stack", arm_stack_move.bind(selected_stack), moving_stack == selected_stack)
 		var restriction := Equipment.restriction(member, item)
-		for slot in Equipment.slots_for(item):
+		for slot in book.gear_slots(member, item):
 			var verb := "Replace" if member.equip.has(slot) else "Equip"
 			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true).disabled = not restriction.is_empty()
 		if stack.id == "6948":
@@ -1786,7 +1786,7 @@ func inventory(parent: VBoxContainer) -> void:
 		var matches := 0
 		for index in range(member.bag.size()):
 			var item: Dictionary = book.items.get(member.bag[index].id, {})
-			if not Equipment.slots_for(item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
+			if not book.gear_slots(member, item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
 				continue
 			var equip_button := action(info, "Equip " + item.name, equip_from_sheet.bind(index, selected_slot), true, icon_path(item.icon))
 			equip_button.tooltip_text = item_tooltip(item)
@@ -1819,7 +1819,7 @@ func item_tooltip(item: Dictionary) -> String:
 	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
 	var type_name: String = tabletop.item_category(item)
 	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
-	var slots := Equipment.slots_for(item)
+	var slots := book.gear_slots(book.hero(), item)
 	if slots == Equipment.FLEX_SLOTS:
 		lines.append("Fits any of the six gear slots")
 	elif not slots.is_empty():
@@ -2231,7 +2231,7 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	var vendor_value := int(item.get("sell", 0))
 	menu.add_item("Sell for " + ChronicleScript.coin_text(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(2, vendor_value <= 0)
-	for slot: String in Equipment.slots_for(item):
+	for slot: String in book.gear_slots(book.hero(), item):
 		menu.add_item("Equip · " + ChronicleScript.SLOT_NAMES[slot], handlers.size())
 		menu.set_item_disabled(menu.item_count - 1, not Equipment.restriction(book.hero(), item).is_empty())
 		handlers.append(equip_item.bind(slot))
@@ -2464,6 +2464,12 @@ func spells_screen(parent: VBoxContainer) -> void:
 	if book.class_kits.has(character_class):
 		class_spellbook(parent, header, actor, book.class_kits[character_class])
 		return
+	if not Kit.active_form(actor).is_empty():
+		action(header, "Leave form", class_target_picker.bind(actor, {"id": "end_form", "name": "Leave form", "school": "Form", "cost": 0, "ap": 0, "target": "self"}))
+	for member: Dictionary in book.party:
+		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
+			action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
+			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
 	action(switch, "Class progression", change_spell_filter.bind(true), show_future_spells)
@@ -2489,6 +2495,8 @@ func spells_screen(parent: VBoxContainer) -> void:
 		text(title, "%s  ·  %s" % [spell.school, "Known" if known else "Requires %s %d" % [stat, spell.statReq]], 13, SOFT)
 		text(card, Rules.formula(spell.description, book.effective_stat(actor, stat)), 15)
 		if known:
+			if spell.school == "Passive":
+				continue
 			var button := action(card, "Use ability" if int(spell.die) == 0 else "Roll d%d" % spell.die, use_class_spell.bind(actor, spell), true)
 			button.tooltip_text = spell.description
 	if not show_future_spells:
@@ -2508,15 +2516,15 @@ func class_status(parent: VBoxContainer, actor: Dictionary) -> void:
 	if maximum > 0:
 		var data := Kit.state(actor)
 		var resource_row := flow(parent, 5)
-		var name := "Inspire dice" if maximum == 5 else "Mana"
+		var name := "Inspire dice" if Kit.resource(actor) == "Inspire" else Kit.resource(actor)
 		var die := Kit.scale_die(actor)
-		var suffix := " · %s each" % ("1" if die == 1 else "d%d" % die) if maximum == 5 else ""
+		var suffix := " · %s each" % ("1" if die == 1 else "d%d" % die) if Kit.resource(actor) in ["Inspire", "Combo Points"] else ""
 		var label := text(resource_row, "%s %d / %d%s" % [name, int(data.pool), maximum, suffix], 20, GOLD, true)
 		label.name = "ClassResource"
 		var pips := ""
 		for index in range(maximum):
 			pips += "◆" if index < int(data.pool) else "◇"
-		text(resource_row, pips, 16, BLUE if maximum == 10 else GOLD)
+		text(resource_row, pips, 16, BLUE if Kit.resource(actor) == "Mana" else GOLD)
 		if not str(data.seal).is_empty():
 			text(parent, "Seal of " + str(Kit.SEALS.get(data.seal, "")), 15, SOFT)
 		if not str(data.totem).is_empty() and data.totem == "earthbind":
@@ -2525,7 +2533,9 @@ func class_status(parent: VBoxContainer, actor: Dictionary) -> void:
 	for entry: Dictionary in effects.values():
 		var details := str(entry.label)
 		if entry.has("armor"):
-			details += " · +%d Armor" % int(entry.armor)
+			details += " · %+d Armor" % int(entry.armor)
+		if entry.has("absorb"):
+			details += " · %d absorption left" % int(entry.absorb)
 		if entry.has("charges"):
 			details += " · %d uses" % int(entry.charges)
 		if entry.has("rounds"):
@@ -2599,8 +2609,8 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		if not book.encounter.is_empty():
 			book.notice = "Change specialization outside an encounter."
 		else:
-			Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index]))
-			book.save()
+			if Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index])):
+				book.save()
 		refresh(true))
 	if book.encounter.is_empty():
 		action(header, "Advance 1 minute", func() -> void:
@@ -2611,6 +2621,12 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		var limit := maxi(0, Kit.action_limit(actor) - int(book.encounter.get("class_ap_loss", 0)))
 		text(header, "%d/%d AP · %d companion AP used" % [maxi(0, limit - int(book.encounter.spent)), limit, int(book.encounter.get("pet_spent", 0))], 15, SOFT)
 		action(header, "End turn", tabletop.next_turn)
+	if not Kit.active_form(actor).is_empty():
+		action(header, "Leave form", class_target_picker.bind(actor, {"id": "end_form", "name": "Leave form", "school": "Form", "cost": 0, "ap": 0, "target": "self"}))
+	for member: Dictionary in book.party:
+		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
+			action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
+			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
 	action(switch, "All specializations", change_spell_filter.bind(true), show_future_spells)
@@ -2631,8 +2647,12 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 			var labels := column(line, 2)
 			text(labels, spell.name, 22, GOLD, true)
 			var cost := "1–5 Inspire" if spell.id == "travel" else "%d %s" % [int(spell.cost), Kit.resource(actor)] if int(spell.cost) > 0 else "No " + Kit.resource(actor)
-			text(labels, "%s · %s · %d AP" % [spell.school, cost, int(spell.ap)], 13, SOFT)
+			if spell.id in Kit.COMBO_SPENDERS:
+				cost = "Choose Combo Points"
+			text(labels, "Passive" if spell.school == "Passive" else "%s · %s · %d AP" % [spell.school, cost, int(spell.ap)], 13, SOFT)
 			text(card, spell.description, 15)
+			if spell.school == "Passive":
+				continue
 			var button := action(card, "Use ability" if unlocked else "Requires " + group, class_target_picker.bind(actor, spell), true)
 			button.disabled = not unlocked
 	if not show_future_spells:
@@ -2647,12 +2667,14 @@ func class_weapon_picker(actor: Dictionary, weapon: Dictionary) -> void:
 func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
 	var target_type: String = spell.target
 	var multiple: bool = target_type in ["all", "allies", "enemies"] or spell.id == "judgment" and Kit.state(actor).seal == "command"
-	var needs_options: bool = spell.id in ["imbue", "heroes", "travel"]
+	var needs_options: bool = spell.id in ["imbue", "heroes", "travel", "travel_form"] or spell.id in Kit.COMBO_SPENDERS
 	if target_type == "self" and not needs_options:
 		finish_class_cast(actor, spell, [])
 		return
 	var choices: Array = []
 	for member: Dictionary in book.party:
+		if spell.id == "detonate" and is_same(member, spell.carrier):
+			continue
 		var enemy := Kit.is_enemy(actor, member)
 		if target_type in ["enemy", "enemies"] and enemy or target_type in ["ally", "allies"] and not enemy or target_type in ["either", "all"]:
 			choices.append(member)
@@ -2692,12 +2714,16 @@ func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
 		var modes: Array = Rules.STATS if spell.id == "heroes" else ["Flametongue", "Windfury", "Frostbrand"] if Kit.state(actor).spec == "Enhancement" else ["Flametongue"]
 		option[0] = modes[0]
 		select_option(panel, modes, 0, func(index: int) -> void: option[0] = modes[index])
-	if spell.id == "travel":
+	if spell.id == "travel_form":
+		var variants := Kit.travel_choices(book, actor)
+		option[0] = variants[0]
+		select_option(panel, variants, 0, func(index: int) -> void: option[0] = variants[index])
+	if spell.id == "travel" or spell.id in Kit.COMBO_SPENDERS:
 		var amount := SpinBox.new()
 		amount.min_value = 1
 		amount.max_value = maxi(1, int(Kit.state(actor).pool))
 		amount.value = 1
-		amount.suffix = "Inspire"
+		amount.suffix = " " + Kit.resource(actor)
 		amount.value_changed.connect(func(value: float) -> void: points[0] = int(value))
 		panel.add_child(amount)
 	dialog.confirmed.connect(func() -> void:
@@ -2711,6 +2737,8 @@ func finish_class_cast(actor: Dictionary, spell: Dictionary, chosen: Array, opti
 	match spell.id:
 		"elemental_action":
 			book.notice = Kit.companion_action(book, actor, int(spell.index), chosen)
+		"detonate":
+			book.notice = Kit.detonate(book, actor, spell.carrier, chosen)
 		"weapon_action":
 			book.notice = Kit.weapon_action(book, actor, spell.weapon, chosen)
 		_:
@@ -2718,6 +2746,10 @@ func finish_class_cast(actor: Dictionary, spell: Dictionary, chosen: Array, opti
 	refresh(true)
 
 func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
+	if Kit.disabled(actor) or Kit.active(actor).has("silenced"):
+		book.notice = "This character cannot cast right now."
+		refresh(true)
+		return
 	if int(actor.stats.get(spell.stat, 0)) < int(spell.statReq):
 		return
 	if int(spell.id) == 78:

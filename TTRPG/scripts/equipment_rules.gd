@@ -15,12 +15,13 @@ const SHIELD_CLASSES := ["Warrior", "Paladin", "Shaman", "Primalist"]
 const ACCESSORIES := [2, 11, 12, 23, 28]
 const GARMENTS := [1, 3, 5, 6, 7, 8, 9, 10, 16, 20]
 
-static func slots_for(item: Dictionary) -> Array:
+static func slots_for(item: Dictionary, titan_grip: bool = false) -> Array:
 	match int(item.get("type", 0)):
 		0: return []
 		13: return ["main", "off"]
 		15, 25, 26: return ["ranged"]
-		17, 21: return ["main"]
+		17: return ["main", "off"] if titan_grip else ["main"]
+		21: return ["main"]
 		22: return ["off"]
 		18, 27: return BAG_SLOTS
 		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 19, 20, 23, 28: return FLEX_SLOTS
@@ -109,7 +110,7 @@ static func dice_expression(dice: Dictionary, flat: int) -> String:
 		terms.append(("%d" % count if count > 1 else "") + ("d%d" % die))
 	if flat > 0 or terms.is_empty():
 		terms.append(str(flat))
-	return " + ".join(terms)
+	return " + ".join(terms) + (" − %d" % absi(flat) if flat < 0 and not dice.is_empty() else "")
 
 static func reduction_text(profile: Vector3i) -> String:
 	return dice_expression({profile.y: profile.z} if profile.z > 0 else {}, profile.x)

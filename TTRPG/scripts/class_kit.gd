@@ -11,19 +11,23 @@ const ELEMENTALS := {
 
 static func resource_max(actor: Dictionary) -> int:
 	match actor.get("class", ""):
-		"Bard": return 5
-		"Paladin", "Primalist": return 10
+		"Bard", "Rogue": return 5
+		"Paladin", "Primalist", "Mage", "Druid", "Warrior": return 10
 	return 0
 
 static func resource(actor: Dictionary) -> String:
-	return "Inspire" if actor.get("class") == "Bard" else "Mana"
+	match actor.get("class", ""):
+		"Bard": return "Inspire"
+		"Rogue": return "Combo Points"
+		"Warrior": return "Rage"
+	return "Mana"
 
 static func state(actor: Dictionary) -> Dictionary:
 	var current = actor.get("kit")
 	if not current is Dictionary:
 		current = {}
 		actor.kit = current
-	current.merge({"spec": "", "pool": 0 if resource_max(actor) == 5 else resource_max(actor),
+	current.merge({"spec": "", "pool": resource_max(actor) if resource(actor) == "Mana" else 0,
 		"effects": {}, "seal": "", "totem": "", "elemental": {}, "react": false, "lay_used": false}, false)
 	return current
 
@@ -34,6 +38,8 @@ static func adjust_resource(actor: Dictionary, amount: int) -> void:
 static func scale_die(actor: Dictionary) -> int:
 	var stats: Dictionary = actor.get("stats", {})
 	var score := maxi(int(stats.get("Spirit", 0)), int(stats.get("Agility" if actor.get("class") == "Bard" else "Strength", 0)))
+	if actor.get("class") == "Rogue":
+		score = int(stats.get("Agility", 0))
 	if score < 5:
 		return 1
 	return mini(10, 2 + 2 * (score / 5))
@@ -51,7 +57,7 @@ static func active(actor: Dictionary) -> Dictionary:
 static func movement(actor: Dictionary) -> int:
 	var base := int(actor.get("move", 30))
 	var speed := base
-	if base == 0 or active(actor).has("sleep"):
+	if base == 0 or disabled(actor) or active(actor).has("rooted"):
 		return 0
 	for entry: Dictionary in active(actor).values():
 		speed += int(entry.get("move", 0))
@@ -83,20 +89,30 @@ static func armor_terms(book, actor: Dictionary, attacker: Dictionary = {}) -> A
 			continue
 		if id == "mock" and entry.get("enemy", "") != attacker.get("identity", ""):
 			continue
+		if id == "form" and entry.get("kind") == "bear_form":
+			terms.append([entry.label, int(book.effective_stat(actor, "Agility")), 0])
+			continue
+		if id == "stance" and entry.get("kind") == "protective_stance":
+			terms.append([entry.label, int(book.effective_stat(actor, "Strength")), 0])
+			continue
 		if id in ["earthbind", "devotion"] and book.actor_by_id(entry.get("source", "")).is_empty():
 			continue
 		terms.append([entry.label, int(entry.armor), 0])
 	return terms
 
 static func consume_defense(actor: Dictionary, armor: bool) -> void:
-	for id in (["earth_shield", "sanctuary", "twirl", "morale"] if armor else ["morale"]):
+	for id in (["earth_shield", "sanctuary", "twirl", "morale", "frost_armor"] if armor else ["morale"]):
 		consume_charge(actor, id)
 
 static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: bool, amount: int) -> void:
+	var effects := active(target)
+	if not attacker.is_empty() and melee and effects.has("thorns"):
+		deal(book, attacker, int(effects.thorns.amount))
 	if amount <= 0:
 		return
-	var effects := active(target)
 	effects.erase("sleep")
+	effects.erase("incapacitated")
+	effects.erase("tranquility_channel")
 	if effects.has("water_shield"):
 		adjust_resource(target, 1)
 		consume_charge(target, "water_shield")
@@ -109,22 +125,35 @@ static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: 
 static func deal(book, target: Dictionary, amount: int) -> int:
 	if amount <= 0:
 		return 0
+	var effects := active(target)
+	if effects.has("ice_block"):
+		return 0
+	var barrier: Dictionary = effects.get("ice_barrier", {})
+	var absorbed := mini(amount, int(barrier.get("absorb", 0)))
+	if absorbed > 0:
+		barrier.absorb -= absorbed
+		if int(barrier.absorb) == 0:
+			effects.erase("ice_barrier")
 	var before := int(target.hp)
+	amount -= absorbed
 	var applied := mini(amount, maxi(0, before - 1)) if active(target).has("lifeline") else amount
 	Rules.adjust_hp(target, -applied, book.max_health(target))
 	if int(target.hp) < before:
-		active(target).erase("sleep")
+		effects.erase("sleep")
+		effects.erase("incapacitated")
+		effects.erase("unseen")
+		effects.erase("tranquility_channel")
 	return before - int(target.hp)
 
 static func heal(book, target: Dictionary, amount: int) -> int:
 	var before := int(target.hp)
-	Rules.adjust_hp(target, amount, book.max_health(target))
+	Rules.adjust_hp(target, amount / 2 if active(target).has("mortal_strike") else amount, book.max_health(target))
 	return int(target.hp) - before
 
-static func d20_bonus(actor: Dictionary, stat: String, attack: bool = false, melee: bool = false) -> int:
+static func d20_bonus(actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false) -> int:
 	var sum := 0
 	var effects := active(actor)
-	for id in ["inspire", "morale", "might" if stat == "Strength" else "kings" if stat == "Spirit" else ""]:
+	for id in ["inspire", "morale", "might" if stat == "Strength" else "kings" if stat == "Spirit" else "arcane_intellect" if stat == "Intellect" else "", "battle_shout" if weapon else ""]:
 		if effects.has(id):
 			sum += int(effects[id].amount)
 			consume_charge(actor, id)
@@ -149,8 +178,12 @@ static func rest(book, actor: Dictionary) -> int:
 	if resource_max(actor) > 0:
 		var data := state(actor)
 		data.lay_used = false
-		if resource_max(actor) == 10:
-			data.pool = 10
+		data.evoked = false
+		data.conjured = false
+		data.pool = resource_max(actor) if resource(actor) == "Mana" else 0
+		active(actor).erase("victory_rush")
+	if active(actor).erase("refreshment"):
+		count += 1
 		remove_totem(book, actor)
 	return int(book.rules.dice_roll(int(actor.healing_die), count).total)
 
@@ -170,8 +203,24 @@ static func tick(book, rounds: int) -> void:
 			var effects := active(actor)
 			for id in effects.keys():
 				var entry: Dictionary = effects[id]
-				if not entry.has("rounds"):
+				if not entry.has("rounds") or id == "tranquility_channel":
 					continue
+				if entry.has("damage_tick"):
+					var damage := int(entry.damage_tick)
+					if id == "bleeding":
+						damage += int(effects.get("mangle", {}).get("amount", 0))
+					var source: Dictionary = book.actor_by_id(entry.get("source", ""))
+					var previous := int(actor.hp)
+					deal(book, actor, damage)
+					mark_victory(source, actor, previous)
+				if entry.has("heal_tick"):
+					var healer: Dictionary = book.actor_by_id(entry.get("source", ""))
+					var channel: Dictionary = active(healer).get("tranquility_channel", {})
+					if id != "tranquility" or int(channel.get("rounds", 0)) > 0:
+						heal(book, actor, int(entry.heal_tick))
+				if id == "living_bomb" and int(entry.rounds) == 1:
+					effect(actor, "bomb_ready", entry.label, {"amount": int(entry.damage_tick), "source": entry.source,
+						"notice": "Detonate from the Mage’s Spellbook. Choose foes adjacent to this target."})
 				if id == "invigorate" and int(actor.healing_die) >= 2:
 					heal(book, actor, int(book.rules.dice_roll(int(actor.healing_die)).total))
 				if id == "consecration":
@@ -191,12 +240,19 @@ static func tick(book, rounds: int) -> void:
 				if int(data.totem_rounds) == 0 and data.get("totem") == "earthbind":
 					remove_totem(book, actor)
 
+		for actor: Dictionary in book.party:
+			var channel: Dictionary = active(actor).get("tranquility_channel", {})
+			if not channel.is_empty():
+				channel.rounds -= 1
+				if int(channel.rounds) <= 0:
+					active(actor).erase("tranquility_channel")
+
 static func pet_active(actor: Dictionary) -> bool:
 	var pet: Dictionary = actor.get("kit", {}).get("elemental", {})
 	return int(pet.get("hp", 0)) > 0
 
 static func action_limit(actor: Dictionary) -> int:
-	if int(actor.get("door", {}).get("failures", 0)) >= 3 or active(actor).has("sleep"):
+	if int(actor.get("door", {}).get("failures", 0)) >= 3 or disabled(actor):
 		return 0
 	if actor.get("door", {}).get("active", false):
 		return 1
@@ -213,7 +269,7 @@ static func ap_error(book, actor: Dictionary, ap: int, companion: bool = false) 
 	var spent := int(encounter.spent)
 	var pet_spent := int(encounter.get("pet_spent", 0))
 	var limit := maxi(0, action_limit(actor) - int(encounter.get("class_ap_loss", 0)))
-	if spent + ap > limit or (pet_spent if companion else spent - pet_spent) + ap > 3:
+	if spent + ap > limit or pet_active(actor) and (pet_spent if companion else spent - pet_spent) + ap > 3:
 		return "Not enough AP in this turn’s allocation."
 	return ""
 
@@ -228,11 +284,13 @@ static func lose_ap(actor: Dictionary, label: String) -> void:
 
 static func begin_turn(book, actor: Dictionary) -> void:
 	book.encounter.pet_spent = 0
-	book.encounter.class_ap_loss = int(active(actor).get("ap_loss", {}).get("amount", 0))
-	active(actor).erase("ap_loss")
+	var effects := active(actor)
+	book.encounter.class_ap_loss = int(effects.get("ap_loss", {}).get("amount", 0)) - int(effects.get("ap_gain", {}).get("amount", 0))
+	for id in ["ap_loss", "ap_gain", "ice_block", "riposte_ready"]:
+		effects.erase(id)
 
-static func check(book, actor: Dictionary, stat: String, attack: bool = false, melee: bool = false) -> Dictionary:
-	return book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee))
+static func check(book, actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false, mode: int = 0) -> Dictionary:
+	return book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon), mode)
 
 static func opposed(book, actor: Dictionary, target: Dictionary) -> bool:
 	return int(check(book, actor, "Spirit").total) > int(check(book, target, "Spirit").total)
@@ -268,6 +326,8 @@ static func apply_melee_hit(book, actor: Dictionary, target: Dictionary, damage:
 		effect(target, "frostbrand", "Frostbrand", {"move": -5, "rounds": 1})
 
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
+	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
+		return cast_expanded(book, actor, spell, chosen, choice, investment)
 	var data := state(actor)
 	var id: String = spell.id
 	var name: String = spell.name
@@ -276,12 +336,14 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 	var error := ap_error(book, actor, ap)
 	if not error.is_empty():
 		return error
-	if int(actor.hp) <= 0 or active(actor).has("sleep"):
+	if int(actor.hp) <= 0 or disabled(actor):
 		return "This character cannot act right now."
 	if int(data.pool) < cost:
 		return "Not enough " + resource(actor) + "."
 	if spell.target != "self" and chosen.is_empty():
 		return "Choose at least one target."
+	if resource(actor) == "Mana" and active(actor).has("silenced") and id not in SEALS:
+		return "This character’s spellcasting is interrupted."
 	if id == "judgment" and str(data.seal).is_empty():
 		return "Activate a Seal first."
 	if id == "lay_hands" and data.lay_used:
@@ -528,25 +590,33 @@ static func defend_pet(book, owner: Dictionary, incoming: int, defend: bool) -> 
 	book.log_roll(result)
 	return result
 
-static func change_specialization(book, actor: Dictionary, spec: String) -> void:
+static func change_specialization(book, actor: Dictionary, spec: String) -> bool:
 	var data := state(actor)
 	if data.spec == spec:
-		return
+		return true
+	if titan_grip(actor) and not book.reconcile_grip(actor):
+		return false
 	data.spec = spec
+	for id in ["form", "stance", "berserk", "bones", "shadow_dance"]:
+		active(actor).erase(id)
 	if data.seal != "righteousness":
 		data.seal = ""
 	remove_totem(book, actor)
 	for ally: Dictionary in book.party:
 		if active(ally).get("devotion", {}).get("source", "") == actor.identity:
 			active(ally).erase("devotion")
+	return true
 
 static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: Array) -> String:
+	if actor.get("class") in ["Warrior", "Rogue", "Druid", "Mage"]:
+		var spell := {"id": "ordinary_weapon", "name": weapon.name, "target": "enemy", "school": "Weapon", "cost": 0, "ap": 1, "weapon": weapon}
+		return cast_expanded(book, actor, spell, chosen, "", 1)
 	if chosen.is_empty():
 		return "Choose a target."
 	var error := ap_error(book, actor, 1)
 	if not error.is_empty():
 		return error
-	if int(actor.hp) <= 0 or active(actor).has("sleep"):
+	if int(actor.hp) <= 0 or disabled(actor):
 		return "This character cannot act right now."
 	var dice: Vector2i = book.item_dice(weapon, actor)
 	if dice.x < 2 or book.effective_stat(actor, weapon.get("stat", "Strength")) < int(weapon.get("statReq", 0)):
@@ -562,3 +632,442 @@ static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: A
 	var result := "%s · %s %s %s" % [actor.name, weapon.name, "hits" if hit else "misses", target.name]
 	book.log_roll(result)
 	return result
+
+const COMBO_SPENDERS := ["backstab", "eviscerate", "expose_armor", "envenom", "between_eyes"]
+const DRUID_HEALS := ["rejuvenation", "regrowth", "tranquility"]
+
+static func disabled(actor: Dictionary) -> bool:
+	return active(actor).keys().any(func(id): return id in ["sleep", "ice_block", "incapacitated"])
+
+static func titan_grip(actor: Dictionary) -> bool:
+	return actor.get("class") == "Warrior" and actor.get("kit", {}).get("spec") == "Fury"
+
+static func combat_reset(actor: Dictionary, ending: bool = false) -> void:
+	if actor.get("class") in ["Warrior", "Rogue"]:
+		state(actor).pool = 0
+		for id in ["victory_rush", "riposte_ready", "bones", "shadow_dance"]:
+			active(actor).erase(id)
+	if ending:
+		active(actor).erase("ice_block")
+		active(actor).erase("unseen")
+
+static func mark_victory(actor: Dictionary, target: Dictionary, previous: int) -> void:
+	if actor.get("class") == "Warrior" and is_enemy(actor, target) and previous > 0 and int(target.hp) == 0:
+		effect(actor, "victory_rush", "Victory Rush ready", {"rounds": 2})
+
+static func roll_mode_for(actor: Dictionary, label: String, mode: int) -> int:
+	if not label.to_lower().contains("stealth"):
+		return mode
+	var effects := active(actor)
+	return 1 if mode == 0 and (effects.has("cloak") or effects.has("distract")) else mode
+
+static func travel_choices(book, actor: Dictionary) -> Array:
+	var score := maxi(int(book.effective_stat(actor, "Spirit")), int(book.effective_stat(actor, "Agility")))
+	var choices := ["Terrestrial"]
+	if score >= 10:
+		choices.append("Aquatic")
+	if score >= 20:
+		choices.append("Flight")
+	return choices
+
+static func combo_roll(book, actor: Dictionary, points: int) -> int:
+	var die := scale_die(actor)
+	return points if die == 1 else int(book.rules.dice_roll(die, points).total)
+
+static func weapon_at(book, actor: Dictionary, slot: String) -> Dictionary:
+	return book.items.get(actor.equip.get(slot, ""), {})
+
+static func active_form(actor: Dictionary) -> String:
+	return active(actor).get("form", {}).get("kind", "")
+
+static func natural_weapon(actor: Dictionary) -> bool:
+	return active_form(actor) in ["cat_form", "bear_form"]
+
+static func natural_profile(actor: Dictionary) -> Dictionary:
+	return {"name": "Cat claws" if active_form(actor) == "cat_form" else "Bear claws", "damage": 6,
+		"stat": "Agility", "type": 13, "natural": true}
+
+static func hit_armor(book, target: Dictionary, actor: Dictionary, amount: int, melee: bool) -> int:
+	var pool: Dictionary = book.armor_pool(target, actor)
+	var reduction: int = pool.flat
+	for die in pool.dice:
+		reduction += int(book.rules.dice_roll(int(die), int(pool.dice[die])).total)
+	consume_defense(target, true)
+	var before := int(target.hp)
+	var damage := deal(book, target, maxi(0, amount - maxi(0, reduction)))
+	if target.get("class") == "Bard" and damage < amount:
+		state(target).react = true
+	hit_received(book, target, actor, melee, damage)
+	mark_victory(actor, target, before)
+	return damage
+
+static func available_maneuver(book, actor: Dictionary, spell: Dictionary, target: Dictionary, points: int) -> String:
+	var id: String = spell.id
+	var effects := active(actor)
+	if id in ["backstab", "pickpocket", "sap", "garrote", "ambush"] and not (effects.has("unseen") or effects.has("shadow_dance")):
+		return "Become unseen first."
+	if id in COMBO_SPENDERS and (points < 1 or points > int(state(actor).pool)):
+		return "Choose from your available Combo Points."
+	if id in ["rampage", "mutilate", "killing_spree"] and (not Equipment.is_weapon(weapon_at(book, actor, "main")) or not Equipment.is_weapon(weapon_at(book, actor, "off"))):
+		return "Equip two melee weapons first."
+	if id in ["mangle", "swipe", "maul", "berserk"] and not natural_weapon(actor):
+		return "Requires Cat Form or Bear Form."
+	if id == "riposte" and effects.get("riposte_ready", {}).get("enemy", "") != target.get("identity", ""):
+		return "Choose the enemy whose melee attack you dodged."
+	if id == "victory_rush" and not effects.has(id):
+		return "Defeat an enemy first."
+	if id == "execute" and (int(target.hp) <= 0 or int(target.hp) * 4 > int(book.max_health(target))):
+		return "Choose a living enemy at or below one-quarter Health."
+	if id == "shield_slam" and not actor.equip.values().any(func(item_id): return int(book.items.get(item_id, {}).get("type", 0)) == 14):
+		return "Equip a shield first."
+	if id == "swiftmend" and not DRUID_HEALS.any(func(heal_id): return active(target).has(heal_id)):
+		return "Choose a target with an active recurring Druid heal."
+	if id == "conjure_refreshment" and state(actor).get("conjured", false) or id == "evocation" and state(actor).get("evoked", false):
+		return "This ability is available again after resting."
+	return ""
+
+static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String, points: int) -> String:
+	var id: String = spell.id
+	var name: String = spell.name
+	var data := state(actor)
+	var effects := active(actor)
+	var first: Dictionary = actor if chosen.is_empty() else chosen[0]
+	var bones: int = effects.get("bones", {}).get("amount", 0)
+	var ap := maxi(0, int(spell.ap) - (1 if bones == 5 and id in COMBO_SPENDERS else 0))
+	var error := ap_error(book, actor, ap)
+	if not error.is_empty():
+		return error
+	if int(actor.hp) <= 0 or disabled(actor):
+		return "This character cannot act right now."
+	if spell.target != "self" and chosen.is_empty():
+		return "Choose at least one target."
+	if int(data.pool) < int(spell.cost):
+		return "Not enough " + resource(actor) + "."
+	if effects.has("silenced") and resource(actor) == "Mana" and id not in ["ordinary_weapon", "cat_form", "bear_form", "travel_form", "end_form", "mangle", "swipe", "maul", "berserk"]:
+		return "This character’s spellcasting is interrupted."
+	error = available_maneuver(book, actor, spell, first, points)
+	if not error.is_empty():
+		return error
+	if id == "ordinary_weapon":
+		var weapon: Dictionary = spell.weapon
+		if int(book.item_dice(weapon, actor).x) < 2 or int(book.effective_stat(actor, weapon.get("stat", "Strength"))) < int(weapon.get("statReq", 0)):
+			return "The weapon requirement is unmet."
+	adjust_resource(actor, -int(spell.cost))
+	spend_ap(book, ap)
+	if id != "tranquility":
+		effects.erase("tranquility_channel")
+	var result := ""
+	match str(actor.get("class")):
+		"Mage":
+			result = cast_mage(book, actor, spell, chosen, first)
+		"Warrior":
+			result = cast_warrior(book, actor, spell, chosen, first)
+		"Druid":
+			result = cast_druid(book, actor, spell, chosen, first, choice)
+		"Rogue":
+			result = cast_rogue(book, actor, spell, chosen, first, points, bones)
+	var message := "%s · %s%s" % [actor.name, name, " · " + result if not result.is_empty() else ""]
+	book.log_roll(message)
+	return message
+
+static func timed_damage(target: Dictionary, actor: Dictionary, id: String, name: String, amount: int, rounds: int, move: int = 0) -> void:
+	effect(target, id, name, {"damage_tick": amount, "rounds": rounds, "source": actor.identity, "move": move})
+
+static func timed_healing(target: Dictionary, actor: Dictionary, id: String, name: String, amount: int, rounds: int) -> void:
+	effect(target, id, name, {"heal_tick": amount, "rounds": rounds, "source": actor.identity})
+
+static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array, first: Dictionary) -> String:
+	var id: String = spell.id
+	var name: String = spell.name
+	var intellect := maxi(1, int(book.effective_stat(actor, "Intellect")))
+	match id:
+		"ordinary_weapon":
+			return weapon_hit(book, actor, first, spell.weapon, 0)
+		"arcane_intellect":
+			effect(first, id, name, {"amount": intellect, "charges": 1})
+		"frost_armor":
+			effect(first, id, name, {"armor": intellect, "charges": 1})
+		"conjure_refreshment":
+			state(actor).conjured = true
+			for ally: Dictionary in targets:
+				effect(ally, "refreshment", name, {"notice": "Add one Health Die at your next rest"})
+		"blink":
+			return "Teleport up to %d ft" % (intellect * 5)
+		"counterspell":
+			effect(first, "silenced", name, {"rounds": 2})
+			return "%s’s declared cast is interrupted" % first.name
+		"polymorph":
+			if int(check(book, actor, "Intellect").total) <= int(check(book, first, "Spirit").total):
+				return "Resisted"
+			effect(first, "incapacitated", name, {"rounds": 2})
+		"evocation":
+			state(actor).evoked = true
+			var before: int = state(actor).pool
+			adjust_resource(actor, 3)
+			return "%d Mana restored" % (int(state(actor).pool) - before)
+		"slow_time":
+			for target: Dictionary in targets:
+				if is_enemy(actor, target):
+					lose_ap(target, name)
+				else:
+					effect(target, "ap_gain", name, {"amount": 1})
+		"frost_nova":
+			for target: Dictionary in targets:
+				effect(target, "rooted", name, {"rounds": 1})
+		"ice_barrier":
+			effect(actor, id, name, {"rounds": 2, "absorb": 3 + intellect, "notice": "%d damage absorption on cast" % (3 + intellect)})
+		"ice_block":
+			effect(actor, id, name, {} if not book.encounter.is_empty() else {"rounds": 1})
+		"ignite", "living_bomb", "flamestrike", "blizzard":
+			for target: Dictionary in targets:
+				if int(check(book, actor, "Intellect", true).total) >= 10:
+					timed_damage(target, actor, id, name, intellect, 3 if id == "blizzard" else 2, -10 if id == "blizzard" else 0)
+		_:
+			var damage: int = {"fireball": 2 + intellect, "fire_blast": 3 + intellect, "frostbolt": intellect,
+				"cone_cold": 1 + intellect, "pyroblast": 6 + 2 * intellect}.get(id, 0)
+			for target: Dictionary in targets:
+				if int(check(book, actor, "Intellect", true).total) >= 10:
+					hit_armor(book, target, actor, damage, false)
+					if id in ["frostbolt", "cone_cold"]:
+						effect(target, "mage_slow", name, {"rounds": 2, "move": -10})
+	return ""
+
+static func detonate(book, actor: Dictionary, carrier: Dictionary, targets: Array) -> String:
+	var bomb: Dictionary = active(carrier).get("bomb_ready", {})
+	if bomb.get("source", "") != actor.identity:
+		return "Select foes adjacent to the bomb."
+	active(carrier).erase("bomb_ready")
+	var damage := 0
+	for target: Dictionary in targets:
+		if target != carrier and is_enemy(actor, target):
+			damage += hit_armor(book, target, actor, int(bomb.amount), false)
+	var message := "%s · Living Bomb detonated · %d damage" % [carrier.name, damage]
+	book.log_roll(message)
+	return message
+
+static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dictionary, extra: int) -> int:
+	var effects := active(actor)
+	var natural: bool = weapon.get("natural", false)
+	var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
+	var weapon_stat: String = weapon.get("stat", "Strength")
+	if natural or actor.get("class") == "Rogue":
+		weapon_stat = "Agility"
+	elif actor.get("class") == "Warrior" and melee:
+		weapon_stat = "Agility" if int(book.effective_stat(actor, "Agility")) > int(book.effective_stat(actor, "Strength")) else "Strength"
+	var bones := int(effects.get("bones", {}).get("amount", 0))
+	var advantage := bones == 4 or (natural and effects.has("berserk"))
+	if int(check(book, actor, weapon_stat, true, melee, true, 1 if advantage else 0).total) < 10:
+		return -1
+	var dice: Vector2i = book.item_dice(weapon, actor) if not weapon.is_empty() else Vector2i(4, 1)
+	var damage := int(book.rules.dice_roll(maxi(2, dice.x), maxi(1, dice.y)).total) + extra
+	if int(weapon.get("type", 0)) == 17 and effects.get("stance", {}).get("kind", "") == "battle_stance":
+		damage += int(book.effective_stat(actor, weapon_stat))
+	if natural and effects.has("berserk"):
+		damage += int(book.effective_stat(actor, "Agility"))
+	var mark: Dictionary = active(target).get("vendetta", {})
+	if mark.get("source", "") == actor.identity:
+		damage += int(mark.amount)
+	damage += int(effects.get("poison_imbuement", {}).get("amount", 0))
+	if bones == 2:
+		damage += 2
+	return damage
+
+static func weapon_hit(book, actor: Dictionary, target: Dictionary, weapon: Dictionary, extra: int) -> String:
+	var rolled := weapon_roll(book, actor, target, weapon, extra)
+	if rolled < 0:
+		return "Misses " + str(target.name)
+	var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
+	return "%s takes %d damage" % [target.name, hit_armor(book, target, actor, rolled, melee)]
+
+static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Array, first: Dictionary) -> String:
+	var id: String = spell.id
+	var name: String = spell.name
+	var strength := maxi(0, int(book.effective_stat(actor, "Strength")))
+	var effects := active(actor)
+	match id:
+		"battle_stance", "berserker_stance", "protective_stance":
+			var values := {"kind": id}
+			if id == "protective_stance":
+				values.armor = strength
+			effect(actor, "stance", name, values)
+		"battle_shout":
+			effect(first, id, name, {"amount": strength, "charges": 1})
+		"victory_rush":
+			effects.erase(id)
+			return "%d Health restored" % heal(book, actor, 2 + strength / 2)
+		"taunt":
+			effect(first, id, name, {"focus": actor.name, "rounds": 1})
+		"shield_slam", "thunder_clap", "shockwave":
+			for target: Dictionary in targets:
+				if int(check(book, actor, "Strength", true, id != "shockwave").total) >= 10:
+					hit_armor(book, target, actor, maxi(1, strength + (2 if id == "shield_slam" else 3 if id == "shockwave" else 0)), id == "shield_slam")
+					if id == "thunder_clap":
+						effect(target, id, name, {"rounds": 2, "move": -10})
+					else:
+						lose_ap(target, name)
+		_:
+			var weapon: Dictionary = spell.get("weapon", weapon_at(book, actor, "main"))
+			var messages := PackedStringArray()
+			var bonus: int = {"heroic_strike": strength, "execute": strength * 2, "mortal_strike": strength, "rampage": strength}.get(id, 0)
+			for target: Dictionary in targets.slice(0, 2 if id == "cleave" else targets.size()):
+				var rolled := weapon_roll(book, actor, target, weapon, bonus)
+				if rolled >= 0:
+					var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
+					var damage := hit_armor(book, target, actor, rolled, melee)
+					messages.append("%s takes %d" % [target.name, damage])
+					match id:
+						"ordinary_weapon":
+							adjust_resource(actor, 2 if effects.get("stance", {}).get("kind", "") == "berserker_stance" else 1)
+						"charge": adjust_resource(actor, 1)
+						"rend": timed_damage(target, actor, "bleeding", name, maxi(1, strength / 2), 3)
+						"mortal_strike": effect(target, id, name, {"rounds": 2})
+						"bloodthirst": heal(book, actor, 2 + strength / 2)
+				else:
+					messages.append("Misses " + str(target.name))
+				if id == "rampage":
+					messages.append(weapon_hit(book, actor, target, weapon_at(book, actor, "off"), bonus))
+			return " · ".join(messages)
+	return ""
+
+static func cast_druid(book, actor: Dictionary, spell: Dictionary, targets: Array, first: Dictionary, choice: String) -> String:
+	var id: String = spell.id
+	var name: String = spell.name
+	var spirit := maxi(0, int(book.effective_stat(actor, "Spirit")))
+	var agility := maxi(0, int(book.effective_stat(actor, "Agility")))
+	var form := active_form(actor)
+	var spell_bonus := spirit if form == "astral_form" else 0
+	var healing := maxi(1, spirit) + (spirit if form == "treant_form" else 0)
+	match id:
+		"ordinary_weapon":
+			return weapon_hit(book, actor, first, spell.weapon, 0)
+		"end_form":
+			active(actor).erase("form")
+			active(actor).erase("berserk")
+		"cat_form", "bear_form", "travel_form", "astral_form", "treant_form":
+			var values := {"kind": id}
+			if id == "cat_form":
+				values.move = 10
+			if id == "bear_form":
+				values.armor = agility
+			if id == "travel_form":
+				var choices := travel_choices(book, actor)
+				var kind := choice if choice in choices else "Terrestrial"
+				values.notice = kind
+				values.move = 20 if kind == "Flight" else 15
+			effect(actor, "form", name, values)
+			if not natural_weapon(actor):
+				active(actor).erase("berserk")
+		"thorns":
+			effect(first, id, name, {"rounds": 3, "amount": spirit})
+		"entangling_roots":
+			effect(first, "rooted", name, {"rounds": 2})
+		"berserk":
+			effect(actor, id, name, {"rounds": 3})
+		"mangle", "swipe", "maul":
+			var messages := PackedStringArray()
+			for target: Dictionary in targets:
+				var damage := weapon_roll(book, actor, target, natural_profile(actor), agility * (2 if id == "maul" else 1))
+				if damage < 0:
+					messages.append("Misses " + str(target.name))
+					continue
+				messages.append("%s takes %d" % [target.name, hit_armor(book, target, actor, damage, true)])
+				if id == "mangle":
+					effect(target, id, name, {"amount": maxi(1, agility / 2), "rounds": 3})
+			return " · ".join(messages)
+		"healing_touch":
+			return "%s recovers %d HP" % [first.name, heal(book, first, 2 + healing)]
+		"rejuvenation", "regrowth":
+			timed_healing(first, actor, id, name, healing, 3 if id == "rejuvenation" else 2)
+			if id == "regrowth":
+				return "%s recovers %d HP" % [first.name, heal(book, first, 3 + healing)]
+		"swiftmend":
+			for heal_id in DRUID_HEALS:
+				if active(first).erase(heal_id):
+					break
+			return "%s recovers %d HP" % [first.name, heal(book, first, 4 + spirit + healing)]
+		"tranquility":
+			effect(actor, "tranquility_channel", name, {"rounds": 2, "notice": "Channeling"})
+			for target: Dictionary in targets:
+				timed_healing(target, actor, id, name, 2 + healing, 2)
+		_:
+			var base: int = 2 if id == "wrath" else 0 if id == "moonfire" else 5
+			for target: Dictionary in targets:
+				if int(check(book, actor, "Spirit", true).total) >= 10:
+					hit_armor(book, target, actor, maxi(1, spirit + base + spell_bonus), false)
+					if id == "moonfire":
+						timed_damage(target, actor, id, name, maxi(1, spirit + spell_bonus), 2)
+	return ""
+
+static func cast_rogue(book, actor: Dictionary, spell: Dictionary, targets: Array, first: Dictionary, points: int, bones: int) -> String:
+	var id: String = spell.id
+	var name: String = spell.name
+	var agility := maxi(0, int(book.effective_stat(actor, "Agility")))
+	var effects := active(actor)
+	match id:
+		"cloak", "vanish":
+			if id == "cloak":
+				effect(actor, "cloak", name, {"rounds": 3, "notice": "Advantage on Stealth"})
+			if int(check(book, actor, "Agility", false, false, false, 1).total) >= 10:
+				effect(actor, "unseen", "Unseen", {})
+				return "Unseen"
+			return "Detected"
+		"pickpocket", "sap":
+			if int(check(book, actor, "Agility").total) <= int(check(book, first, "Spirit").total):
+				effects.erase("unseen")
+				return "Detected"
+			if id == "sap":
+				effect(first, "incapacitated", name, {"rounds": 2})
+			else:
+				return "Success · GM awards the item"
+		"distract":
+			for ally: Dictionary in book.party:
+				if not is_enemy(actor, ally):
+					effect(ally, id, name, {"rounds": 1, "notice": "Stealth advantage against " + str(first.name)})
+		"expose_armor":
+			adjust_resource(actor, -points)
+			effect(first, id, name, {"armor": -combo_roll(book, actor, points), "rounds": 2})
+		"shadow_dance":
+			effect(actor, id, name, {"rounds": 2, "notice": "Unseen abilities available"})
+		"poison_imbuement":
+			effect(actor, id, name, {"rounds": 3, "amount": maxi(1, agility / 2)})
+		"vendetta":
+			effect(first, id, name, {"rounds": 3, "amount": agility, "source": actor.identity})
+		"roll_bones":
+			var roll := int(book.rules.dice_roll(6).total)
+			var titles := ["Buried Treasure", "Broadside", "Grand Melee", "Ruthless Precision", "True Bearing", "Skull and Crossbones"]
+			var bonuses := ["+1 Combo Point on a generator hit", "+2 weapon damage", "Heal 2 HP on weapon hits",
+				"Advantage on weapon attacks", "Spend 1 fewer AP on a Combo spender", "One extra off-hand strike per action"]
+			effect(actor, "bones", titles[roll - 1], {"rounds": 3, "amount": roll, "notice": bonuses[roll - 1]})
+			return "%d · %s" % [roll, titles[roll - 1]]
+		_:
+			effects.erase("unseen")
+			if id == "riposte":
+				effects.erase("riposte_ready")
+			var main: Dictionary = spell.get("weapon", weapon_at(book, actor, "main"))
+			var off := weapon_at(book, actor, "off")
+			var attacks := 4 if id == "killing_spree" else 2 if id == "mutilate" else 1
+			if bones == 6 and Equipment.is_weapon(off):
+				attacks += 1
+			var results := PackedStringArray()
+			for index in range(attacks):
+				var target: Dictionary = targets[index % targets.size()]
+				var damage := weapon_roll(book, actor, target, main if index % 2 == 0 else off, agility if id == "ambush" else 0)
+				if damage < 0:
+					results.append("Misses " + str(target.name))
+					continue
+				if index == 0 and id in COMBO_SPENDERS:
+					adjust_resource(actor, -points)
+					damage += combo_roll(book, actor, points)
+				results.append("%s takes %d" % [target.name, hit_armor(book, target, actor, damage, int(main.get("type", 13)) not in [15, 25, 26])])
+				if id in ["sinister_strike", "mutilate", "ambush"]:
+					adjust_resource(actor, (2 if id == "ambush" else 1) + (1 if bones == 1 else 0))
+				if bones == 3:
+					heal(book, actor, 2)
+				if id == "garrote":
+					timed_damage(target, actor, "bleeding", name, maxi(1, agility / 2), 2)
+					effect(target, "silenced", name, {"rounds": 2})
+				if id == "between_eyes" and index == 0:
+					effect(target, "incapacitated", name, {"rounds": 1})
+			return " · ".join(results)
+	return ""
+

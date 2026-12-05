@@ -85,5 +85,125 @@
       {"id":"loremaster","name":"Loremaster","school":"Leaf","target":"enemy","cost":0,"ap":1,"description":"Study a creature and reveal a number of details equal to the Inspire result.","icon":"kit_loremaster"},
       {"id":"enthrall","name":"Enthrall","school":"Leaf","target":"enemy","cost":1,"ap":1,"description":"Opposed Spirit. A humanoid follows reasonable commands for 5 × the Inspire result in minutes.","icon":"kit_enthrall"}
     ]
+  },
+  "Mage": {
+    "Shared": [
+      {"id":"fireball","name":"Fireball","school":"Fire","target":"enemy","cost":1,"ap":1,"description":"Long range. Deal 2 + Intellect Fire damage.","icon":"kit_fireball"},
+      {"id":"frostbolt","name":"Frostbolt","school":"Frost","target":"enemy","cost":1,"ap":1,"description":"Deal Intellect Frost damage and slow by 10 ft for two rounds.","icon":"kit_frostbolt"},
+      {"id":"arcane_intellect","name":"Arcane Intellect","school":"Arcane","target":"ally","cost":1,"ap":1,"description":"Add the caster’s Intellect to the recipient’s next Intellect roll.","icon":"kit_arcane_intellect"},
+      {"id":"frost_armor","name":"Frost Armor","school":"Frost","target":"ally","cost":1,"ap":1,"description":"Add the caster’s Intellect to the recipient’s next Armor roll.","icon":"kit_frost_armor"},
+      {"id":"conjure_refreshment","name":"Conjure Refreshment","school":"Arcane","target":"allies","cost":2,"ap":2,"description":"Once per rest, grant each selected ally a meal that restores one Health Die. Conjured water restores no Mana.","icon":"kit_conjure_refreshment"}
+    ],
+    "Fire": [
+      {"id":"fire_blast","name":"Fire Blast","school":"Fire","target":"enemy","cost":1,"ap":1,"description":"Medium range. Deal 3 + Intellect Fire damage.","icon":"kit_fire_blast"},
+      {"id":"ignite","name":"Ignite","school":"Fire","target":"enemy","cost":2,"ap":1,"description":"Burn for Intellect Fire damage each round for two rounds.","icon":"kit_ignite"},
+      {"id":"living_bomb","name":"Living Bomb","school":"Fire","target":"enemy","cost":3,"ap":2,"description":"Burn for two rounds, then deal Intellect Fire damage to foes the GM declares adjacent when the bomb goes off.","icon":"kit_living_bomb"},
+      {"id":"flamestrike","name":"Flamestrike","school":"Fire","target":"enemies","cost":3,"ap":2,"description":"Ignite selected occupants of the area for Intellect Fire damage over two rounds.","icon":"kit_flamestrike"},
+      {"id":"pyroblast","name":"Pyroblast","school":"Fire","target":"enemy","cost":5,"ap":3,"description":"Long range. Deal 6 + twice Intellect Fire damage.","icon":"kit_pyroblast"}
+    ],
+    "Arcane": [
+      {"id":"blink","name":"Blink","school":"Arcane","target":"self","cost":1,"ap":1,"description":"Teleport 5 ft per point of Intellect (minimum 5 ft). Choose the destination at the table.","icon":"kit_blink"},
+      {"id":"counterspell","name":"Counterspell","school":"Arcane","target":"enemy","cost":2,"ap":0,"description":"Interrupt a declared spell and prevent verbal casting through the target’s next turn.","icon":"kit_counterspell"},
+      {"id":"polymorph","name":"Polymorph","school":"Arcane","target":"enemy","cost":2,"ap":2,"description":"Opposed Intellect against Spirit. Incapacitate for two rounds or until damaged.","icon":"kit_polymorph"},
+      {"id":"evocation","name":"Evocation","school":"Arcane","target":"self","cost":0,"ap":3,"description":"Once per rest, restore 3 Mana.","icon":"kit_evocation"},
+      {"id":"slow_time","name":"Slow Time","school":"Arcane","target":"all","cost":4,"ap":2,"description":"Selected allies gain 1 AP and selected enemies lose 1 AP on their next turn.","icon":"kit_slow_time"}
+    ],
+    "Frost": [
+      {"id":"frost_nova","name":"Frost Nova","school":"Frost","target":"enemies","cost":2,"ap":1,"description":"Root the selected nearby enemies for one round.","icon":"kit_frost_nova"},
+      {"id":"ice_barrier","name":"Ice Barrier","school":"Frost","target":"self","cost":2,"ap":1,"description":"Absorb up to 3 + Intellect incoming damage over two rounds.","icon":"kit_ice_barrier"},
+      {"id":"cone_cold","name":"Cone of Cold","school":"Frost","target":"enemies","cost":2,"ap":2,"description":"Deal 1 + Intellect Frost damage and slow selected foes in the cone.","icon":"kit_cone_cold"},
+      {"id":"ice_block","name":"Ice Block","school":"Frost","target":"self","cost":3,"ap":1,"description":"Become immune to damage and unable to act until the start of your next turn.","icon":"kit_ice_block"},
+      {"id":"blizzard","name":"Blizzard","school":"Frost","target":"enemies","cost":5,"ap":3,"description":"Deal recurring Intellect damage and slow selected occupants for three rounds.","icon":"kit_blizzard"}
+    ]
+  },
+  "Warrior": {
+    "Shared": [
+      {"id":"heroic_strike","name":"Heroic Strike","school":"Weapon","target":"enemy","cost":2,"ap":1,"description":"Hit with a weapon and add Strength to its damage.","icon":"kit_heroic_strike"},
+      {"id":"charge","name":"Charge","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"Rush into melee at the table. A successful weapon attack grants 1 Rage.","icon":"kit_charge"},
+      {"id":"battle_shout","name":"Battle Shout","school":"Shout","target":"ally","cost":0,"ap":1,"description":"Add your Strength to the recipient’s next weapon attack roll.","icon":"kit_battle_shout"},
+      {"id":"rend","name":"Rend","school":"Weapon","target":"enemy","cost":1,"ap":1,"description":"Strike and inflict Bleeding for three rounds on a hit.","icon":"kit_rend"},
+      {"id":"victory_rush","name":"Victory Rush","school":"Weapon","target":"self","cost":0,"ap":1,"description":"After you defeat an enemy, spend the opening to heal 2 + half Strength.","icon":"kit_victory_rush"}
+    ],
+    "Arms": [
+      {"id":"battle_stance","name":"Battle Stance","school":"Stance","target":"self","cost":0,"ap":1,"description":"Add the higher of Strength or Agility to two-handed melee weapon damage.","icon":"kit_battle_stance"},
+      {"id":"cleave","name":"Cleave","school":"Weapon","target":"enemies","cost":2,"ap":1,"description":"Strike up to two adjacent enemies.","icon":"kit_cleave"},
+      {"id":"mortal_strike","name":"Mortal Strike","school":"Weapon","target":"enemy","cost":3,"ap":2,"description":"Hit for weapon damage + Strength and halve the target’s incoming healing for two rounds.","icon":"kit_mortal_strike"},
+      {"id":"whirlwind","name":"Whirlwind","school":"Weapon","target":"enemies","cost":3,"ap":2,"description":"Strike selected foes within melee reach without moving.","icon":"kit_whirlwind"},
+      {"id":"bladestorm","name":"Bladestorm","school":"Weapon","target":"enemies","cost":5,"ap":3,"description":"Move along your chosen path and strike each selected enemy once.","icon":"kit_bladestorm"}
+    ],
+    "Fury": [
+      {"id":"berserker_stance","name":"Berserker Stance","school":"Stance","target":"self","cost":0,"ap":1,"description":"Ordinary successful weapon attacks generate 2 Rage.","icon":"kit_berserker_stance"},
+      {"id":"bloodthirst","name":"Bloodthirst","school":"Weapon","target":"enemy","cost":1,"ap":1,"description":"Restore 2 + half Strength after a successful weapon hit.","icon":"kit_bloodthirst"},
+      {"id":"execute","name":"Execute","school":"Weapon","target":"enemy","cost":3,"ap":2,"description":"Target at or below one-quarter HP. Hit for weapon damage + twice Strength.","icon":"kit_execute"},
+      {"id":"rampage","name":"Rampage","school":"Weapon","target":"enemy","cost":4,"ap":2,"description":"Attack once per equipped melee weapon and add Strength on each hit.","icon":"kit_rampage"},
+      {"id":"titans_grip","name":"Titan’s Grip","school":"Passive","target":"self","cost":0,"ap":0,"description":"Fury allows a two-handed melee weapon in either hand. Put away off-hand gear that becomes illegal when leaving Fury.","icon":"kit_titans_grip"}
+    ],
+    "Protection": [
+      {"id":"protective_stance","name":"Protective Stance","school":"Stance","target":"self","cost":0,"ap":1,"description":"Add Strength to each Armor roll while this stance remains active.","icon":"kit_protective_stance"},
+      {"id":"thunder_clap","name":"Thunder Clap","school":"Physical","target":"enemies","cost":2,"ap":1,"description":"Deal Strength damage and slow selected nearby foes for two rounds.","icon":"kit_thunder_clap"},
+      {"id":"taunt","name":"Taunt","school":"Shout","target":"enemy","cost":0,"ap":1,"description":"Focus the target on the Warrior for one round. The GM directs its actions.","icon":"kit_taunt"},
+      {"id":"shield_slam","name":"Shield Slam","school":"Shield","target":"enemy","cost":2,"ap":1,"description":"Requires a shield. On a hit, deal 2 + Strength damage and remove 1 AP from the target’s next turn.","icon":"kit_shield_slam"},
+      {"id":"shockwave","name":"Shockwave","school":"Physical","target":"enemies","cost":5,"ap":2,"description":"Deal 3 + Strength damage and remove 1 AP next turn from each foe hit in the wave.","icon":"kit_shockwave"}
+    ]
+  },
+  "Druid": {
+    "Shared": [
+      {"id":"cat_form","name":"Cat Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Gain 10 ft movement and a natural d6 melee weapon.","icon":"kit_cat_form"},
+      {"id":"travel_form","name":"Travel Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Use your faster terrestrial form. Either Spirit or Agility at 10 unlocks aquatic, and 20 unlocks flight.","icon":"kit_travel_form"},
+      {"id":"thorns","name":"Thorns","school":"Nature","target":"ally","cost":1,"ap":1,"description":"For three rounds, retaliate for caster Spirit when struck in melee.","icon":"kit_thorns"},
+      {"id":"wrath","name":"Wrath","school":"Nature","target":"enemy","cost":1,"ap":1,"description":"Ranged Spirit attack for 2 + Spirit Nature damage.","icon":"kit_wrath"},
+      {"id":"healing_touch","name":"Healing Touch","school":"Nature","target":"ally","cost":1,"ap":1,"description":"Restore 2 + Spirit Health.","icon":"kit_healing_touch"}
+    ],
+    "Balance": [
+      {"id":"astral_form","name":"Astral Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Add Spirit to offensive spell damage while transformed.","icon":"kit_astral_form"},
+      {"id":"moonfire","name":"Moonfire","school":"Arcane","target":"enemy","cost":2,"ap":1,"description":"Deal Spirit Arcane damage and repeat it for two rounds.","icon":"kit_moonfire"},
+      {"id":"starfire","name":"Starfire","school":"Arcane","target":"enemy","cost":3,"ap":2,"description":"Long range. Deal 5 + Spirit Arcane damage.","icon":"kit_starfire"},
+      {"id":"entangling_roots","name":"Entangling Roots","school":"Nature","target":"enemy","cost":2,"ap":1,"description":"Root an enemy for two rounds.","icon":"kit_entangling_roots"},
+      {"id":"starfall","name":"Starfall","school":"Arcane","target":"enemies","cost":5,"ap":3,"description":"Deal 5 + Spirit Arcane damage to selected foes in a large area.","icon":"kit_starfall"}
+    ],
+    "Feral": [
+      {"id":"bear_form","name":"Bear Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Add Agility to Armor and gain a natural d6 melee weapon.","icon":"kit_bear_form"},
+      {"id":"mangle","name":"Mangle","school":"Natural","target":"enemy","cost":2,"ap":1,"description":"In Cat or Bear Form, strike for d6 + Agility and increase Bleeding damage taken for three rounds.","icon":"kit_mangle"},
+      {"id":"swipe","name":"Swipe","school":"Natural","target":"enemies","cost":2,"ap":1,"description":"Strike selected enemies in melee in Cat or Bear Form.","icon":"kit_swipe"},
+      {"id":"maul","name":"Maul","school":"Natural","target":"enemy","cost":3,"ap":2,"description":"In Cat or Bear Form, strike for d6 + twice Agility.","icon":"kit_maul"},
+      {"id":"berserk","name":"Berserk","school":"Natural","target":"self","cost":4,"ap":1,"description":"In Cat or Bear Form, gain advantage on natural attacks and add Agility to natural damage for three rounds.","icon":"kit_berserk"}
+    ],
+    "Life": [
+      {"id":"treant_form","name":"Treant Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Add Spirit to your healing spells while transformed.","icon":"kit_treant_form"},
+      {"id":"rejuvenation","name":"Rejuvenation","school":"Nature","target":"ally","cost":1,"ap":1,"description":"Heal for Spirit per round for three rounds.","icon":"kit_rejuvenation"},
+      {"id":"regrowth","name":"Regrowth","school":"Nature","target":"ally","cost":2,"ap":1,"description":"Heal 3 + Spirit immediately and Spirit each round for two rounds.","icon":"kit_regrowth"},
+      {"id":"swiftmend","name":"Swiftmend","school":"Nature","target":"ally","cost":2,"ap":1,"description":"Consume a recurring Druid heal and restore 4 + twice Spirit immediately.","icon":"kit_swiftmend"},
+      {"id":"tranquility","name":"Tranquility","school":"Nature","target":"allies","cost":5,"ap":3,"description":"Channel for two rounds and heal selected nearby allies for 2 + Spirit per round.","icon":"kit_tranquility"}
+    ]
+  },
+  "Rogue": {
+    "Shared": [
+      {"id":"cloak","name":"Cloak","school":"Stealth","target":"self","cost":0,"ap":1,"description":"Gain advantage on Stealth checks. Roll to become unseen when concealment is possible.","icon":"kit_cloak"},
+      {"id":"sinister_strike","name":"Sinister Strike","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"On a hit, generate one Combo Point.","icon":"kit_sinister_strike"},
+      {"id":"backstab","name":"Backstab","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"While unseen, strike with a weapon. Spend your chosen Combo Points on a hit.","icon":"kit_backstab"},
+      {"id":"pickpocket","name":"Pickpocket","school":"Stealth","target":"enemy","cost":0,"ap":1,"description":"While unseen, contest Agility against the victim’s Spirit. The GM awards the item on success.","icon":"kit_pickpocket"},
+      {"id":"eviscerate","name":"Eviscerate","school":"Weapon","target":"enemy","cost":0,"ap":2,"description":"Strike with a weapon. Spend your chosen Combo Points on a hit.","icon":"kit_eviscerate"}
+    ],
+    "Subtlety": [
+      {"id":"sap","name":"Sap","school":"Stealth","target":"enemy","cost":0,"ap":1,"description":"While unseen, contest Agility against Spirit to incapacitate for two rounds or until damaged.","icon":"kit_sap"},
+      {"id":"distract","name":"Distract","school":"Stealth","target":"enemy","cost":0,"ap":1,"description":"Grant allies advantage on Stealth checks against the distracted creature this round.","icon":"kit_distract"},
+      {"id":"expose_armor","name":"Expose Armor","school":"Combo","target":"enemy","cost":0,"ap":1,"description":"Spend chosen Combo Points. Their total reduces the target’s Armor for two rounds.","icon":"kit_expose_armor"},
+      {"id":"vanish","name":"Vanish","school":"Stealth","target":"self","cost":0,"ap":1,"description":"Attempt to become unseen in combat with advantage.","icon":"kit_vanish"},
+      {"id":"shadow_dance","name":"Shadow Dance","school":"Stealth","target":"self","cost":0,"ap":2,"description":"Use abilities that require being unseen for two rounds.","icon":"kit_shadow_dance"}
+    ],
+    "Assassination": [
+      {"id":"poison_imbuement","name":"Poison Imbuement","school":"Poison","target":"self","cost":0,"ap":1,"description":"Coat your weapons. Successful hits add Poison damage for three rounds.","icon":"kit_poison_imbuement"},
+      {"id":"mutilate","name":"Mutilate","school":"Weapon","target":"enemy","cost":0,"ap":2,"description":"Attack with both weapons. Gain a Combo Point per hit.","icon":"kit_mutilate"},
+      {"id":"garrote","name":"Garrote","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"While unseen, hit to cause Bleeding and prevent verbal casting for two rounds.","icon":"kit_garrote"},
+      {"id":"envenom","name":"Envenom","school":"Poison","target":"enemy","cost":0,"ap":1,"description":"On a weapon hit, spend chosen Combo Points to add Poison damage.","icon":"kit_envenom"},
+      {"id":"vendetta","name":"Vendetta","school":"Weapon","target":"enemy","cost":0,"ap":2,"description":"Mark a target for three rounds. Your weapon hits against it add Agility.","icon":"kit_vendetta"}
+    ],
+    "Outlaw": [
+      {"id":"roll_bones","name":"Roll the Bones","school":"Gamble","target":"self","cost":0,"ap":1,"description":"Roll d6 for one of six weapon or Combo benefits for three rounds.","icon":"kit_roll_bones"},
+      {"id":"ambush","name":"Ambush","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"Open from concealment, add Agility damage and generate two Combo Points on a hit.","icon":"kit_ambush"},
+      {"id":"riposte","name":"Riposte","school":"Reaction","target":"enemy","cost":0,"ap":0,"description":"After dodging a melee strike, counterattack that same enemy.","icon":"kit_riposte"},
+      {"id":"between_eyes","name":"Between the Eyes","school":"Weapon","target":"enemy","cost":0,"ap":2,"description":"On a hit, spend chosen Combo Points for damage and incapacitate for one round.","icon":"kit_between_eyes"},
+      {"id":"killing_spree","name":"Killing Spree","school":"Weapon","target":"enemies","cost":0,"ap":3,"description":"With two melee weapons, make four attacks divided among selected nearby enemies.","icon":"kit_killing_spree"}
+    ]
   }
 }

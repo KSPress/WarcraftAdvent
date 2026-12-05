@@ -296,7 +296,7 @@ func roll_text(result: Dictionary) -> String:
 
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
 	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, stat)
-	var result: Dictionary = book.rules.check(modifier, roll_mode if mode < 0 else mode)
+	var result: Dictionary = book.rules.check(modifier, Kit.roll_mode_for(actor, label, roll_mode if mode < 0 else mode))
 	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
 
 func signature_roll(actor: Dictionary) -> void:
@@ -379,6 +379,7 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 	var applied := incoming
 	var attacker: Dictionary = book.actor_by_id(incoming_attacker)
 	var result_text := "unmitigated"
+	var dodged := false
 	if incoming_critical:
 		result_text = "critical bypass"
 	elif defense == "Dodge":
@@ -386,22 +387,26 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		var raw: int = book.rules.check(0, roll_mode).raw + Kit.dodge_bonus(actor, attacker)
 		Kit.consume_defense(actor, false)
 		if raw >= band.x and raw <= band.y:
+			dodged = true
 			applied = 0
 		result_text = "dodge %d vs %d–%d" % [raw, band.x, band.y]
 	elif defense == "Armor":
 		var armor := roll_armor(actor, attacker)
 		Kit.consume_defense(actor, true)
 		actor.temporary.erase("decoy")
-		applied = maxi(0, applied - int(armor.total))
+		applied = maxi(0, applied - maxi(0, int(armor.total)))
 		result_text = "armor %s" % armor.text
+	if actor.get("class") == "Rogue" and dodged and incoming_melee and not attacker.is_empty():
+		Kit.effect(actor, "riposte_ready", "Riposte ready", {"enemy": attacker.identity})
 	if actor.get("class") == "Bard" and applied < incoming:
 		Kit.state(actor).react = true
 	if applied > 0:
 		var resolved := Kit.deal(book, actor, applied)
-		Kit.hit_received(book, actor, attacker, incoming_melee, resolved)
 		if defense != "Armor" or incoming_critical:
 			Kit.consume_charge(actor, "twirl")
 		applied = resolved
+	if not dodged:
+		Kit.hit_received(book, actor, attacker, incoming_melee, applied)
 	report("%s takes %d / %d · %s" % [actor.name, applied, incoming, result_text])
 
 func roll_armor(actor: Dictionary, attacker: Dictionary = {}) -> Dictionary:
@@ -424,13 +429,20 @@ func roll_armor(actor: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Readied gear & abilities", 24, ui.GOLD, true)
 	var line: HFlowContainer = ui.flow(parent)
-	ui.action(line, "Unarmed d4", roll_item.bind(actor, {"name": "Unarmed", "damage": 4}, ""), true)
+	var unarmed := {"name": "Unarmed", "damage": 4}
+	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
+		ui.action(line, "Unarmed d4", ui.class_weapon_picker.bind(actor, unarmed), true)
+	else:
+		ui.action(line, "Unarmed d4", roll_item.bind(actor, unarmed, ""), true)
+	if Kit.natural_weapon(actor):
+		var claws := Kit.natural_profile(actor)
+		ui.action(line, claws.name + " · d6", ui.class_weapon_picker.bind(actor, claws), true)
 	for slot in actor.equip:
 		var id: String = actor.equip[slot]
 		var details: Dictionary = book.items.get(id, {})
 		if int(details.get("damage", 0)) > 0:
 			var action_row: HFlowContainer = ui.flow(parent, 5)
-			if Kit.resource_max(actor) > 0 and int(details.get("type", 0)) in [13, 17, 21, 22]:
+			if Kit.resource_max(actor) > 0 and (int(details.get("type", 0)) in [13, 17, 21, 22] or actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]):
 				ui.action(action_row, details.name, ui.class_weapon_picker.bind(actor, details))
 			else:
 				ui.action(action_row, details.name, roll_item.bind(actor, details, id))
@@ -531,9 +543,6 @@ func backgrounds(parent: VBoxContainer, actor: Dictionary) -> void:
 func progression(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Advancement & purse", 23, ui.GOLD, true)
 	ui.text(parent, "%d unspent milestones   ·   %s" % [actor.milestones, book.coin_text(actor.coin)], 15, ui.SOFT)
-	var total := 0
-	for score in actor.stats.values():
-		total += int(score)
 	var line: HFlowContainer = ui.flow(parent, 5)
 	if book.table_mode:
 		ui.action(line, "Award milestone", func() -> void:
@@ -543,7 +552,7 @@ func progression(parent: VBoxContainer, actor: Dictionary) -> void:
 		var button: Button = ui.action(line, "+1 " + stat, func() -> void:
 			book.train(stat)
 			refresh())
-		button.disabled = actor.milestones < 1 or actor.last_stat == stat or total >= 20 or int(actor.stats[stat]) >= 10
+		button.disabled = not book.can_train(actor, stat)
 	var money: HBoxContainer = ui.row(parent, 5)
 	var amount: SpinBox = control_number(money, "", 1, 1, 10000000, func(_value: int) -> void: pass)
 	ui.action(money, "+ Copper", change_coin.bind(actor, amount, 1))
@@ -582,8 +591,8 @@ func custom_actor(parent: VBoxContainer, actor: Dictionary) -> void:
 		actor.heroic = value
 		book.save())
 	for stat: String in Rules.STATS:
-		control_number(parent, stat, actor.stats[stat], 0, 10, func(value: int) -> void:
-			var ceiling := 20
+		control_number(parent, stat, actor.stats[stat], 0, book.stat_ceiling(actor, stat), func(value: int) -> void:
+			var ceiling: int = book.training_budget(actor)
 			for other in Rules.STATS:
 				if other != stat:
 					ceiling -= int(actor.stats[other])
@@ -638,6 +647,8 @@ func spend_action() -> void:
 	refresh()
 
 func finish_combat() -> void:
+	for actor: Dictionary in book.party:
+		Kit.combat_reset(actor, true)
 	book.encounter = {}
 	book.save()
 	refresh()
