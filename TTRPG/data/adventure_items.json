@@ -1,7 +1,7 @@
 {
   "wa-rope": {
     "name": "Hemp Rope (50 ft)",
-    "icon": "inv_misc_rope_01",
+    "icon": "inv_misc_thread_01",
     "category": "Travel Gear",
     "description": "Tie off a climb, secure cargo, lash a bridge, or lower an ally.",
     "buy": 50,
@@ -28,7 +28,7 @@
   },
   "wa-torch": {
     "name": "Travel Torch",
-    "icon": "inv_misc_torch_01",
+    "icon": "inv_torch_lit",
     "category": "Travel Gear",
     "description": "Provides light for about one hour after lighting.",
     "buy": 20,
@@ -46,7 +46,7 @@
   },
   "wa-bedroll": {
     "name": "Wool Bedroll",
-    "icon": "inv_misc_armor_kit_07",
+    "icon": "inv_misc_bag_07",
     "category": "Travel Gear",
     "description": "Lay out a dry place to sleep when making camp.",
     "buy": 120,

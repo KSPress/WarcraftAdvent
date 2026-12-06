@@ -36,7 +36,7 @@ var source := 1
 var catalog_group := "All item groups"
 var catalog_type := "All subtypes"
 var gate_filter := "Any requirement"
-var point_limit := 40
+var point_limit := 50
 var library_page := 0
 var selected_id := ""
 var editing := false
@@ -710,7 +710,7 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 		ui.text(conditions, "Maximum required points", 14, ui.SOFT)
 		var limit := SpinBox.new()
 		limit.min_value = 0
-		limit.max_value = 40
+		limit.max_value = 50
 		limit.value = point_limit
 		limit.custom_minimum_size.x = 76
 		conditions.add_child(limit)
@@ -880,14 +880,15 @@ func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> vo
 	var score: int = book.effective_stat(actor, stat)
 	var dice: Vector2i = book.item_dice(item, actor)
 	ui.text(parent, item.name, 25, ui.GOLD, true)
-	ui.text(parent, category_name + (" · " + item.alignment if item.has("alignment") else ""), 14, ui.SOFT)
+	if not is_warcraft_library_item(id, item):
+		ui.text(parent, category_name + (" · " + item.alignment if item.has("alignment") else ""), 14, ui.SOFT)
 	if item.has("handedness") and not str(item.handedness).is_empty():
 		ui.text(parent, "Two-handed" if item.handedness == "two" else "One-handed", 14, ui.SOFT)
 	if dice.x > 1:
 		ui.text(parent, "%dd%d · %s" % [dice.y, dice.x, "Reduction" if int(item.get("armor", 0)) else cap], 16, ui.CREAM)
 	var gate: String = book.item_gate(actor, item)
 	if is_warcraft_library_item(id, item):
-		ui.text(parent, ui.item_tooltip(item), 15, ui.CREAM)
+		ui.text(parent, "\n".join(str(ui.item_tooltip(item)).split("\n").slice(1)), 15, ui.CREAM)
 	else:
 		if int(item.get("statReq", 0)):
 			ui.text(parent, "Requires %s %d" % [stat, item.statReq], 14, ui.GREEN if gate.is_empty() else Color("#ffae94"))

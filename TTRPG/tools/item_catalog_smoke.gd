@@ -78,6 +78,7 @@ func run() -> void:
 		verify(actor.coin == coins + 73 and book.journal[eligible].reward_items.size() == 3 
 			and book.journal[eligible].bonus_supply == payout, "Turn-in must record its selected item, coin, guaranteed item, and bonus")
 		verify(not book.finish(eligible, 1), "The random reward must not be granted twice")
+	verify(hub.tabletop.point_limit == 50, "All catalog items must be browseable, including source levels beyond 80")
 	hub.inventory_mode = "Library"
 	hub.tabletop.catalog_group = "Mounts"
 	hub.tabletop.catalog_type = "Dungeon & raid mounts"
