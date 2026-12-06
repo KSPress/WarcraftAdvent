@@ -15,6 +15,13 @@ func settle() -> void:
 	for frame in range(4):
 		await process_frame
 
+func verify_backdrop(hub: Control, race: String) -> void:
+	var backdrop := hub.find_child("ScreenRaceBackdrop", true, false) as TextureRect
+	verify(backdrop != null and backdrop.get_parent() == hub.surface
+		and backdrop.texture.resource_path.ends_with("/" + race + ".webp")
+		and is_equal_approx(backdrop.material.get_shader_parameter("blur_radius"), 16.0),
+		"The selected race must set the full-screen backdrop at 25% blur")
+
 func run() -> void:
 	root.size = Vector2i(1180, 780)
 	var hub = preload("res://hub.tscn").instantiate()
@@ -47,6 +54,20 @@ func run() -> void:
 	await settle()
 	verify(hub.draft_faction == "Horde" and hub.find_child("OriginChoices", true, false).get_child_count() == 8,
 		"Confirm opens the races from the selected faction")
+	verify_backdrop(hub, "orc")
+	var genders := hub.find_child("RaceGender", true, false) as HBoxContainer
+	var male := genders.get_child(0) as Button
+	var female := genders.get_child(1) as Button
+	var heading := genders.get_parent().get_child(genders.get_index() + 1) as Label
+	verify(heading.text == "Choose your race" and male.button_pressed and not female.button_pressed
+		and male.icon.resource_path.ends_with("/character-male.png")
+		and female.icon.resource_path.ends_with("/character-female.png"), "Gender artwork must sit above the race heading")
+	female.pressed.emit()
+	await settle()
+	verify(hub.find_child("PortraitFemale", true, false).button_pressed, "The selected gender must stay highlighted")
+	hub.find_child("OriginChoices", true, false).get_child(1).pressed.emit()
+	await settle()
+	verify_backdrop(hub, "darkspear")
 	hub.choose_race(book.origins.Horde[0])
 	hub.choose_class(book.origins.classes[0])
 	hub.scores.Strength = 3
@@ -76,6 +97,15 @@ func run() -> void:
 		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519")
 	book.add_companion("Wolf", "Beast", first.identity)
 	hub.front.open_roster()
+	hub.front.choose_member(first.identity)
+	await settle()
+	verify_backdrop(hub, "orc")
+	var labels := hub.find_children("*", "Button", true, false)
+	verify(labels.any(func(button: Button) -> bool: return button.text.begins_with("Korga\nOrc ") and button.text.contains("◆")),
+		"Roster entries must show the race and a diamond beside the total")
+	hub.front.choose_member(book.party[1].identity)
+	await settle()
+	verify_backdrop(hub, "human")
 	hub.front.choose_member(first.identity)
 	await settle()
 	var reference = hub.find_child("CharacterReferencePhoto", true, false)

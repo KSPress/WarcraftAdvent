@@ -12,6 +12,7 @@ const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
 const RaceReferenceArt = preload("res://scripts/race_reference_art.gd")
 const RaceBackdrop = preload("res://scripts/race_backdrop.gdshader")
+const SCREEN_RACE_BLUR := 0.25
 const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
@@ -199,8 +200,14 @@ func _build() -> void:
 		return
 	var foyer := tab == "Characters" or stage >= 0
 	var planks := "res://assets/ui/planks.jpg" if ResourceLoader.exists("res://assets/ui/planks.jpg") else "res://assets/oak.webp"
-	var woodgrain := picture(background, planks, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-	woodgrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scene := add_race_backdrop(background, screen_race(), "ScreenRaceBackdrop")
+	if scene:
+		var blur: ShaderMaterial = scene.material
+		blur.set_shader_parameter("blur_radius", 64.0 * SCREEN_RACE_BLUR)
+		blur.set_shader_parameter("brightness", 1.0)
+	else:
+		var woodgrain := picture(background, planks, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+		woodgrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
 	shade.color = Color("#13090671")
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -549,17 +556,6 @@ func creation(parent: VBoxContainer) -> void:
 	var title_box := column(intro, 0)
 	text(title_box, "Create a character", 31 if middle else 26, GOLD, true)
 	text(title_box, draft_faction + "  ·  " + steps[stage], 13, SOFT)
-	var portraits := row(intro, 4)
-	portraits.size_flags_horizontal = SIZE_SHRINK_END
-	portraits.alignment = BoxContainer.ALIGNMENT_END
-	for choice: Array in [["male", "♂︎"], ["female", "♀︎"]]:
-		var label := str(choice[0]).capitalize()
-		var selector := action(portraits, choice[1], select_draft_gender.bind(choice[0]), draft_gender == choice[0])
-		selector.name = "Portrait" + label
-		selector.accessibility_name = label + " portrait"
-		selector.tooltip_text = selector.accessibility_name
-		selector.custom_minimum_size = Vector2(44, 44)
-		selector.add_theme_font_size_override("font_size", 22)
 	action(intro, "Back" if stage > 0 else "Cancel", creation_step.bind(stage - 1) if stage > 0 else go.bind("Party"))
 	var trail := row(header, 4)
 	for index in range(steps.size()):
@@ -598,12 +594,14 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	index = clampi(index, 0, catalog.size() - 1)
 	var selected: Array = catalog[index]
 	var race_key := str(selected[0]) if stage == 1 else ""
-	var frame := wood(parent, 15 if middle else 10)
+	var frame := wood(parent, 15 if middle else 10, 0.76)
 	corner_trim(frame.get_parent())
 	var workbench: BoxContainer = row(frame, 12) if wide else column(frame, 10)
 	var picker := column(workbench, 7)
 	if wide:
 		picker.size_flags_stretch_ratio = 0.85
+	if stage == 1:
+		creation_gender(picker)
 	text(picker, "Choose your race" if stage == 1 else "Choose your class", 23, GOLD, true)
 	var grid := GridContainer.new()
 	grid.columns = 2 if wide and stage == 1 else (3 if wide else 4)
@@ -672,6 +670,26 @@ func select_draft_gender(gender: String) -> void:
 	draft_gender = gender
 	refresh(true)
 
+func creation_gender(parent: VBoxContainer) -> void:
+	var portraits := row(parent, 5)
+	portraits.name = "RaceGender"
+	var group := ButtonGroup.new()
+	for gender in ["male", "female"]:
+		var label: String = gender.capitalize()
+		var selector := action(portraits, "", select_draft_gender.bind(gender), false, "res://assets/ui/character-%s.png" % gender)
+		selector.name = "Portrait" + label
+		selector.accessibility_name = label + " portrait"
+		selector.tooltip_text = label
+		selector.custom_minimum_size = Vector2(52, 52)
+		selector.add_theme_constant_override("icon_max_width", 44)
+		selector.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		selector.toggle_mode = true
+		selector.button_group = group
+		selector.button_pressed = draft_gender == gender
+		selector.add_theme_stylebox_override("normal", box(Color("#24150fe6"), Color("#755434"), 5, 1, 3))
+		selector.add_theme_stylebox_override("hover", box(Color("#3a2518"), Color("#dca857"), 5, 2, 3))
+		selector.add_theme_stylebox_override("pressed", box(Color("#493219"), Color("#ffdb89"), 5, 2, 3))
+
 func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
@@ -701,22 +719,39 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return tile
 
+func screen_race() -> String:
+	if stage == 1:
+		var races: Array = book.origins.get(draft_faction, [])
+		if not races.is_empty():
+			var index := preview_index if preview_index >= 0 else races.find(draft_race)
+			return str(races[clampi(index, 0, races.size() - 1)][0])
+	elif stage >= 2 and not draft_race.is_empty():
+		return str(draft_race[0])
+	elif stage < 0 and tab == "Characters":
+		return str(front.selected_member().get("race", ""))
+	return ""
+
+func add_race_backdrop(parent: Control, race: String, layer_name: String) -> TextureRect:
+	if race.is_empty():
+		return null
+	var path := "res://assets/race-backgrounds/%s.webp" % race.to_snake_case()
+	if texture(path) == null:
+		return null
+	var backdrop := picture(parent, path, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+	var blur := ShaderMaterial.new()
+	blur.shader = RaceBackdrop
+	backdrop.material = blur
+	backdrop.name = layer_name
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return backdrop
+
 func reference_stage(parent: Node, height: float, race: String) -> Control:
 	var stage_surface := Control.new()
 	stage_surface.custom_minimum_size.y = height
 	stage_surface.clip_contents = true
 	stage_surface.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(stage_surface)
-	if not race.is_empty():
-		var backdrop := picture(stage_surface, "res://assets/race-backgrounds/%s.webp" % race.to_snake_case(), Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-		if backdrop.texture != null:
-			var blur := ShaderMaterial.new()
-			blur.shader = RaceBackdrop
-			backdrop.material = blur
-			backdrop.name = "RaceBackdrop"
-			backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		else:
-			backdrop.queue_free()
+	add_race_backdrop(stage_surface, race, "RaceBackdrop")
 	return stage_surface
 
 func race_reference_gallery(parent: VBoxContainer, race: String) -> void:

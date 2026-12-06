@@ -108,7 +108,7 @@ func roster(parent: VBoxContainer) -> void:
 	ui.text(top, "Select a character", 30, ui.GOLD, true)
 	var split: Array = ui.half(parent, true)
 	var member := selected_member()
-	var stage: VBoxContainer = ui.wood(split[0], 12)
+	var stage: VBoxContainer = ui.wood(split[0], 12, 0.76)
 	if member.is_empty():
 		var scene: TextureRect = ui.picture(stage, "res://assets/maps/world.webp", Vector2(0, 260 if ui.wide else 210), TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 		scene.modulate = Color("#9e7a51")
@@ -125,8 +125,11 @@ func roster(parent: VBoxContainer) -> void:
 			ui.action(photos, "›", ui.change_reference.bind(1, references)).accessibility_name = "Next reference photo"
 		ui.text(stage, member.name, 34, ui.GOLD, true)
 		ui.text(stage, "%s %s · %s" % [member.race, member["class"], faction], 17, ui.CREAM)
-		ui.text(stage, "%s · %d stat points" % [ui.zone_name(ui.book.character_zone(member)), Equipment.total_points(member)], 15, ui.SOFT)
-	var directory: VBoxContainer = ui.wood(split[1], 10)
+		var zone: String = ui.zone_name(ui.book.character_zone(member))
+		var points := Equipment.total_points(member)
+		var summary: Label = ui.text(stage, "%s  ·  ◆ %d" % [zone, points], 15, ui.SOFT)
+		summary.accessibility_name = "%s, %d total stat points" % [zone, points]
+	var directory: VBoxContainer = ui.wood(split[1], 10, 0.76)
 	ui.text(directory, "Your characters", 23, ui.GOLD, true)
 	var list := ScrollContainer.new()
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -137,14 +140,17 @@ func roster(parent: VBoxContainer) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for actor: Dictionary in roster_members():
 		var selected: bool = not member.is_empty() and actor.identity == member.identity
-		var button: Button = ui.action(rows, "%s\n%s · %s\n%s · %d stat points" % [
-			actor.name, actor["class"], actor.faction, ui.zone_name(ui.book.character_zone(actor)), Equipment.total_points(actor)],
+		var zone: String = ui.zone_name(ui.book.character_zone(actor))
+		var points := Equipment.total_points(actor)
+		var button: Button = ui.action(rows, "%s\n%s %s · %s\n%s  ·  ◆ %d" % [
+			actor.name, actor.race, actor["class"], actor.faction, zone, points],
 			choose_member.bind(actor.identity), selected)
 		button.add_theme_font_size_override("font_size", 16)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = 74
 		button.icon = ui.race_badge(ui.portrait_path(actor.portrait, actor.get("gender", "male")))
-		button.accessibility_name = "Select " + str(actor.name)
+		button.accessibility_name = "Select %s, %s %s, %s, %s, %d total stat points" % [
+			actor.name, actor.race, actor["class"], actor.faction, zone, points]
 
 func roster_actions(parent: VBoxContainer) -> void:
 	var panel: VBoxContainer = ui.wood(parent, 6)

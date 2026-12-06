@@ -60,7 +60,7 @@ func box(fill: Color, edge: Color, rounded: int = 8, weight: int = 1, pad: int =
 		style.set_content_margin(side, pad)
 	return style
 
-func wood(parent: Node, pad: int = 16) -> VBoxContainer:
+func wood(parent: Node, pad: int = 16, opacity: float = 1.0) -> VBoxContainer:
 	var frame := PanelContainer.new()
 	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var border := box(Color("#26160f"), Color("#b38450"), 8, 2, pad)
@@ -74,7 +74,7 @@ func wood(parent: Node, pad: int = 16) -> VBoxContainer:
 		if material and inside.has_area():
 			var crop_size := inside.size / maxf(inside.size.x, inside.size.y) * material.get_width()
 			var crop := Rect2((material.get_size() - crop_size) * 0.5, crop_size)
-			frame.draw_texture_rect_region(material, inside, crop, Color("#644834")))
+			frame.draw_texture_rect_region(material, inside, crop, Color(Color("#644834"), opacity)))
 	return column(frame)
 
 func paper(parent: Node, pad: int = 18) -> VBoxContainer:
