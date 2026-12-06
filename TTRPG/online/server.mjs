@@ -300,17 +300,54 @@ export async function createGameHost({ database, web, origins = [], trustTunnel 
   async function files(request, response, path) {
     if (!publicRoot || !["GET", "HEAD"].includes(request.method)) fail(404, "File not found.");
     const relative = path === "/" ? "index.html" : path.slice(1);
-    if (!/^index[.][a-z0-9._-]+$/i.test(relative)) fail(404, "File not found.");
+    if (relative.endsWith(".gz") || relative.endsWith(".part") || !/^index[.][a-z0-9._-]+$/i.test(relative)) fail(404, "File not found.");
     const filename = await realpath(resolve(publicRoot, relative)).catch(() => "");
     if (!filename.startsWith(publicRoot + sep)) fail(404, "File not found.");
     const file = await stat(filename);
     if (!file.isFile()) fail(404, "File not found.");
-    response.writeHead(200, {
+    const headers = {
       "Content-Type": types[extname(filename)] ?? "application/octet-stream",
-      "Content-Length": file.size, "Cache-Control": "no-cache",
-    });
+      "Cache-Control": "no-cache",
+    };
+    let body = filename;
+    let bodyFile = file;
+    if (relative === "index.pck" || relative === "index.wasm") {
+      headers.Vary = "Accept-Encoding";
+      const acceptsGzip = (request.headers["accept-encoding"] ?? "").split(",").some(value => {
+        const [coding, quality] = value.trim().toLowerCase().split(";").map(part => part.trim());
+        return coding === "gzip" && (quality === undefined || Number(quality.replace(/^q\s*=\s*/, "")) > 0);
+      });
+      if (acceptsGzip) {
+        const compressed = await realpath(filename + ".gz").catch(() => "");
+        if (compressed.startsWith(publicRoot + sep)) {
+          const candidate = await stat(compressed);
+          if (candidate.isFile() && candidate.mtimeMs >= file.mtimeMs && candidate.size < file.size) {
+            headers["Content-Encoding"] = "gzip";
+            body = compressed;
+            bodyFile = candidate;
+          }
+        }
+      }
+    }
+    const tag = 'W/"' + bodyFile.size + "-" + bodyFile.mtimeMs + "-" + (headers["Content-Encoding"] ?? "identity") + '"';
+    headers.ETag = tag;
+    if ((request.headers["if-none-match"] ?? "").split(",").some(value => {
+      const etag = value.trim();
+      return etag === "*" || etag.replace(/^W\//, "") === tag.slice(2);
+    })) {
+      response.writeHead(304, headers);
+      response.end();
+      return;
+    }
+    headers["Content-Length"] = bodyFile.size;
+    response.writeHead(200, headers);
     if (request.method === "HEAD") response.end();
-    else createReadStream(filename).on("error", () => response.destroy()).pipe(response);
+    else {
+      const stream = createReadStream(body);
+      stream.on("error", () => response.destroy());
+      response.once("close", () => stream.destroy());
+      stream.pipe(response);
+    }
   }
 
   const server = createServer({ requestTimeout: 30000, headersTimeout: 10000 }, async (request, response) => {

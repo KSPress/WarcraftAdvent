@@ -4,7 +4,7 @@ The desktop host serves the Godot browser build and keeps accounts, save revisio
 
 ## Start the Windows desktop host
 
-1. Export the Hosted Web preset to `TTRPG/builds/online-web/index.html`. Run `node TTRPG/tools/finalize_web.mjs TTRPG/builds/online-web` after the export.
+1. Export the Hosted Web preset to `TTRPG/builds/online-web/index.html`. Run `node TTRPG/online/prepare-web.mjs TTRPG/builds/online-web` after the export.
 2. From the workspace root, run `powershell -File TTRPG/online/start-host.ps1`. Node.js 24 is required. The host listens on `http://127.0.0.1:8790/`.
 3. For remote players, run the host with `-Cloudflare` when proxying it through Cloudflare Tunnel, and map the public HTTPS hostname to `http://127.0.0.1:8790`. A Cloudflare Quick Tunnel can supply a temporary test URL. A named tunnel and a configured hostname give players a stable link.
 
@@ -17,3 +17,5 @@ Sign in to create or reopen a separate account chronicle. **Copy device chronicl
 One player creates a party and shares its invite code. Other accounts join with the code. The party roster refreshes every eight seconds and reports which players are online. The roster shares account names and the active character's name, race, and class.
 
 Run `node --test TTRPG/online/server.test.mjs` to exercise accounts, privacy, save conflicts, and party presence against a temporary local database.
+
+The hosted preparation command precompresses the largest browser files and uses browser HTTP revalidation on return visits. For the portable offline Web ZIP, continue to use `TTRPG/tools/finalize_web.mjs` to generate its offline cache.

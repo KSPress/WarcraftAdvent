@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { createGameHost } from "./server.mjs";
 
 test("accounts retain private revisions and join a live party across devices", async () => {
@@ -13,6 +14,10 @@ test("accounts retain private revisions and join a live party across devices", a
   const database = join(directory, "data", "chronicles.sqlite");
   await mkdir(web);
   await writeFile(join(web, "index.html"), "<title>Warcraft Adventures</title>");
+  const pack = Buffer.from("Warcraft Adventures".repeat(128));
+  const compressedPack = gzipSync(pack);
+  await writeFile(join(web, "index.pck"), pack);
+  await writeFile(join(web, "index.pck.gz"), compressedPack);
   let server;
   let root;
   const start = async () => {
@@ -36,6 +41,21 @@ test("accounts retain private revisions and join a live party across devices", a
   try {
     await start();
     assert.match(await (await fetch(root)).text(), /Warcraft Adventures/);
+    const packed = await fetch(root + "/index.pck");
+    assert.equal(packed.headers.get("content-encoding"), "gzip");
+    assert.equal(packed.headers.get("vary"), "Accept-Encoding");
+    assert.equal(Number(packed.headers.get("content-length")), compressedPack.length);
+    assert.deepEqual(Buffer.from(await packed.arrayBuffer()), pack);
+    const unchanged = await fetch(root + "/index.pck", { headers: { "If-None-Match": packed.headers.get("etag") } });
+    assert.equal(unchanged.status, 304);
+    const raw = await fetch(root + "/index.pck", {
+      method: "HEAD",
+      headers: { "Accept-Encoding": "br, gzip;q=0", "If-None-Match": packed.headers.get("etag") },
+    });
+    assert.equal(raw.status, 200);
+    assert.equal(raw.headers.get("content-encoding"), null);
+    assert.equal(Number(raw.headers.get("content-length")), pack.length);
+    assert.equal((await fetch(root + "/index.pck.gz")).status, 404);
     assert.equal((await call("chronicle")).code, 401);
     const captain = await auth("captain");
     const member = await auth("member");
