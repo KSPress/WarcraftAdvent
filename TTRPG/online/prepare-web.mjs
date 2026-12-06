@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -13,27 +14,55 @@ if (!config || config.executable !== "index" || config.ensureCrossOriginIsolatio
   throw new Error("Expected a non-threaded Hosted Web export");
 }
 delete config.serviceWorker;
-const html = original.replace(configLine, "const GODOT_CONFIG = " + JSON.stringify(config) + ";");
-const retiredWorker = `self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    const prefix = "warcraft-adventures:" + self.registration.scope + ":";
-    for (const name of await caches.keys()) {
-      if (name.startsWith(prefix)) await caches.delete(name);
-    }
-    await self.registration.unregister();
-    await self.clients.claim();
-  })());
-});
-`;
+const bootstrap = `async function waitForHostedAssetsWorker() {
+		if (!("serviceWorker" in navigator)) return;
+		try {
+			await Promise.race([
+				(async () => {
+					const workerUrl = new URL("./index.service.worker.js?build=__HOST_VERSION__", location.href).href;
+					const controlled = () => navigator.serviceWorker.controller?.scriptURL === workerUrl;
+					await navigator.serviceWorker.register(workerUrl);
+					if (controlled()) return;
+					await new Promise(resolve => {
+						const onChange = () => {
+							if (!controlled()) return;
+							navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+							resolve();
+						};
+						navigator.serviceWorker.addEventListener("controllerchange", onChange);
+					});
+				})(),
+				new Promise(resolve => setTimeout(resolve, 2500)),
+			]);
+		} catch {}
+	}
+	waitForHostedAssetsWorker().then(() => engine.startGame({`;
+const launch = "\t\tengine.startGame({";
+if (!original.includes(launch)) throw new Error("Expected a Godot startGame call");
+const html = original.replace(configLine, "const GODOT_CONFIG = " + JSON.stringify(config) + ";")
+  .replace(launch, "\t\t" + bootstrap)
+  .replace("},\n\t\t}).then(() => {", "},\n\t\t})).then(() => {");
 
+const sizes = {};
+const digest = createHash("sha256");
 for (const name of ["index.wasm", "index.pck"]) {
   const file = resolve(directory, name);
-  const temporary = file + ".gz.part";
-  await pipeline(createReadStream(file), createGzip({ level: 6 }), createWriteStream(temporary));
-  await rename(temporary, file + ".gz");
-  const [raw, compressed] = await Promise.all([stat(file), stat(file + ".gz")]);
+  const raw = await stat(file);
+  const sidecar = file + ".gz";
+  const existing = await stat(sidecar).catch(() => null);
+  if (!existing || existing.mtimeMs < raw.mtimeMs) {
+    const temporary = sidecar + ".part";
+    await pipeline(createReadStream(file), createGzip({ level: 6 }), createWriteStream(temporary));
+    await rename(temporary, sidecar);
+  }
+  const compressed = await stat(sidecar);
+  sizes[name] = raw.size;
+  for await (const bytes of createReadStream(file)) digest.update(bytes);
   console.log(name + ": " + raw.size + " → " + compressed.size + " bytes");
 }
-await writeFile(index, html);
-await writeFile(resolve(directory, "index.service.worker.js"), retiredWorker);
+const version = digest.digest("hex").slice(0, 16);
+await writeFile(index, html.replace("__HOST_VERSION__", version));
+const worker = (await readFile(new URL("./host-worker.js", import.meta.url), "utf8"))
+  .replace("__HOST_ASSETS__", JSON.stringify(sizes))
+  .replace("__HOST_VERSION__", JSON.stringify(version));
+await writeFile(resolve(directory, "index.service.worker.js"), worker);
