@@ -1,5 +1,6 @@
 extends "res://scripts/tavern_ui.gd"
 
+const FrontDoor = preload("res://scripts/front_door.gd")
 const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
@@ -56,6 +57,9 @@ var online_host_input := ""
 var party_name := ""
 var party_invite := ""
 var tabletop: RefCounted
+var front: RefCounted
+var draft_backstory := ""
+var draft_kit := 0
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
 var reference_picker := CharacterReference.new()
@@ -122,6 +126,7 @@ func _ready() -> void:
 	book.load_catalog()
 	book.restore()
 	tabletop = RunnerPanel.new(self, book)
+	front = FrontDoor.new(self)
 	online.book = book
 	online.changed.connect(online_changed)
 	add_child(online)
@@ -153,7 +158,7 @@ func landscape_layout() -> bool:
 
 func _resize() -> void:
 	scale_for_device()
-	if wide == landscape_layout() and middle == (size.x >= 620) and short_window == (size.x >= 620 and size.y < 530):
+	if tab != "Characters" and wide == landscape_layout() and middle == (size.x >= 620) and short_window == (size.x >= 620 and size.y < 530):
 		return
 	if not layout_pending:
 		layout_pending = true
@@ -188,6 +193,11 @@ func _build() -> void:
 	surface = background
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if tab == "Tavern" and stage < 0:
+		scroll = null
+		front.menu(background)
+		return
+	var foyer := tab == "Characters" or stage >= 0
 	var planks := "res://assets/ui/planks.jpg" if ResourceLoader.exists("res://assets/ui/planks.jpg") else "res://assets/oak.webp"
 	var woodgrain := picture(background, planks, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 	woodgrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -198,11 +208,12 @@ func _build() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var safe := margin(background, 16 if middle else 8)
 	safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var layout: Container = row(safe, 10) if short_window else safe
-	if short_window:
+	var layout: Container = row(safe, 10) if short_window and not foyer else safe
+	if short_window and not foyer:
 		make_navigation(layout, true)
 	root = column(layout, 7)
-	make_header()
+	if not foyer:
+		make_header()
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -218,6 +229,7 @@ func _build() -> void:
 		creation(content)
 	else:
 		match tab:
+			"Characters": front.roster(content)
 			"World": world_screen(content)
 			"Spells": spells_screen(content)
 			"Atlas": atlas(content)
@@ -226,12 +238,15 @@ func _build() -> void:
 			"Settings": app_settings(content)
 			"Online": online_screen(content)
 			"Party": tabletop.render(content)
-			_: home(content)
+			_: front.roster(content)
 	if tab == "Pack" and inventory_mode == "Backpack" and stage < 0 and quest_id.is_empty() and not book.hero().is_empty():
 		pack_wallet(root, int(book.hero().coin))
-	make_footer()
-	if not short_window:
-		make_navigation(root, false)
+	if tab == "Characters" and stage < 0:
+		front.roster_actions(root)
+	elif not foyer:
+		make_footer()
+		if not short_window:
+			make_navigation(root, false)
 	if zone_scroll:
 		scroll.set_deferred("scroll_vertical", zone_scroll)
 	zone_scroll = 0
@@ -243,8 +258,8 @@ func make_header() -> void:
 	home_button.ignore_texture_size = true
 	home_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	home_button.custom_minimum_size = Vector2(41, 37)
-	home_button.tooltip_text = "Return to tavern"
-	home_button.accessibility_name = "Tavern"
+	home_button.tooltip_text = "Return to the game menu"
+	home_button.accessibility_name = "Game menu"
 	home_button.pressed.connect(go.bind("Tavern"))
 	brand.add_child(home_button)
 	var name := text(brand, "Warcraft Adventures", 22 if short_window or not middle else 26, GOLD, true)
@@ -339,61 +354,6 @@ func heading(parent: Node, title: String, description: String = "") -> void:
 	text(parent, title, 35 if middle and not short_window else 28, GOLD, true)
 	if not description.is_empty():
 		text(parent, description, 15, SOFT)
-
-func home(parent: VBoxContainer) -> void:
-	var hero_frame := PanelContainer.new()
-	hero_frame.add_theme_stylebox_override("panel", box(Color("#29170d"), Color("#c18a4b"), 12, 2, 2))
-	parent.add_child(hero_frame)
-	var scene := PanelContainer.new()
-	scene.clip_contents = true
-	scene.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	hero_frame.add_child(scene)
-	var map := picture(scene, "res://assets/maps/world.webp", Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-	map.modulate = Color("#8c694a")
-	var veil := ColorRect.new()
-	veil.color = Color("#24130a82")
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scene.add_child(veil)
-	var hero_pad := margin(scene, 13 if short_window else 22 if middle else 14)
-	var cover := column(hero_pad, 10)
-	cover.alignment = BoxContainer.ALIGNMENT_CENTER
-	var logo := picture(cover, "res://assets/title.png", Vector2(0, 113 if short_window else 200 if middle else 131))
-	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tagline := text(cover, "A TABLETOP CHRONICLE OF AZEROTH", 15 if middle else 12, GOLD)
-	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var message := text(cover, "Gather your party. Choose a road. Write the next chapter.", 17 if middle else 14, CREAM)
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var calls := HBoxContainer.new()
-	calls.alignment = BoxContainer.ALIGNMENT_CENTER
-	calls.add_theme_constant_override("separation", 9)
-	cover.add_child(calls)
-	var first := book.hero().is_empty()
-	action(calls, "Create a hero" if first else "Resume adventure", begin_creation if first else resume_adventure, true)
-	action(calls, "World map", go.bind("World"))
-	var sections := half(parent, true)
-	var group := wood(sections[0])
-	heading(group, "The adventuring table")
-	if first:
-		text(group, "Start with a character, or explore the atlas before your group chooses where to begin.", 16)
-	else:
-		text(group, "%s  ·  %s" % [zone_name(book.location), book.hero().faction], 16, SOFT)
-		for member in book.party:
-			var line := row(group)
-			picture(line, "", Vector2(48, 48)).texture = race_badge(portrait_path(member.portrait, member.get("gender", "male")))
-			var labels := column(line, 2)
-			text(labels, member.name, 20, GOLD, true)
-			text(labels, "%s %s" % [member.race, member["class"]], 14, SOFT)
-		action(group, "Manage party", go.bind("Party"))
-	var board := paper(sections[1])
-	text(board, "The quest board", 30, INK, true)
-	rule(board, INK)
-	text(board, "Find the marshal outside Northshire Abbey, or take the road to the Valley of Trials.", 16, INK)
-	action(board, "Northshire Abbey", open_zone.bind("9"), true)
-	action(board, "Valley of Trials", open_zone.bind("363"))
-	var settings := flow(parent)
-	action(settings, "Account & online party", go.bind("Online"))
-	action(settings, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
-	action(settings, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
 
 const RELEASE_REPO := "https://github.com/KSPress/WarcraftAdvent/releases"
 const RELEASE_API := "https://api.github.com/repos/KSPress/WarcraftAdvent/releases/latest"
@@ -543,9 +503,6 @@ static func numeric_version(value: String) -> int:
 		ranked = ranked * 10000 + int(part)
 	return ranked
 
-func resume_adventure() -> void:
-	open_zone(book.location)
-
 func toggle_audio() -> void:
 	book.audio_enabled = not book.audio_enabled
 	if not book.audio_enabled:
@@ -560,13 +517,15 @@ func toggle_mode() -> void:
 	refresh(true)
 
 func begin_creation() -> void:
-	tab = "Party"
+	tab = "Characters"
 	stage = 0
 	preview_index = -1
 	draft_faction = "" if book.hero().is_empty() else book.party[0].faction
 	draft_race = []
 	draft_class = []
 	draft_name = ""
+	draft_backstory = ""
+	draft_kit = 0
 	draft_gender = "male"
 	draft_zone = ""
 	draft_bonus = "Strength"
@@ -580,13 +539,16 @@ func begin_creation() -> void:
 	refresh()
 
 func creation(parent: VBoxContainer) -> void:
-	var steps := ["Faction", "Race", "Class", "Stats", "Depart"]
+	if stage == 0:
+		front.faction(parent)
+		return
+	var steps := ["Faction", "Race", "Class", "Stats", "Finish"]
 	var header := wood(parent, 10)
 	corner_trim(header.get_parent())
 	var intro := row(header, 8)
 	var title_box := column(intro, 0)
-	text(title_box, "Create a hero", 31 if middle else 26, GOLD, true)
-	text(title_box, steps[stage] + "  ·  %d of %d" % [stage + 1, steps.size()], 13, SOFT)
+	text(title_box, "Create a character", 31 if middle else 26, GOLD, true)
+	text(title_box, draft_faction + "  ·  " + steps[stage], 13, SOFT)
 	var portraits := row(intro, 4)
 	portraits.size_flags_horizontal = SIZE_SHRINK_END
 	portraits.alignment = BoxContainer.ALIGNMENT_END
@@ -609,7 +571,7 @@ func creation(parent: VBoxContainer) -> void:
 		if index == stage:
 			step.add_theme_stylebox_override("disabled", plaque(Color("#c39650")))
 	match stage:
-		0, 1, 2: origin_workbench(parent)
+		1, 2: origin_workbench(parent)
 		3: creation_stats(parent)
 		4: creation_departure(parent)
 
@@ -617,15 +579,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	var catalog: Array = []
 	var available: Array = []
 	var index := preview_index
-	if stage == 0:
-		catalog = [
-			["Alliance", icon_path("inv_bannerpvp_02"), "", FACTION_LORE.Alliance],
-			["Horde", icon_path("inv_bannerpvp_01"), "", FACTION_LORE.Horde]
-		]
-		available = ["Alliance", "Horde"]
-		if index < 0:
-			index = 1 if draft_faction == "Horde" else 0
-	elif stage == 1:
+	if stage == 1:
 		available = book.origins.get(draft_faction, [])
 		for race: Array in available:
 			catalog.append(creation_race_preview(race))
@@ -650,22 +604,20 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	var picker := column(workbench, 7)
 	if wide:
 		picker.size_flags_stretch_ratio = 0.85
-	text(picker, ["Swear allegiance", "Choose your race", "Choose your class"][stage], 23, GOLD, true)
+	text(picker, "Choose your race" if stage == 1 else "Choose your class", 23, GOLD, true)
 	var grid := GridContainer.new()
-	grid.columns = 2 if stage == 0 or wide and stage == 1 else (3 if wide else 4)
+	grid.columns = 2 if wide and stage == 1 else (3 if wide else 4)
 	grid.name = "OriginChoices"
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	picker.add_child(grid)
 	for option_index in range(catalog.size()):
 		var option: Array = catalog[option_index]
-		var tile := origin_tile(grid, option[0], option[1], index == option_index, preview_origin.bind(option_index))
-		if stage == 0:
-			tile.disabled = option[0] not in available
+		origin_tile(grid, option[0], option[1], index == option_index, preview_origin.bind(option_index))
 
 	var gallery_column := column(workbench, 8)
 	gallery_column.size_flags_stretch_ratio = 1.2
-	var accent := Color("#536da1") if (str(selected[0]) if stage == 0 else draft_faction) == "Alliance" else Color("#973b2a")
+	var accent := faction_accent(draft_faction)
 	var has_examples := stage == 1 and RACE_REFERENCES.has(race_key)
 	if has_examples and (draft_references.is_empty() or show_race_examples):
 		race_reference_gallery(gallery_column, race_key)
@@ -687,18 +639,21 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		text(preview, selected[4], 14, INK)
 	rule(preview, INK)
 	text(preview, selected[3], 15, INK)
-	if stage > 0:
-		rule(preview, INK)
-		text(preview, draft_faction, 19, INK, true)
-		text(preview, FACTION_LORE.get(draft_faction, ""), 14, INK)
 	if stage == 2 and not draft_race.is_empty():
 		rule(preview, INK)
+		var kit: Dictionary = book.class_kits.get(selected[0], {})
+		var resource_actor := {"class": selected[0]}
+		if Kit.resource_max(resource_actor) > 0:
+			text(preview, "%s · %d maximum" % [Kit.resource(resource_actor), Kit.resource_max(resource_actor)], 15, INK)
+		if not kit.is_empty():
+			var specs := kit.keys()
+			specs.erase("Shared")
+			text(preview, "Specializations · " + ", ".join(specs), 14, INK)
+		var lineage := creation_race_preview(draft_race)
 		text(preview, draft_race[0], 19, INK, true)
-		text(preview, draft_race[4], 14, INK)
+		text(preview, lineage[2] + "\n" + lineage[4], 14, INK)
 	var controls := flow(preview, 6)
 	match stage:
-		0:
-			action(controls, "Pledge to the " + str(selected[0]), choose_faction.bind(selected[0]), true)
 		1:
 			action(controls, "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
 			var lore: String = book.racial_lore.get(race_key, "")
@@ -889,6 +844,8 @@ func choose_race(race: Array) -> void:
 	creation_step(2)
 
 func choose_class(job: Array) -> void:
+	if draft_class != job:
+		draft_kit = 0
 	draft_class = job
 	creation_step(3)
 
@@ -946,12 +903,23 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var card := wood(split[0])
 	corner_trim(card.get_parent())
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
-	var options: Array = HOME_ZONES[draft_faction].duplicate() if book.party.is_empty() else [book.location]
+	var options: Array = HOME_ZONES[draft_faction].duplicate()
+	if not book.party.is_empty() and not options.has(book.location):
+		options.append(book.location)
 	if draft_zone.is_empty() or not options.has(draft_zone):
 		draft_zone = options[0]
 	text(card, "Character name", 15, SOFT)
 	var entry := field(card, "Name your character", draft_name, 36)
-	text(card, "Party starting location", 15, SOFT)
+	text(card, "Backstory", 15, SOFT)
+	var story := TextEdit.new()
+	story.name = "CharacterBackstory"
+	story.placeholder_text = "Where did your character come from?"
+	story.custom_minimum_size.y = 104
+	story.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	story.text = draft_backstory
+	card.add_child(story)
+	story.text_changed.connect(func() -> void: draft_backstory = story.text)
+	text(card, "Starting location", 15, SOFT)
 	var names := []
 	for id in options:
 		names.append(zone_name(id))
@@ -963,6 +931,15 @@ func creation_departure(parent: VBoxContainer) -> void:
 	select_option(card, names, options.find(draft_zone), func(index: int) -> void:
 		draft_zone = options[index]
 		destination.text = zone_name(draft_zone))
+	var loadouts := book.starter_kits(draft_class[0])
+	if not loadouts.is_empty():
+		text(card, "Starting gear", 18, GOLD)
+		var gear: Array = [null]
+		var kit_picker := select_option(card, loadouts.map(func(kit): return kit[0]), draft_kit, func(index: int) -> void:
+			draft_kit = index
+			gear[0].text = starter_gear_text(loadouts[index][1]))
+		kit_picker.name = "StarterGear"
+		gear[0] = text(card, starter_gear_text(loadouts[draft_kit][1]), 14, SOFT)
 	var background_names: Array = ["Choose later"]
 	for background: Array in Rules.BACKGROUNDS:
 		background_names.append(background[0])
@@ -974,7 +951,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	text(card, "Signature skill", 14, SOFT)
 	var signature := field(card, "Name a signature skill", draft_signature, 100)
 	signature.text_changed.connect(func(value: String) -> void: draft_signature = value)
-	var finish := action(card, "Begin adventure" if book.party.is_empty() else "Add to party", create_from_draft, true)
+	var finish := action(card, "Create character", create_from_draft, true)
 	finish.disabled = draft_name.strip_edges().is_empty()
 	entry.text_changed.connect(func(value: String) -> void:
 		draft_name = value
@@ -983,13 +960,21 @@ func creation_departure(parent: VBoxContainer) -> void:
 		if not finish.disabled:
 			create_from_draft())
 
+func starter_gear_text(ids: Array) -> String:
+	var names := PackedStringArray()
+	for id: String in ids:
+		if book.items.has(id):
+			names.append(str(book.items[id].name) + (" ×20" if id == "2512" else ""))
+	return " · ".join(names)
+
 func create_from_draft() -> void:
 	var trimmed := draft_name.strip_edges()
 	if trimmed.is_empty() or stage != 4:
 		return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
-	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references)
+	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
+		{"backstory": draft_backstory.left(4000), "kit": draft_kit})
 	stage = -1
 	open_zone(book.location)
 
@@ -2487,15 +2472,19 @@ func remove_supply(message: String) -> void:
 	book.save()
 	refresh(true)
 
-func select_hero(index: int) -> void:
+func select_hero(index: int, enter_world: bool = false) -> void:
 	backpack_index = 0
 	moving_stack = -1
 	show_future_spells = false
 	book.active = index
-	book.save()
 	selected_stack = -1
 	selected_slot = ""
-	refresh(true)
+	if enter_world:
+		book.travel(book.character_zone(book.hero()))
+		open_zone(book.location)
+	else:
+		book.save()
+		refresh(true)
 
 
 

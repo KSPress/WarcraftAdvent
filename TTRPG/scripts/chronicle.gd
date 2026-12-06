@@ -206,6 +206,8 @@ func apply_snapshot(stored: Dictionary) -> void:
 	encounter = stored.get("encounter", {})
 	for member: Dictionary in party:
 		setup_actor(member)
+		if not member.has("current_zone"):
+			member.current_zone = location
 		place_bag_stacks(member)
 
 func hero() -> Dictionary:
@@ -215,18 +217,46 @@ func starting_health(stats: Dictionary, ancestry: int = 0) -> int:
 	var training := int(stats.Strength) + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility)
 	return clampi(training + int(stats.Strength) + ancestry, 30 if training >= 20 else 1, 50)
 
-func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male", references: Array = []) -> void:
+const STARTER_KITS := {
+	"Warrior": [["Vanguard", ["25", "2362", "2121"]], ["Breaker", ["2361", "6125", "118"]]],
+	"Paladin": [["Shield of the Light", ["36", "2362", "2121"]], ["Pilgrim", ["2361", "6129", "wa-scroll-mending"]]],
+	"Death Knight": [["Runeblade", ["25", "6125", "118"]], ["Grave Hammer", ["2361", "2121", "wa-scroll-frost"]]],
+	"Hunter": [["Bowhunter", ["2504", "2512", "1370"]], ["Pathfinder", ["2504", "2092", "wa-rope"]]],
+	"Rogue": [["Cutpurse", ["2092", "1370", "118"]], ["Infiltrator", ["2092", "25", "wa-grappling-hook"]]],
+	"Priest": [["Cleric", ["35", "6129", "wa-scroll-mending"]], ["Wanderer", ["36", "2121", "118"]]],
+	"Primalist": [["Stonecaller", ["36", "2362", "2121"]], ["Stormcaller", ["35", "1370", "wa-scroll-frost"]]],
+	"Mage": [["Staff and Sigil", ["35", "6129", "wa-scroll-ember"]], ["Adept’s Blade", ["2092", "2121", "wa-scroll-clarity"]]],
+	"Druid": [["Grove Keeper", ["35", "1370", "wa-scroll-mending"]], ["Trail Warden", ["36", "1369", "wa-rope"]]],
+	"Psion": [["Focus Staff", ["35", "6129", "wa-scroll-clarity"]], ["Quiet Blade", ["25", "2121", "wa-scroll-guard"]]],
+	"Bard": [["Skald", ["25", "1370", "wa-scroll-guard"]], ["Troubadour", ["2092", "1369", "wa-scroll-mending"]]],
+}
+
+func starter_kits(job: String) -> Array:
+	return STARTER_KITS.get(job, [])
+
+func character_zone(actor: Dictionary) -> String:
+	var zone: String = actor.get("current_zone", location)
+	return zone if zones.has(zone) else location
+
+func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male", references: Array = [], creation: Dictionary = {}) -> void:
 	var recruit := {
 		"name": name, "faction": faction, "race": race[0], "portrait": race[1], "class": job[0], "gender": gender,
 		"crest": job[1], "primary": job[2], "secondary": job[3], "stats": stats.duplicate(), "references": references.duplicate(),
 		"bag": [], "equip": {}, "coin": 0, "hp": starting_health(stats), "last_stat": "",
-		"milestones": 0, "mounts": [], "pets": [], "hearth": start
+		"milestones": 0, "mounts": [], "pets": [], "hearth": start, "current_zone": start
 	}
 	setup_actor(recruit)
 	recruit.signature = signature
+	recruit.actor_notes = str(creation.get("backstory", "")).strip_edges()
 	if recruit.race == "Worgen":
 		receive(recruit.bag, "fr-claws", 1)
-	receive(recruit.bag, str(int(job[5])), 1)
+	var loadouts := starter_kits(job[0])
+	var selected := int(creation.get("kit", -1))
+	if selected >= 0 and selected < loadouts.size():
+		for id: String in loadouts[selected][1]:
+			receive(recruit.bag, id, 20 if id == "2512" else 1)
+	else:
+		receive(recruit.bag, str(int(job[5])), 1)
 	receive(recruit.bag, "117", 2)
 	receive(recruit.bag, "159", 2)
 	receive(recruit.bag, "6948", 1)
@@ -234,13 +264,16 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 	active = party.size() - 1
 	for index in range(backgrounds.size()):
 		choose_background(recruit, index, int(backgrounds[index]), false)
-	if party.size() == 1:
+	if party.size() == 1 or not creation.is_empty():
 		travel(start)
 	else:
 		save()
 
 func travel(zone: String) -> void:
 	location = zone
+	var member := hero()
+	if not member.is_empty() and member.get("kind", "") == "Hero":
+		member.current_zone = zone
 	visited[zone] = true
 	save()
 

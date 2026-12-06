@@ -1,0 +1,107 @@
+extends SceneTree
+
+const Equipment = preload("res://scripts/equipment_rules.gd")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func verify(condition: bool, description: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(description)
+
+func settle() -> void:
+	for frame in range(4):
+		await process_frame
+
+func run() -> void:
+	root.size = Vector2i(1180, 780)
+	var hub = preload("res://hub.tscn").instantiate()
+	root.add_child(hub)
+	await settle()
+	var book: Chronicle = hub.book
+	var world = hub.find_child("MenuWorld", true, false)
+	verify(world != null and hub.find_child("MenuSettings", true, false) != null
+		and hub.find_child("MenuExit", true, false) != null, "The menu artwork must expose all three actions")
+	world.pressed.emit()
+	await settle()
+	verify(hub.tab == "Characters" and hub.find_child("EnterSelectedCharacter", true, false).disabled,
+		"The World opens the empty roster and disables Enter")
+	hub.find_child("CreateCharacter", true, false).pressed.emit()
+	await settle()
+	var deck = hub.find_child("FactionDeck", true, false)
+	verify(deck != null and hub.find_child("ConfirmFaction", true, false).accessibility_name.contains("Alliance"),
+		"Creation must open with two selectable faction cards")
+	var down := InputEventScreenTouch.new()
+	down.pressed = true
+	down.position = Vector2(125, 110)
+	deck.gui_input.emit(down)
+	var up := InputEventScreenTouch.new()
+	up.position = Vector2(55, 110)
+	deck.gui_input.emit(up)
+	await settle()
+	var confirm = hub.find_child("ConfirmFaction", true, false)
+	verify(confirm.accessibility_name.contains("Horde"), "A horizontal swipe must select the other faction")
+	confirm.pressed.emit()
+	await settle()
+	verify(hub.draft_faction == "Horde" and hub.find_child("OriginChoices", true, false).get_child_count() == 8,
+		"Confirm opens the races from the selected faction")
+	hub.choose_race(book.origins.Horde[0])
+	hub.choose_class(book.origins.classes[0])
+	hub.scores.Strength = 3
+	hub.creation_step(4)
+	await settle()
+	root.size = Vector2i(412, 844)
+	await settle()
+	var picker = hub.find_child("StarterGear", true, false)
+	verify(picker != null and picker.item_count == 2 and hub.find_child("CharacterBackstory", true, false) != null,
+		"Portrait creation must offer two kits and a backstory field")
+	picker.select(1)
+	picker.item_selected.emit(1)
+	var image := Image.create_empty(120, 160, false, Image.FORMAT_RGB8)
+	image.fill(Color.CORNFLOWER_BLUE)
+	var photo: String = hub.CharacterReference.encode(image.save_png_to_buffer())
+	hub.draft_references = [photo]
+	hub.draft_name = "Korga"
+	hub.draft_backstory = "A smith from the Valley of Trials."
+	hub.create_from_draft()
+	await settle()
+	var first := book.hero()
+	verify(first.actor_notes == "A smith from the Valley of Trials." and first.references == [photo]
+		and book.character_zone(first) == "363", "A created character must keep their backstory, photo, and starting zone")
+	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
+		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
+	book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],
+		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519")
+	book.add_companion("Wolf", "Beast", first.identity)
+	hub.front.open_roster()
+	hub.front.choose_member(first.identity)
+	await settle()
+	var reference = hub.find_child("CharacterReferencePhoto", true, false)
+	verify(reference != null and reference.texture.get_size() == Vector2(120, 160),
+		"The roster must display the selected character's uploaded image")
+	verify(hub.front.roster_members().size() == 2, "Companions must stay out of the player character list")
+	hub.find_child("EnterSelectedCharacter", true, false).pressed.emit()
+	await settle()
+	verify(book.hero().name == "Korga" and book.location == "363", "Enter must restore the chosen hero's saved location")
+	book.travel("14")
+	var revived := Chronicle.new()
+	revived.load_catalog()
+	revived.restore()
+	verify(revived.hero().actor_notes == first.actor_notes and revived.character_zone(revived.hero()) == "14"
+		and revived.character_zone(revived.party[1]) == "1519", "Backstories and per-character locations must round-trip")
+	var prior := book.snapshot().duplicate(true)
+	for actor: Dictionary in prior.party:
+		actor.erase("current_zone")
+	revived.apply_snapshot(prior)
+	verify(revived.character_zone(revived.party[0]) == "14" and revived.character_zone(revived.party[1]) == "14",
+		"Older saves must use their recorded party location")
+	for job: Array in book.origins.classes:
+		for kit: Array in book.starter_kits(job[0]):
+			for item: String in kit[1]:
+				verify(book.items.has(item), "Missing starter-kit item " + item)
+	if failures == 0:
+		print("Verified menu actions, faction swipe, portrait creation, kit choice, saved backstory, saved photo, and per-character locations.")
+	quit(1 if failures else 0)
+

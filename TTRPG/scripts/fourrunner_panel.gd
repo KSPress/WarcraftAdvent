@@ -210,7 +210,7 @@ func sheet(parent: VBoxContainer) -> void:
 	entry(details, "Signature notes", actor, "signature_notes")
 	ui.action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
 	backgrounds(details, actor)
-	notes_field(details, "Character notes", actor, "actor_notes")
+	notes_field(details, "Backstory & character notes", actor, "actor_notes")
 	var training: VBoxContainer = ui.wood(sides[1])
 	progression(training, actor)
 	if actor.kind != "Hero" and ui.book.table_mode:
