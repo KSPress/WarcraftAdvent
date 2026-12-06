@@ -2,10 +2,11 @@ extends RefCounted
 
 const Rules = preload("res://scripts/four_rules.gd")
 const Kit = preload("res://scripts/class_kit.gd")
+const Equipment = preload("res://scripts/equipment_rules.gd")
 const Exchange = preload("res://scripts/four_exchange.gd")
 const CATEGORIES = ["All"] + Rules.CATEGORIES
 const RULEBOOK = {
-	"Creation and advancement": ["Start with three free points and a racial point. Each stat caps at 10, and the total caps at 20.",
+	"Creation and advancement": ["Start with three free points and a racial point. Most stats cap at 10. Advance toward 40 total points to meet advanced equipment requirements.",
 		"Spend milestone points on different stats in succession. Backgrounds provide proficiencies, a gear kit, and a silver roll. Humans can choose a second background.",
 		"A signature skill grants advantage once per rest. Ordinary checks use d20 plus one stat without a separate proficiency bonus."],
 	"Combat": ["The weapon dice are the attack. Roll each weapon die again whenever it lands on its maximum. A critical bypasses dodge and armor. Only heroic or named combatants can crit; resolve minions individually.",
@@ -32,6 +33,10 @@ var incoming_melee := true
 var search := ""
 var category := 0
 var source := 1
+var catalog_group := "All item groups"
+var catalog_type := "All subtypes"
+var gate_filter := "Any requirement"
+var point_limit := 40
 var library_page := 0
 var selected_id := ""
 var editing := false
@@ -464,12 +469,12 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	if not id.is_empty() and not book.Equipment.supply(item).is_empty() and actor == book.hero():
 		var stack: int = actor.bag.find_custom(func(entry: Dictionary) -> bool: return entry.id == id)
 		if stack >= 0:
-			book.use_consumable(stack)
-			refresh()
+			ui.use_supply_at(stack)
 			return
 	var stat: String = item.get("stat", "Strength")
-	if actor.has("equip") and book.effective_stat(actor, stat) < int(item.get("statReq", 0)):
-		book.notice = "Requires %s %d." % [stat, item.statReq]
+	var gate: String = book.item_gate(actor, item) if actor.has("equip") else ""
+	if not gate.is_empty():
+		book.notice = gate
 		refresh()
 		return
 	var die: Vector2i = book.item_dice(item, actor)
@@ -486,8 +491,9 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 
 func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
 	confirm("Throw %s? The weapon leaves your equipment until retrieved." % weapon.name, func() -> void:
-		if book.effective_stat(actor, weapon.get("stat", "Strength")) < int(weapon.get("statReq", 0)):
-			book.notice = "The stat requirement is unmet."
+		var gate: String = book.item_gate(actor, weapon)
+		if not gate.is_empty():
+			book.notice = gate
 			refresh()
 			return
 		actor.equip.erase(slot)
@@ -678,17 +684,40 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(directory, "Trainer" if training else "Warcraft item library", 24, ui.GOLD, true)
 	if training:
 		ui.text(directory, "At a trainer · 100 silver per skill tier", 14, ui.SOFT)
-	var sources: HBoxContainer = ui.row(directory)
+	var sources: HFlowContainer = ui.flow(directory)
 	if not training:
 		ui.select_option(sources, ["Warcraft items", "Carried Warcraft items"], maxi(0, source - 1), func(index: int) -> void:
 			source = index + 1
 			selected_id = ""
 			library_page = 0
 			refresh())
-	ui.select_option(sources, CATEGORIES, category, func(index: int) -> void:
-		category = index
-		library_page = 0
-		refresh())
+	if training:
+		ui.select_option(sources, CATEGORIES, category, func(index: int) -> void:
+			category = index
+			library_page = 0
+			refresh())
+	else:
+		var groups := ["All item groups", "Mounts", "Companions", "Profession Tools", "Travel Gear"] + Equipment.ITEM_GROUPS
+		catalog_picker(sources, groups, catalog_group, func(value: String) -> void:
+			catalog_group = value
+			catalog_type = "All subtypes")
+		var subtypes := filter_types()
+		if subtypes.size() > 1:
+			catalog_picker(sources, subtypes, catalog_type, func(value: String) -> void: catalog_type = value)
+		var conditions: HFlowContainer = ui.flow(directory, 5)
+		catalog_picker(conditions, ["Any requirement", "Usable by this character", "No point requirement",
+			"Strength", "Intellect", "Spirit", "Agility"], gate_filter, func(value: String) -> void: gate_filter = value)
+		ui.text(conditions, "Maximum required points", 14, ui.SOFT)
+		var limit := SpinBox.new()
+		limit.min_value = 0
+		limit.max_value = 40
+		limit.value = point_limit
+		limit.custom_minimum_size.x = 76
+		conditions.add_child(limit)
+		limit.value_changed.connect(func(value: float) -> void:
+			point_limit = int(value)
+			library_page = 0
+			fill_library(results, actor))
 	var find: LineEdit = ui.field(directory, "Search names", search)
 	find.text_changed.connect(func(value: String) -> void:
 		search = value
@@ -705,11 +734,48 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 	else:
 		ui.text(detail, "Select an entry to inspect its rolls, requirements, and effects.", 16, ui.SOFT)
 
+func catalog_picker(parent: Container, options: Array, current: String, callback: Callable) -> void:
+	ui.select_option(parent, options, maxi(0, options.find(current)), func(index: int) -> void:
+		callback.call(options[index])
+		library_page = 0
+		selected_id = ""
+		refresh())
+
+func filter_types() -> Array:
+	var options := ["All subtypes"]
+	match catalog_group:
+		"Gear":
+			options += ["Cloth", "Leather", "Mail", "Plate"] + Equipment.GEAR_TYPES.filter(func(label): return not label.is_empty())
+		"Weapons": options += Equipment.WEAPON_TYPES
+		"Bags": options += Equipment.BAG_TYPES
+		"Consumables": options += ["Drinking Potions", "Splash Potions"] + Equipment.CONSUMABLE_TYPES.slice(0, 8)
+		"Recipes": options += Equipment.RECIPE_TYPES
+		"Trade Goods": options += Equipment.TRADE_TYPES.slice(0, 11) + Equipment.TRADE_TYPES.slice(12)
+		"Mounts": options += Equipment.MOUNT_TYPES
+	return options
+
+func matches_item_filters(item: Dictionary, actor: Dictionary) -> bool:
+	var group := Equipment.catalog_group(item)
+	var profession_tool := catalog_group == "Profession Tools" and group == "Weapons" and int(item.get("subclass", -1)) in [14, 20]
+	if catalog_group != "All item groups" and catalog_group != group and not profession_tool:
+		return false
+	if catalog_type != "All subtypes" and not catalog_type in Equipment.catalog_types(item):
+		return false
+	if int(item.get("points_required", 0)) > point_limit:
+		return false
+	match gate_filter:
+		"Usable by this character":
+			return book.item_gate(actor, item).is_empty() and Equipment.restriction(actor, item).is_empty()
+		"No point requirement": return int(item.get("points_required", 0)) == 0 and int(item.get("statReq", 0)) == 0
+		"Strength", "Intellect", "Spirit", "Agility":
+			return item.get("gate_stat", "") == gate_filter or int(item.get("statReq", 0)) > 0 and item.get("stat", "") == gate_filter
+	return true
+
 var results: VBoxContainer
 var test_word := RegEx.create_from_string(r"(?i)(?<![\p{L}\p{N}])test(?![\p{L}\p{N}])")
 
 func is_warcraft_library_item(id: String, item: Dictionary) -> bool:
-	return id.is_valid_int() and not item.is_empty() and test_word.search(str(item.name)) == null
+	return (id.is_valid_int() or id.begins_with("wa-")) and not item.is_empty() and test_word.search(str(item.name)) == null
 
 func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 	ui.clear_group(output)
@@ -725,9 +791,6 @@ func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 			if id not in ids:
 				ids.append(id)
 	else:
-		if search.strip_edges().length() < 2:
-			ui.text(output, "Enter at least two letters to search Warcraft items.", 14, ui.SOFT)
-			return
 		ids = book.items.keys()
 	var filtered := {}
 	var term := search.strip_edges().to_lower()
@@ -735,7 +798,9 @@ func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 		var item: Dictionary = book.items.get(id, {})
 		if item.is_empty() or (not training and not is_warcraft_library_item(id, item)) or (training and item_category(item) != "Skill"):
 			continue
-		if category > 0 and item_category(item) != CATEGORIES[category]:
+		if training and category > 0 and item_category(item) != CATEGORIES[category]:
+			continue
+		if not training and not matches_item_filters(item, actor):
 			continue
 		if not term.is_empty() and not str(item.name).to_lower().contains(term):
 			continue
@@ -752,8 +817,8 @@ func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 		filtered[key].append(id)
 	var keys := filtered.keys()
 	keys.sort_custom(func(a: String, b: String) -> bool:
-		var x: int = int(book.items[filtered[a][0]].get("statReq", 0))
-		var y: int = int(book.items[filtered[b][0]].get("statReq", 0))
+		var x: int = int(book.items[filtered[a][0]].get("points_required", book.items[filtered[a][0]].get("statReq", 0)))
+		var y: int = int(book.items[filtered[b][0]].get("points_required", book.items[filtered[b][0]].get("statReq", 0)))
 		return x < y if x != y else a.naturalnocasecmp_to(b) < 0)
 	const PAGE_LENGTH = 12
 	var last := maxi(0, ceili(float(keys.size()) / PAGE_LENGTH) - 1)
@@ -780,12 +845,18 @@ func fill_library(output: VBoxContainer, actor: Dictionary) -> void:
 			pick.custom_minimum_size.x = 88
 	if keys.is_empty():
 		ui.text(output, "No matching entries.", 14, ui.SOFT)
+	if not training:
+		ui.text(output, "%s matching items" % keys.size(), 13, ui.SOFT)
 	var pages: HFlowContainer = ui.flow(output, 5)
 	ui.action(pages, "Previous", change_library_page.bind(-1)).disabled = library_page <= 0
 	ui.text(pages, "%d / %d" % [library_page + 1, last + 1], 14, ui.GOLD)
 	ui.action(pages, "Next", change_library_page.bind(1)).disabled = library_page >= last
 
 func item_category(item: Dictionary) -> String:
+	if item.has("catalog_group"):
+		return item.category
+	if item.has("points_required"):
+		return Equipment.catalog_group(item)
 	if item.has("category"):
 		return item.category
 	if int(item.get("damage", 0)) > 0:
@@ -814,12 +885,16 @@ func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> vo
 		ui.text(parent, "Two-handed" if item.handedness == "two" else "One-handed", 14, ui.SOFT)
 	if dice.x > 1:
 		ui.text(parent, "%dd%d · %s" % [dice.y, dice.x, "Reduction" if int(item.get("armor", 0)) else cap], 16, ui.CREAM)
-	if int(item.get("statReq", 0)):
-		ui.text(parent, "Requires %s %d" % [stat, item.statReq], 14, ui.GREEN if score >= int(item.statReq) else Color("#ffae94"))
-	ui.text(parent, Rules.formula(item.get("description", ""), score), 15, ui.CREAM)
+	var gate: String = book.item_gate(actor, item)
+	if is_warcraft_library_item(id, item):
+		ui.text(parent, ui.item_tooltip(item), 15, ui.CREAM)
+	else:
+		if int(item.get("statReq", 0)):
+			ui.text(parent, "Requires %s %d" % [stat, item.statReq], 14, ui.GREEN if gate.is_empty() else Color("#ffae94"))
+		ui.text(parent, Rules.formula(item.get("description", ""), score), 15, ui.CREAM)
 	var actions: HFlowContainer = ui.flow(parent, 5)
 	var owned: bool = actor.get("equip", {}).values().has(id) or actor.bag.any(func(stack: Dictionary) -> bool: return stack.id == id)
-	ui.action(actions, "Roll" if dice.x > 1 else "Use", roll_item.bind(actor, item, id), true).disabled = not owned or score < int(item.get("statReq", 0))
+	ui.action(actions, "Roll" if dice.x > 1 else "Use", roll_item.bind(actor, item, id), true).disabled = not owned or not gate.is_empty()
 	if category_name == "Skill" and not owned:
 		ui.action(actions, "Learn at trainer", supply.bind(actor, id, true)).disabled = not at_trainer or score < int(item.get("statReq", 0))
 	if book.table_mode:
@@ -831,7 +906,7 @@ func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> vo
 			var color_button: Button = ui.action(runes, Rules.RUNES[index], recolor.bind(id, Rules.RUNES[index]), str(item.get("crystal", "")).nocasecmp_to(Rules.RUNES[index]) == 0)
 			color_button.add_theme_color_override("font_color", Color(Rules.RUNE_COLORS[index]))
 			color_button.disabled = not owned
-	if book.table_mode and not id.is_valid_int():
+	if book.table_mode and not is_warcraft_library_item(id, item):
 		ui.action(actions, "Edit entry", edit_entry.bind(id))
 		if id.begins_with("fr-custom-"):
 			ui.action(actions, "Delete entry", confirm.bind("Delete this library entry?", func() -> void:

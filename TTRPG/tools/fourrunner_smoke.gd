@@ -96,6 +96,9 @@ func run() -> void:
 	expect(not book.transfer(hero, 0, pet, 1) and hero.bag.size() == hero_count, "Over-capacity transfer mutated the source")
 	hero.bag.append({"id": "seed-161", "qty": 1})
 	book.active = 0
+	# Qualify for the bridle's converted riding-item point gate before collecting it.
+	for stat: String in ["Strength", "Intellect", "Spirit", "Agility"]:
+		hero.stats[stat] = 5
 	book.receive(hero.bag, "2411", 1)
 	hub.selected_stack = hero.bag.size() - 1
 	hub.learn_collectible()

@@ -16,6 +16,8 @@ const ACCESSORIES := [2, 11, 12, 23, 28]
 const GARMENTS := [1, 3, 5, 6, 7, 8, 9, 10, 16, 20]
 
 static func slots_for(item: Dictionary, titan_grip: bool = false) -> Array:
+	if int(item.get("bag", 0)) > 0:
+		return BAG_SLOTS
 	match int(item.get("type", 0)):
 		0: return []
 		13: return ["main", "off"]
@@ -116,6 +118,8 @@ static func reduction_text(profile: Vector3i) -> String:
 	return dice_expression({profile.y: profile.z} if profile.z > 0 else {}, profile.x)
 
 static func supply(item: Dictionary) -> Dictionary:
+	if item.has("effect"):
+		return item.effect
 	var name := str(item.get("name", "")).to_lower()
 	var icon := str(item.get("icon", ""))
 	var group := int(item.get("class", -1))
@@ -139,11 +143,28 @@ static func supply(item: Dictionary) -> Dictionary:
 			return {"kind": "restore", "amount": 2 + tier}
 		if subtype in [5, 7] or "healing potion" in name or "draught" in name and "healing" in name:
 			return {"kind": "heal", "amount": 4 + tier * 2}
-		if subtype == 1 and ("mana" in name or "restorative" in name):
-			return {"kind": "restore", "amount": 2 + tier}
+		if subtype == 1:
+			if "mana" in name or "restorative" in name or "rejuvenation" in name:
+				return {"kind": "restore", "amount": 2 + tier}
+			if "swiftness" in name or "speed" in name:
+				return {"kind": "speed"}
+			if "rage" in name:
+				return {"kind": "rage", "amount": 2 + tier}
+			if "resistance" in name or "stoneshield" in name:
+				return {"kind": "guard"}
+			if "cleansing" in name or "purification" in name or "curing" in name:
+				return {"kind": "cleanse"}
+			if "healing" in name:
+				return {"kind": "heal", "amount": 4 + tier * 2}
+			if "deprecated" not in name and not item.get("description", "").is_empty():
+				return {"kind": "table", "text": item.description}
 	return {}
 
 static func supply_description(effect: Dictionary) -> String:
+	if int(effect.get("radius", 0)) > 0:
+		var personal := effect.duplicate()
+		personal.erase("radius")
+		return "Splash · %d ft. %s" % [effect.radius, supply_description(personal)]
 	match effect.get("kind", ""):
 		"heal": return "Recover up to %d health." % effect.amount
 		"restore": return "Recover up to %d health and refresh your signature skill." % effect.amount
@@ -152,4 +173,110 @@ static func supply_description(effect: Dictionary) -> String:
 		"stamina": return "+3 maximum health until you rest."
 		"decoy": return "+4 flat damage reduction against the next hit you defend with armor."
 		"explosive": return "Roll 1d%d damage against one nearby target." % effect.die
+		"spell_damage": return "Deal 1d%d %s damage to one nearby enemy." % [effect.die, effect.school]
+		"snare": return "Reduce movement by 10 ft for two rounds."
+		"speed": return "Gain 10 ft of movement for two rounds."
+		"rage": return "Restore up to %d Rage." % effect.amount
+		"cleanse": return "Remove Poison or Curse from the drinker."
+		"table": return str(effect.text)
 	return ""
+
+const ITEM_GROUPS := ["Consumables", "Bags", "Weapons", "Gems", "Gear", "Reagents", "Ammunition",
+	"Trade Goods", "Item Enhancements", "Recipes", "Currency", "Quivers", "Quest Items", "Keys",
+	"Permanent Items", "Miscellaneous", "Glyphs"]
+const CONSUMABLE_TYPES := ["Other Consumables", "Potions", "Elixirs", "Flasks", "Scrolls",
+	"Food & Drink", "Item Enhancements", "Bandages", "Other Consumables"]
+const WEAPON_TYPES := ["One-Hand Axes", "Two-Hand Axes", "Bows", "Guns", "One-Hand Maces",
+	"Two-Hand Maces", "Polearms", "One-Hand Swords", "Two-Hand Swords", "Warblades", "Staves",
+	"Exotic Weapons", "Two-Hand Exotic Weapons", "Fist Weapons", "Tools", "Daggers", "Thrown Weapons",
+	"Spears", "Crossbows", "Wands", "Fishing Poles"]
+const GEAR_TYPES := ["", "Head", "Necklace", "Shoulders", "Shirt", "Chest", "Waist", "Legs", "Feet",
+	"Wrists", "Hands", "Ring", "Trinket", "", "Shield", "", "Cloak", "", "", "Tabard", "Robe",
+	"", "", "Held Off-Hand", "", "", "", "", "Relic"]
+const TRADE_TYPES := ["Other Materials", "Engineering Parts", "Explosives", "Engineering Devices",
+	"Jewelcrafting", "Cloth", "Leather", "Metal & Stone", "Cooking", "Herbs", "Elemental",
+	"Other Materials", "Enchanting", "Materials", "Item Enchantments", "Weapon Enchantments"]
+const RECIPE_TYPES := ["Books", "Leatherworking", "Tailoring", "Engineering", "Blacksmithing",
+	"Cooking", "Alchemy", "First Aid", "Enchanting", "Fishing", "Jewelcrafting", "Inscription"]
+const BAG_TYPES := ["General Bags", "Soul Bags", "Herb Bags", "Enchanting Bags", "Engineering Bags",
+	"Gem Bags", "Mining Bags", "Leatherworking Bags", "Inscription Bags"]
+const MOUNT_TYPES := ["Race mounts", "Class mounts", "Dungeon & raid mounts", "Renown mounts", "Other mount sources"]
+const REPUTATION_RANKS := ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"]
+
+static func catalog_group(item: Dictionary) -> String:
+	match int(item.get("collection", 0)):
+		5: return "Mounts"
+		2: return "Companions"
+	if item.has("catalog_group"):
+		return item.catalog_group
+	var group := int(item.get("class", -1))
+	return ITEM_GROUPS[group] if group >= 0 and group < ITEM_GROUPS.size() else "Miscellaneous"
+
+static func catalog_types(item: Dictionary) -> Array:
+	var group := catalog_group(item)
+	var subtype := int(item.get("subclass", -1))
+	var labels: Array = []
+	match group:
+		"Mounts": return item.get("mount_tags", ["Other mount sources"])
+		"Weapons": labels = WEAPON_TYPES
+		"Bags": labels = BAG_TYPES
+		"Consumables":
+			if subtype == 1 and int(item.get("effect", {}).get("radius", 0)) > 0:
+				return ["Potions", "Splash Potions"]
+			if subtype == 1:
+				return ["Potions", "Drinking Potions"]
+			labels = CONSUMABLE_TYPES
+		"Gear":
+			var slot := int(item.get("type", 0))
+			var result: Array = []
+			if slot > 0 and slot < GEAR_TYPES.size() and not GEAR_TYPES[slot].is_empty():
+				result.append(GEAR_TYPES[slot])
+			if material(item) > 0:
+				result.append(MATERIALS[material(item)])
+			return result
+		"Trade Goods": labels = TRADE_TYPES
+		"Recipes": labels = RECIPE_TYPES
+	return [labels[subtype]] if subtype >= 0 and subtype < labels.size() else []
+
+static func total_points(actor: Dictionary) -> int:
+	var points := 0
+	for name in ["Strength", "Intellect", "Spirit", "Agility"]:
+		points += int(actor.get("stats", {}).get(name, 0))
+	return points
+
+static func tune_requirements(item: Dictionary) -> void:
+	var source_level := int(item.get("required_level", 0))
+	for line: String in item.get("requirements", []):
+		if line.begins_with("WoW level "):
+			source_level = int(line.trim_prefix("WoW level "))
+			break
+	item.points_required = ceili(source_level / 2.0)
+	if item.points_required < 3:
+		return
+	var job_stat := ""
+	var group := catalog_group(item)
+	if group == "Weapons" and not int(item.get("subclass", 0)) in [14, 20]:
+		job_stat = str(item.get("stat", "Strength"))
+		if int(item.get("subclass", 0)) in [15, 13, 16]:
+			job_stat = "Agility"
+	if group == "Gear":
+		if int(item.get("type", 0)) == 14 or material(item) == 4:
+			job_stat = "Strength"
+		elif int(item.get("quality", 0)) >= 2 and str(item.get("bonus", "")) in ["Agility", "Intellect", "Spirit", "Strength"]:
+			job_stat = item.bonus
+	if not job_stat.is_empty():
+		item.gate_stat = job_stat
+		item.gate_amount = clampi(ceili(int(item.points_required) / 4.0), 1, 10)
+
+static func requirement_text(item: Dictionary) -> Array[String]:
+	var labels: Array[String] = []
+	if int(item.get("points_required", 0)) > 0:
+		labels.append("%d total stat points" % int(item.points_required))
+	if int(item.get("gate_amount", 0)) > 0:
+		labels.append("%s %d" % [item.gate_stat, item.gate_amount])
+	if int(item.get("statReq", 0)) > 0:
+		labels.append("%s %d" % [item.get("stat", "Strength"), item.statReq])
+	if not str(item.get("mount_class", "")).is_empty():
+		labels.append(str(item.mount_class))
+	return labels
+

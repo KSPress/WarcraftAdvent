@@ -1,0 +1,199 @@
+{
+  "wa-rope": {
+    "name": "Hemp Rope (50 ft)",
+    "icon": "inv_misc_rope_01",
+    "category": "Travel Gear",
+    "description": "Tie off a climb, secure cargo, lash a bridge, or lower an ally.",
+    "buy": 50,
+    "sell": 12,
+    "stack": 1
+  },
+  "wa-grappling-hook": {
+    "name": "Grappling Hook",
+    "icon": "inv_misc_hook_01",
+    "category": "Travel Gear",
+    "description": "Attach to rope to catch an anchor point. The GM calls for a check when the throw is risky.",
+    "buy": 150,
+    "sell": 37,
+    "stack": 1
+  },
+  "wa-canteen": {
+    "name": "Water Canteen",
+    "icon": "inv_drink_07",
+    "category": "Travel Gear",
+    "description": "Holds drinking water. Refill at a safe water source. The canteen stays in your pack.",
+    "buy": 70,
+    "sell": 17,
+    "stack": 1
+  },
+  "wa-torch": {
+    "name": "Travel Torch",
+    "icon": "inv_misc_torch_01",
+    "category": "Travel Gear",
+    "description": "Provides light for about one hour after lighting.",
+    "buy": 20,
+    "sell": 5,
+    "stack": 1
+  },
+  "wa-tinderbox": {
+    "name": "Tinderbox",
+    "icon": "inv_misc_enggizmos_26",
+    "category": "Travel Gear",
+    "description": "Light a torch or campfire when conditions allow.",
+    "buy": 80,
+    "sell": 20,
+    "stack": 1
+  },
+  "wa-bedroll": {
+    "name": "Wool Bedroll",
+    "icon": "inv_misc_armor_kit_07",
+    "category": "Travel Gear",
+    "description": "Lay out a dry place to sleep when making camp.",
+    "buy": 120,
+    "sell": 30,
+    "stack": 1
+  },
+  "wa-ration": {
+    "name": "Trail Rations",
+    "icon": "inv_misc_food_15",
+    "category": "Food & Drink",
+    "description": "A day of dry provisions. Eat to regain up to 4 HP.",
+    "buy": 25,
+    "sell": 6,
+    "stack": 10,
+    "effect": {
+      "kind": "heal",
+      "amount": 4
+    }
+  },
+  "wa-pickaxe": {
+    "name": "Prospector’s Pickaxe",
+    "icon": "inv_pick_02",
+    "category": "Profession Tools",
+    "description": "Mine exposed veins or break up loose stone.",
+    "buy": 135,
+    "sell": 33,
+    "stack": 1
+  },
+  "wa-repair-kit": {
+    "name": "Travel Repair Kit",
+    "icon": "inv_misc_enggizmos_14",
+    "category": "Profession Tools",
+    "description": "Patch torn cloth, damaged straps, or simple equipment during a rest.",
+    "buy": 140,
+    "sell": 35,
+    "stack": 1
+  },
+  "wa-scroll-ember": {
+    "name": "Scroll of Ember Bolt",
+    "icon": "inv_scroll_03",
+    "category": "Scrolls",
+    "description": "Single-use spell. Deal 1d6 Fire damage to one nearby target.",
+    "buy": 100,
+    "sell": 25,
+    "stack": 10,
+    "effect": {
+      "kind": "spell_damage",
+      "die": 6,
+      "target": "enemy",
+      "school": "Fire"
+    }
+  },
+  "wa-scroll-frost": {
+    "name": "Scroll of Frost Snare",
+    "icon": "inv_scroll_03",
+    "category": "Scrolls",
+    "description": "Single-use spell. Slow one nearby enemy by 10 ft for two rounds.",
+    "buy": 110,
+    "sell": 27,
+    "stack": 10,
+    "effect": {
+      "kind": "snare",
+      "target": "enemy"
+    }
+  },
+  "wa-scroll-mending": {
+    "name": "Scroll of Mending",
+    "icon": "inv_scroll_04",
+    "category": "Scrolls",
+    "description": "Single-use spell. Restore up to 5 HP to one ally.",
+    "buy": 130,
+    "sell": 32,
+    "stack": 10,
+    "effect": {
+      "kind": "heal",
+      "amount": 5,
+      "target": "ally"
+    }
+  },
+  "wa-scroll-guard": {
+    "name": "Scroll of Warding",
+    "icon": "inv_scroll_05",
+    "category": "Scrolls",
+    "description": "Single-use buff. Grant +2 Armor to one ally until they rest.",
+    "buy": 125,
+    "sell": 31,
+    "stack": 10,
+    "effect": {
+      "kind": "guard",
+      "target": "ally"
+    }
+  },
+  "wa-scroll-clarity": {
+    "name": "Scroll of Clarity",
+    "icon": "inv_scroll_01",
+    "category": "Scrolls",
+    "description": "Single-use buff. Grant +1 Intellect to one ally until they rest.",
+    "buy": 105,
+    "sell": 26,
+    "stack": 10,
+    "effect": {
+      "kind": "stat",
+      "stat": "Intellect",
+      "target": "ally"
+    }
+  },
+  "wa-splash-healing": {
+    "name": "Splash Potion of Healing",
+    "icon": "inv_potion_52",
+    "category": "Potions",
+    "description": "Throw at a point. Restore up to 4 HP to each chosen ally within 10 ft.",
+    "buy": 180,
+    "sell": 45,
+    "stack": 10,
+    "effect": {
+      "kind": "heal",
+      "amount": 4,
+      "target": "allies",
+      "radius": 10
+    }
+  },
+  "wa-splash-ward": {
+    "name": "Splash Potion of Warding",
+    "icon": "inv_potion_53",
+    "category": "Potions",
+    "description": "Throw at a point. Grant +2 Armor until rest to chosen allies within 10 ft.",
+    "buy": 170,
+    "sell": 42,
+    "stack": 10,
+    "effect": {
+      "kind": "guard",
+      "target": "allies",
+      "radius": 10
+    }
+  },
+  "wa-splash-frost": {
+    "name": "Splash Potion of Frost",
+    "icon": "inv_potion_07",
+    "category": "Potions",
+    "description": "Throw at a point. Slow chosen enemies within 10 ft for two rounds.",
+    "buy": 160,
+    "sell": 40,
+    "stack": 10,
+    "effect": {
+      "kind": "snare",
+      "target": "enemies",
+      "radius": 10
+    }
+  }
+}

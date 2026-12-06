@@ -619,7 +619,7 @@ static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: A
 	if int(actor.hp) <= 0 or disabled(actor):
 		return "This character cannot act right now."
 	var dice: Vector2i = book.item_dice(weapon, actor)
-	if dice.x < 2 or book.effective_stat(actor, weapon.get("stat", "Strength")) < int(weapon.get("statReq", 0)):
+	if dice.x < 2 or not book.item_gate(actor, weapon).is_empty():
 		return "The weapon requirement is unmet."
 	spend_ap(book, 1)
 	var target: Dictionary = chosen[0]
@@ -750,7 +750,7 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 		return error
 	if id == "ordinary_weapon":
 		var weapon: Dictionary = spell.weapon
-		if int(book.item_dice(weapon, actor).x) < 2 or int(book.effective_stat(actor, weapon.get("stat", "Strength"))) < int(weapon.get("statReq", 0)):
+		if int(book.item_dice(weapon, actor).x) < 2 or not book.item_gate(actor, weapon).is_empty():
 			return "The weapon requirement is unmet."
 	adjust_resource(actor, -int(spell.cost))
 	spend_ap(book, ap)

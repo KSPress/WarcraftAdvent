@@ -1368,13 +1368,18 @@ func contact_screen(parent: VBoxContainer) -> void:
 	if not contact.shop.is_empty():
 		var shop := wood(parent)
 		text(shop, "Vendor stock", 26, GOLD, true)
-		for id in contact.shop:
-			var key := str(int(id))
-			var info: Dictionary = book.items[key]
+		var stock: Array = contact.shop.map(func(id): return str(int(id)))
+		if str(contact.role).contains("Vendor") and contact.shop.any(func(id): return int(id) in [117, 159, 4540, 4604, 2070, 4496]):
+			stock += ["wa-rope", "wa-grappling-hook", "wa-canteen", "wa-torch", "wa-tinderbox", "wa-bedroll", "wa-ration", "wa-pickaxe", "wa-repair-kit"]
+		for key: String in stock:
+			var info: Dictionary = book.items.get(key, {})
+			if info.is_empty():
+				continue
 			if info.buy <= 0:
 				continue
 			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.coin_text(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
 			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
+			button.tooltip_text = item_tooltip(info)
 
 func buy_item(key: String) -> void:
 	if book.buy(key):
@@ -1542,7 +1547,13 @@ func quest_page(parent: VBoxContainer) -> void:
 		text(board, ChronicleScript.coin_text(quest.money), 16, GOLD)
 	if int(quest.cost) > 0:
 		text(board, "Turn-in cost: " + ChronicleScript.coin_text(quest.cost), 15, SOFT)
-	if quest.rewards.is_empty() and quest.choices.is_empty() and quest.money == 0:
+	var bonus: String = entry.get("bonus_supply", "")
+	if status == "Completed" and book.items.has(bonus):
+		text(board, "Bonus supply", 14, GOLD)
+		reward_line(board, [bonus, 1], -1)
+	elif status != "Completed" and not quest.get("objectives", []).is_empty():
+		text(board, "Chance of a bonus spell scroll or potion at turn-in", 14, SOFT)
+	elif quest.rewards.is_empty() and quest.choices.is_empty() and quest.money == 0:
 		text(board, "No item or coin reward listed.", 14, SOFT)
 	var controls := wood(root, 6) if (not wide or short_window) and status != "Completed" else board
 	quest_actions(controls, quest, entry, status)
@@ -1605,7 +1616,7 @@ func confirm_abandon_quest(id: String, title: String) -> void:
 	prompt.popup_centered()
 
 func reward_line(parent: Node, reward: Array, index: int) -> void:
-	var id := str(int(reward[0]))
+	var id := str(book.reward_item_key(reward[0]))
 	var item: Dictionary = book.items.get(id, {})
 	if item.is_empty():
 		return
@@ -1818,6 +1829,9 @@ func item_color(item: Dictionary, dark_background: bool) -> Color:
 func item_tooltip(item: Dictionary) -> String:
 	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
 	var type_name: String = tabletop.item_category(item)
+	var types := PackedStringArray(Equipment.catalog_types(item))
+	if not types.is_empty():
+		type_name += " · " + ", ".join(types)
 	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
 	var slots := book.gear_slots(book.hero(), item)
 	if slots == Equipment.FLEX_SLOTS:
@@ -1860,11 +1874,20 @@ func item_tooltip(item: Dictionary) -> String:
 		source_stats.append("%+d %s" % [stat[1], stat[0]])
 	if not source_stats.is_empty():
 		lines.append("WoW stats · " + "  /  ".join(source_stats))
-	var requirements: Array = item.get("requirements", []).duplicate()
-	if int(item.get("statReq", 0)):
-		requirements.push_front("%s %d" % [item.get("stat", "Strength"), item.statReq])
+	var requirements := Equipment.requirement_text(item)
+	var source_requirements: Array = item.get("requirements", [])
+	for source_requirement: String in source_requirements:
+		if not source_requirement.begins_with("WoW level "):
+			requirements.append(source_requirement)
+	var reputation: Array = item.get("reputation", [])
+	if not reputation.is_empty():
+		requirements.append("%s with %s to purchase" % [reputation[1], reputation[0]])
 	if not requirements.is_empty():
 		lines.append("Requires " + " · ".join(requirements))
+	if not item.get("locations", []).is_empty():
+		lines.append("Drops in " + ", ".join(item.locations))
+	if not item.get("vendors", []).is_empty():
+		lines.append("Sold by " + ", ".join(item.vendors))
 	if not str(item.description).is_empty():
 		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
 		lines.append(Rules.formula(item.description, score))
@@ -2142,17 +2165,48 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.mouse_filter = MOUSE_FILTER_IGNORE
 
+var collection_mount_type := "All mounts"
+
 func collections_panel(parent: Node, member: Dictionary) -> void:
+	var filters: Array = ["All mounts"] + Equipment.MOUNT_TYPES
+	select_option(parent, filters, filters.find(collection_mount_type), func(index: int) -> void:
+		collection_mount_type = filters[index]
+		refresh(true))
 	for group in ["mounts", "pets"]:
 		text(parent, "Mounts" if group == "mounts" else "Companions", 25, GOLD, true)
 		if member.get(group, []).is_empty():
 			text(parent, "Your collection is empty.", 14, SOFT)
+		var visible_count := 0
 		for id in member.get(group, []):
 			var item: Dictionary = book.items.get(id, {})
-			if not item.is_empty():
+			if not item.is_empty() and (group != "mounts" or collection_mount_type == "All mounts" or collection_mount_type in Equipment.catalog_types(item)):
 				var line := row(parent)
 				picture(line, icon_path(item.icon), Vector2(36, 36))
 				text(line, item.name, 16, item_color(item, true))
+				visible_count += 1
+		if visible_count == 0 and not member.get(group, []).is_empty():
+			text(parent, "No mounts match this filter.", 14, SOFT)
+	if book.table_mode:
+		reputation_controls(parent, member)
+
+func reputation_controls(parent: Node, member: Dictionary) -> void:
+	var factions: Array = book.mount_factions.duplicate()
+	if factions.is_empty():
+		return
+	text(parent, "Record mount reputation", 18, GOLD)
+	var controls := flow(parent)
+	var choice := select_option(controls, factions, 0, func(_index: int) -> void: pass)
+	var rank := select_option(controls, Equipment.REPUTATION_RANKS, 3, func(_index: int) -> void: pass)
+	var update := func() -> void: rank.select(int(member.get("reputation", {}).get(factions[choice.selected], 3)))
+	choice.item_selected.connect(func(_index: int) -> void: update.call())
+	update.call()
+	action(controls, "Set rank", func() -> void:
+		if not member.has("reputation"):
+			member.reputation = {}
+		member.reputation[factions[choice.selected]] = rank.selected
+		book.notice = "%s · %s" % [factions[choice.selected], Equipment.REPUTATION_RANKS[rank.selected]]
+		book.save()
+		refresh(true))
 
 func loot_panel(parent: Node, member: Dictionary) -> void:
 	text(parent, "Game Master loot", 24, GOLD, true)
@@ -2312,9 +2366,15 @@ func equip_from_sheet(index: int, slot: String) -> void:
 func equip_item(slot: String) -> void:
 	if book.equip(selected_stack, slot):
 		selected_stack = -1
-		selected_slot = slot
-		inventory_mode = "Equipment"
-		book.notice = "Equipment changed."
+		var bag_index := ChronicleScript.BAG_KEYS.find(slot)
+		if bag_index >= 0:
+			backpack_index = bag_index + 1
+			inventory_mode = "Backpack"
+			book.notice = "Bag equipped · %d total slots." % book.bag_capacity(book.hero())
+		else:
+			selected_slot = slot
+			inventory_mode = "Equipment"
+			book.notice = "Equipment changed."
 	refresh(true)
 
 func unequip_item() -> void:
@@ -2353,14 +2413,69 @@ func confirm_discard() -> void:
 	dialog.popup_centered()
 
 func use_supply() -> void:
-	if book.use_consumable(selected_stack):
-		selected_stack = -1
-	refresh(true)
+	use_supply_at(selected_stack)
+
+func use_supply_at(index: int) -> void:
+	var stack := bag_stack(index)
+	if stack.is_empty():
+		return
+	var owner: Dictionary = book.hero()
+	var item: Dictionary = book.items[stack.id]
+	var effect := Equipment.supply(item)
+	var target_type: String = effect.get("target", "")
+	if target_type.is_empty():
+		if book.use_consumable(index):
+			selected_stack = -1
+		refresh(true)
+		return
+	var candidates: Array = book.party.filter(func(other: Dictionary) -> bool:
+		return Kit.is_enemy(owner, other) == target_type.begins_with("enem"))
+	if candidates.is_empty():
+		book.notice = "Add a target to the Character roster first."
+		refresh(true)
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = item.name
+	dialog.ok_button_text = "Use one"
+	var panel := column(dialog, 8)
+	var targets: Array = []
+	if int(effect.get("radius", 0)) > 0:
+		text(panel, "Choose targets within %d ft of where the potion lands." % effect.radius, 14, SOFT)
+		var list := ScrollContainer.new()
+		list.custom_minimum_size.y = mini(220, candidates.size() * 40)
+		panel.add_child(list)
+		var names := column(list, 4)
+		for candidate: Dictionary in candidates:
+			var check := CheckBox.new()
+			check.text = candidate.name
+			names.add_child(check)
+			check.toggled.connect(func(on: bool) -> void:
+				if on:
+					targets.append(candidate)
+				else:
+					targets.erase(candidate))
+	else:
+		targets.append(candidates[0])
+		select_option(panel, candidates.map(func(candidate): return candidate.name), 0, func(pick: int) -> void:
+			targets[0] = candidates[pick])
+	dialog.confirmed.connect(func() -> void:
+		if is_same(book.hero(), owner) and is_same(bag_stack(index), stack) and book.use_consumable(index, targets):
+			selected_stack = -1
+		refresh(true)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
 
 func learn_collectible() -> void:
 	var member := book.hero()
 	var id: String = member.bag[selected_stack].id
 	var item: Dictionary = book.items[id]
+	var gate: String = book.item_gate(member, item)
+	if not gate.is_empty():
+		book.notice = gate
+		refresh(true)
+		return
 	var group := "mounts" if int(item.collection) == 5 else "pets"
 	if member[group].has(id):
 		book.notice = "You already know this collectible."

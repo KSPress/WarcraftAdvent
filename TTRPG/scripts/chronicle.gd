@@ -36,6 +36,7 @@ var origins := {}
 var racial_lore := {}
 var spellbook := {}
 var class_kits := {}
+var mount_factions: Array = []
 var zones := {}
 var quests := {}
 var voice_review := {}
@@ -83,8 +84,36 @@ func load_catalog() -> void:
 	for id in tooltip_data:
 		if items.has(id):
 			items[id].merge(tooltip_data[id])
+	var mount_source := load_json("res://data/mount_sources.json")
+	mount_factions.clear()
+	for id in mount_source.get("items", {}):
+		if items.has(id):
+			items[id].merge(mount_source.items[id], true)
+			var required: Array = items[id].get("reputation", [])
+			if not required.is_empty() and not required[0] in mount_factions:
+				mount_factions.append(required[0])
+	mount_factions.sort()
+	var level_one := load_json("res://data/level_one_items.json")
+	for id in level_one.get("ids", []):
+		var key := str(int(id))
+		if items.has(key):
+			items[key].required_level = 1
 	for item: Dictionary in items.values():
 		Equipment.tune_warcraft(item)
+		Equipment.tune_requirements(item)
+	for id in mount_source.get("class_spells", {}):
+		var spell: Array = mount_source.class_spells[id]
+		items["wa-mount-" + id] = normalize_item({"name": spell[0], "icon": spell[2], "category": "Mounts",
+			"collection": 5, "mount_class": spell[1], "mount_tags": ["Class mounts"],
+			"description": "Learned from a class trainer or class quest."})
+	var adventure := load_json("res://data/adventure_items.json")
+	for id in adventure:
+		var item := normalize_item(adventure[id])
+		var group: String = item.category
+		item.catalog_group = "Consumables" if group in ["Scrolls", "Potions", "Food & Drink"] else group
+		item["class"] = 0 if item.catalog_group == "Consumables" else 15
+		item.subclass = {"Scrolls": 4, "Potions": 1, "Food & Drink": 5}.get(group, 0)
+		items[id] = item
 	seed_items = load_json("res://data/fourrunner_library.json")
 	for id in RETIRED_SKILLS:
 		seed_items.erase(id)
@@ -294,13 +323,14 @@ static func stat_ceiling(actor: Dictionary, stat: String) -> int:
 	return 10
 
 static func training_budget(actor: Dictionary) -> int:
-	return 30 if actor.get("class") in ["Druid", "Rogue"] else 20
+	return 40
 
 static func can_train(actor: Dictionary, stat: String) -> bool:
 	if actor.is_empty() or not STATS.has(stat) or int(actor.milestones) <= 0:
 		return false
 	var score := int(actor.stats[stat])
-	if score >= stat_ceiling(actor, stat) or actor.last_stat == stat and score < 10:
+	var can_alternate := STATS.any(func(other): return other != stat and int(actor.stats[other]) < stat_ceiling(actor, other))
+	if score >= stat_ceiling(actor, stat) or actor.last_stat == stat and score < 10 and can_alternate:
 		return false
 	var total := 0
 	for value in actor.stats.values():
@@ -444,6 +474,20 @@ func sell_stack_item(index: int) -> bool:
 	save()
 	return true
 
+func item_gate(member: Dictionary, item: Dictionary) -> String:
+	if int(item.get("points_required", 0)) > Equipment.total_points(member):
+		return "%s requires %d total stat points." % [item.name, item.points_required]
+	var specific: String = item.get("gate_stat", "")
+	if not specific.is_empty() and int(member.stats.get(specific, 0)) < int(item.gate_amount):
+		return "%s requires %s %d." % [item.name, specific, item.gate_amount]
+	var job: String = item.get("mount_class", "")
+	if not job.is_empty() and job != member.get("class"):
+		return "%s is a %s mount." % [item.name, job]
+	var old_stat: String = item.get("stat", "Strength")
+	if effective_stat(member, old_stat) < int(item.get("statReq", 0)):
+		return "%s requires %s %d." % [item.name, old_stat, item.statReq]
+	return ""
+
 func equip(index: int, slot: String) -> bool:
 	var member := hero()
 	if member.is_empty() or index < 0 or index >= member.bag.size():
@@ -454,8 +498,9 @@ func equip(index: int, slot: String) -> bool:
 	if not restriction.is_empty():
 		notice = restriction
 		return false
-	if effective_stat(member, info.get("stat", "Strength")) < int(info.get("statReq", 0)):
-		notice = "%s requires %s %d." % [info.name, info.stat, info.statReq]
+	var gate := item_gate(member, info)
+	if not gate.is_empty():
+		notice = gate
 		return false
 	if not gear_slots(member, info).has(slot):
 		return false
@@ -497,6 +542,12 @@ func buy(id: String) -> bool:
 	var member := hero()
 	if member.is_empty() or not items.has(id) or int(items[id].buy) > member.coin or int(items[id].buy) <= 0:
 		return false
+	var requirement: Array = items[id].get("reputation", [])
+	if not requirement.is_empty():
+		var rank := int(member.get("reputation", {}).get(requirement[0], 3))
+		if rank < Equipment.REPUTATION_RANKS.find(requirement[1]):
+			notice = "Requires %s with %s." % [requirement[1], requirement[0]]
+			return false
 	var bag: Array = member.bag.duplicate(true)
 	receive(bag, id, 1)
 	if slot_use(bag, member.equip) > bag_capacity(member):
@@ -506,6 +557,23 @@ func buy(id: String) -> bool:
 	member.coin -= int(items[id].buy)
 	save()
 	return true
+
+func bonus_quest_supply(id: String, member: Dictionary) -> String:
+	var quest: Dictionary = quests.get(id, {})
+	var level := int(quest.get("level", 0))
+	if level <= 0 or quest.get("disabled", false) or quest.get("objectives", []).is_empty():
+		return ""
+	var seed_value := (id + ":supplies:" + str(member.get("identity", ""))).hash()
+	if seed_value % 100 >= 50:
+		return ""
+	var pool := ["wa-scroll-ember", "wa-scroll-frost", "wa-scroll-mending", "wa-scroll-guard",
+		"wa-scroll-clarity", "wa-splash-healing", "wa-splash-ward", "wa-splash-frost",
+		"118" if level < 15 else "929" if level < 35 else "1710" if level < 55 else "13446",
+		"2455" if level < 15 else "3385" if level < 35 else "3827" if level < 55 else "13444"]
+	return pool[(seed_value / 100) % pool.size()]
+
+func reward_item_key(id: Variant) -> String:
+	return str(int(id)) if id is float else str(id)
 
 func quest_state(id: Variant) -> String:
 	return journal.get(str(int(id)), {}).get("state", "")
@@ -636,8 +704,11 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	var payouts: Array = q.rewards.duplicate(true)
 	if not q.choices.is_empty():
 		payouts.append(q.choices[choice])
+	var bonus := bonus_quest_supply(id, member)
+	if not bonus.is_empty() and items.has(bonus):
+		payouts.append([bonus, 1])
 	for reward in payouts:
-		if not items.has(str(int(reward[0]))) or int(reward[1]) <= 0:
+		if not items.has(reward_item_key(reward[0])) or int(reward[1]) <= 0:
 			notice = "The selected reward is missing from the item catalog."
 			return false
 	var bag: Array = member.bag.duplicate(true)
@@ -654,7 +725,7 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 				if remaining == 0:
 					break
 	for reward in payouts:
-		receive(bag, str(int(reward[0])), int(reward[1]))
+		receive(bag, reward_item_key(reward[0]), int(reward[1]))
 	if slot_use(bag, member.equip) > bag_capacity(member) and slot_use(bag, member.equip) > slot_use(member.bag, member.equip):
 		notice = "Free space in the backpack for your rewards."
 		return false
@@ -666,6 +737,7 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	journal[id].recipient = member.name
 	journal[id].reward_copper = payment
 	journal[id].reward_items = payouts
+	journal[id].bonus_supply = bonus
 	if not completion_voice.is_empty():
 		journal[id].completion_voice = completion_voice
 	if not speaker.is_empty():
@@ -785,12 +857,16 @@ func migrate_loadout(actor: Dictionary) -> void:
 				actor.retired_gear = archived
 	actor.equip = loadout
 
-func use_consumable(index: int) -> bool:
+func use_consumable(index: int, chosen: Array = []) -> bool:
 	var actor := hero()
 	if actor.is_empty() or index < 0 or index >= actor.bag.size():
 		return false
 	var item: Dictionary = items.get(actor.bag[index].id, {})
 	var effect := Equipment.supply(item)
+	var gate := item_gate(actor, item)
+	if not gate.is_empty():
+		notice = gate
+		return false
 	var title := str(item.get("name", "")).to_lower()
 	var mana_drink: bool = ClassKit.resource(actor) == "Mana" and ClassKit.resource_max(actor) > 0 and (title.contains("mana potion") or title.contains("water") and effect.get("kind") == "restore")
 	if mana_drink:
@@ -811,34 +887,73 @@ func use_consumable(index: int) -> bool:
 		notice = "%s · restores %d Mana" % [item.name, gained]
 		log_roll("%s used %s" % [actor.name, notice])
 		return true
-	var temporary: Dictionary = actor.temporary
-	var outcome := ""
+	var target_type: String = effect.get("target", "")
+	var targets: Array = []
+	if target_type.is_empty():
+		targets.append(actor)
+	else:
+		for target: Dictionary in chosen:
+			var legal := ClassKit.is_enemy(actor, target) == target_type.begins_with("enem")
+			if legal and not target in targets and not actor_by_id(target.get("identity", "")).is_empty():
+				targets.append(target)
+		if targets.is_empty():
+			notice = "Choose a target for " + item.name + "."
+			return false
+		if target_type in ["ally", "enemy"]:
+			targets.resize(1)
+	var outcomes := PackedStringArray()
+	for target: Dictionary in targets:
+		var outcome := apply_supply(target, effect)
+		if not outcome.is_empty():
+			outcomes.append(target.name + " · " + outcome)
+	if outcomes.is_empty():
+		notice = "This item would have no effect right now."
+		return false
+	remove(actor.bag, index)
+	notice = item.name + " · " + " / ".join(outcomes)
+	log_roll("%s used %s" % [actor.name, notice], {}, false)
+	save()
+	return true
+
+func apply_supply(target: Dictionary, effect: Dictionary) -> String:
+	var temporary: Dictionary = target.temporary
 	match effect.get("kind", ""):
 		"heal", "restore":
-			var before := int(actor.hp)
-			var restores: bool = effect.kind == "restore" and bool(actor.signature_used)
-			Rules.adjust_hp(actor, effect.amount, max_health(actor))
-			if restores and int(actor.door.failures) < 3:
-				actor.signature_used = false
-				outcome = " · signature skill refreshed"
-			if actor.hp != before:
-				outcome = " · restored %d HP" % (actor.hp - before) + outcome
+			var before := int(target.hp)
+			var restores: bool = effect.kind == "restore" and bool(target.signature_used) and int(target.door.failures) < 3
+			ClassKit.heal(self, target, effect.amount)
+			if restores:
+				target.signature_used = false
+			if target.hp != before or restores:
+				return "restored %d HP%s" % [target.hp - before, " and refreshed signature skill" if restores else ""]
 		"stat", "guard", "stamina", "decoy":
 			var key: String = effect.get("stat", effect.kind)
 			if not temporary.has(key):
 				temporary[key] = 2 if key == "guard" else 3 if key == "stamina" else 4 if key == "decoy" else 1
-				outcome = " · " + Equipment.supply_description(effect)
+				return Equipment.supply_description(effect)
 		"explosive":
-			var result := rules.dice_roll(effect.die)
-			outcome = " · %d damage to one nearby target" % result.total
-	if outcome.is_empty():
-		notice = "This item would have no effect right now."
-		return false
-	remove(actor.bag, index)
-	notice = item.name + outcome
-	log_roll("%s used %s" % [actor.name, notice], {}, false)
-	save()
-	return true
+			return "%d damage to one nearby target" % int(rules.dice_roll(effect.die).total)
+		"spell_damage":
+			var roll := int(rules.dice_roll(effect.die).total)
+			return "%d %s damage" % [ClassKit.deal(self, target, roll), effect.school]
+		"snare", "speed":
+			ClassKit.effect(target, "supply_" + effect.kind, "Chilled" if effect.kind == "snare" else "Swiftness",
+				{"move": -10 if effect.kind == "snare" else 10, "rounds": 2})
+			return Equipment.supply_description(effect)
+		"rage":
+			if ClassKit.resource(target) == "Rage":
+				var before: int = ClassKit.state(target).pool
+				ClassKit.adjust_resource(target, effect.amount)
+				if int(ClassKit.state(target).pool) > before:
+					return "%d Rage restored" % (int(ClassKit.state(target).pool) - before)
+		"cleanse":
+			var poison := ClassKit.active(target).erase("poison")
+			var curse := ClassKit.active(target).erase("curse")
+			if poison or curse:
+				return "cleansed"
+		"table":
+			return effect.text
+	return ""
 
 func expire_supplies(actor: Dictionary) -> void:
 	actor.temporary.clear()
