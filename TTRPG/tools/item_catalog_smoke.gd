@@ -57,27 +57,31 @@ func run() -> void:
 	verify(book.use_consumable(0, [actor, ally]), "Splash potion should affect two targets")
 	verify(actor.hp == 7 and ally.hp == 8 and actor.bag.is_empty(), "One splash potion should heal both targets and be consumed once")
 	actor.bag.clear()
-	var eligible: String = ""
-	for id in book.quests:
-		if not book.bonus_quest_supply(id, actor).is_empty():
-			eligible = id
-			break
-	verify(not eligible.is_empty(), "Quest bonus must be available")
-	if not eligible.is_empty():
-		var payout := book.bonus_quest_supply(eligible, actor)
-		verify(book.items.has(payout) and payout == book.bonus_quest_supply(eligible, actor), "Quest bonus must be stable and resolve to a catalog item")
-		var quest: Dictionary = book.quests[eligible]
+	var assignments := Chronicle.load_json("res://data/quest_supplies.json")
+	verify(not assignments.is_empty(), "Fixed quest rewards must be loaded")
+	if not assignments.is_empty():
+		var id: String = assignments.keys()[0]
+		var fixed: Array = assignments[id][0]
+		var quest: Dictionary = book.quests[id]
+		verify(quest.rewards.has(fixed), "Fixed supply must appear in the quest's ordinary rewards")
+		verify(book.items.has(book.reward_item_key(fixed[0])), "Fixed supply must exist in the item catalog")
 		quest.objectives = [["Explore", 1]]
 		quest.choices = [[118, 1], [2455, 1]]
-		quest.rewards = [[159, 1]]
+		quest.rewards = [[159, 1], fixed]
 		quest.money = 73
 		quest.cost = 0
-		book.journal[eligible] = {"state": "Ready", "progress": [1]}
+		book.journal[id] = {"state": "Ready", "progress": [1]}
 		var coins: int = actor.coin
-		verify(book.finish(eligible, 1), "Quest must turn in with its original rewards and bonus")
-		verify(actor.coin == coins + 73 and book.journal[eligible].reward_items.size() == 3 
-			and book.journal[eligible].bonus_supply == payout, "Turn-in must record its selected item, coin, guaranteed item, and bonus")
-		verify(not book.finish(eligible, 1), "The random reward must not be granted twice")
+		verify(book.finish(id, 1), "Quest must turn in with its selected and fixed rewards")
+		var paid: Array = book.journal[id].reward_items
+		verify(actor.coin == coins + 73 and paid == [[159, 1], fixed, [2455, 1]],
+			"Turn-in must record exactly its listed items and coin")
+		verify(not book.finish(id, 1), "Fixed rewards must be granted once")
+	var unchanged := "990099"
+	book.quests[unchanged] = {"rewards": [], "choices": [], "objectives": [["Explore", 1]], "money": 0}
+	book.journal[unchanged] = {"state": "Ready", "progress": [1]}
+	verify(book.finish(unchanged, -1) and book.journal[unchanged].reward_items.is_empty(),
+		"Quest without a listed supply cannot get a random payout")
 	verify(hub.tabletop.point_limit == 50, "All catalog items must be browseable, including source levels beyond 80")
 	hub.inventory_mode = "Library"
 	hub.tabletop.catalog_group = "Mounts"
@@ -87,6 +91,6 @@ func run() -> void:
 	verify(hub.tabletop.matches_item_filters(book.items["32768"], actor), "Dungeon mount filter must include Raven Lord")
 	verify(not hub.tabletop.matches_item_filters(book.items["wa-mount-13819"], actor), "Dungeon mount filter must exclude the class Warhorse")
 	if failures == 0:
-		print("Verified item gates, library facets, mount provenance, bag capacity, splash targets, and stable quest bonuses.")
+		print("Verified item gates, library facets, mount provenance, bag capacity, splash targets, and fixed quest rewards.")
 	quit(1 if failures else 0)
 

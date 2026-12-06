@@ -1537,23 +1537,19 @@ func quest_page(parent: VBoxContainer) -> void:
 				plus.disabled = quest_progress_value(entry, index) >= int(objective[1])
 	rule(board)
 	text(board, "Rewards", 26, GOLD, true)
-	for reward in quest.rewards:
+	var rewards: Array = entry.get("reward_items", quest.rewards) if status == "Completed" else quest.rewards
+	for reward in rewards:
 		reward_line(board, reward, -1)
-	if not quest.choices.is_empty():
+	if status != "Completed" and not quest.choices.is_empty():
 		text(board, "Choose one reward at turn-in", 14, SOFT)
 		for index in range(quest.choices.size()):
 			reward_line(board, quest.choices[index], index)
-	if int(quest.money) > 0:
-		text(board, ChronicleScript.coin_text(quest.money), 16, GOLD)
-	if int(quest.cost) > 0:
+	var copper := int(entry.get("reward_copper", quest.money)) if status == "Completed" else int(quest.money)
+	if copper > 0:
+		text(board, ChronicleScript.coin_text(copper), 16, GOLD)
+	if status != "Completed" and int(quest.cost) > 0:
 		text(board, "Turn-in cost: " + ChronicleScript.coin_text(quest.cost), 15, SOFT)
-	var bonus: String = entry.get("bonus_supply", "")
-	if status == "Completed" and book.items.has(bonus):
-		text(board, "Bonus supply", 14, GOLD)
-		reward_line(board, [bonus, 1], -1)
-	elif status != "Completed" and not quest.get("objectives", []).is_empty():
-		text(board, "Chance of a bonus spell scroll or potion at turn-in", 14, SOFT)
-	elif quest.rewards.is_empty() and quest.choices.is_empty() and quest.money == 0:
+	if rewards.is_empty() and (status == "Completed" or quest.choices.is_empty()) and copper == 0:
 		text(board, "No item or coin reward listed.", 14, SOFT)
 	var controls := wood(root, 6) if (not wide or short_window) and status != "Completed" else board
 	quest_actions(controls, quest, entry, status)
@@ -1730,7 +1726,7 @@ func finish_quest() -> void:
 		var receipt: Dictionary = book.journal[quest_id]
 		var earned := PackedStringArray()
 		for item: Array in receipt.reward_items:
-			earned.append("%s ×%d" % [book.items[str(int(item[0]))].name, int(item[1])])
+			earned.append("%s ×%d" % [book.items[book.reward_item_key(item[0])].name, int(item[1])])
 		if int(receipt.reward_copper) != 0:
 			earned.append(("Paid " if int(receipt.reward_copper) < 0 else "") + ChronicleScript.coin_text(absi(int(receipt.reward_copper))))
 		book.notice = "Quest completed." if earned.is_empty() else "Quest complete · " + " · ".join(earned)

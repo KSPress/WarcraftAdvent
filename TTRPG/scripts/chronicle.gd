@@ -78,6 +78,10 @@ func load_catalog() -> void:
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	quests = load_json("res://data/quests.json")
+	var quest_supplies := load_json("res://data/quest_supplies.json")
+	for id in quest_supplies:
+		if quests.has(id):
+			quests[id].rewards.append_array(quest_supplies[id])
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
 	var tooltip_data := load_json("res://data/item_tooltips.json")
@@ -558,20 +562,6 @@ func buy(id: String) -> bool:
 	save()
 	return true
 
-func bonus_quest_supply(id: String, member: Dictionary) -> String:
-	var quest: Dictionary = quests.get(id, {})
-	var level := int(quest.get("level", 0))
-	if level <= 0 or quest.get("disabled", false) or quest.get("objectives", []).is_empty():
-		return ""
-	var seed_value := (id + ":supplies:" + str(member.get("identity", ""))).hash()
-	if seed_value % 100 >= 50:
-		return ""
-	var pool := ["wa-scroll-ember", "wa-scroll-frost", "wa-scroll-mending", "wa-scroll-guard",
-		"wa-scroll-clarity", "wa-splash-healing", "wa-splash-ward", "wa-splash-frost",
-		"118" if level < 15 else "929" if level < 35 else "1710" if level < 55 else "13446",
-		"2455" if level < 15 else "3385" if level < 35 else "3827" if level < 55 else "13444"]
-	return pool[(seed_value / 100) % pool.size()]
-
 func reward_item_key(id: Variant) -> String:
 	return str(int(id)) if id is float else str(id)
 
@@ -704,9 +694,6 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	var payouts: Array = q.rewards.duplicate(true)
 	if not q.choices.is_empty():
 		payouts.append(q.choices[choice])
-	var bonus := bonus_quest_supply(id, member)
-	if not bonus.is_empty() and items.has(bonus):
-		payouts.append([bonus, 1])
 	for reward in payouts:
 		if not items.has(reward_item_key(reward[0])) or int(reward[1]) <= 0:
 			notice = "The selected reward is missing from the item catalog."
@@ -737,7 +724,6 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	journal[id].recipient = member.name
 	journal[id].reward_copper = payment
 	journal[id].reward_items = payouts
-	journal[id].bonus_supply = bonus
 	if not completion_voice.is_empty():
 		journal[id].completion_voice = completion_voice
 	if not speaker.is_empty():
