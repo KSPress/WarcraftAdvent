@@ -1,71 +1,88 @@
 const files = __HOST_ASSETS__;
+const version = __HOST_VERSION__;
 const prefix = "warcraft-adventures:" + self.registration.scope + ":";
-const cacheName = prefix + "host-stream-v1:" + __HOST_VERSION__;
+const cacheName = prefix + "host-chunks-v1:" + version;
 const base = new URL(self.registration.scope);
-const saving = new Set();
-const partSize = 8 * 1024 * 1024;
-const chunkKey = (name, index) => new URL(".__host_game__/" + name + "/" + index, base).href;
+const blockSize = 8 * 1024 * 1024;
+const prefetch = 3;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) {
-      if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
+    try {
+      for (const name of await caches.keys()) {
+        if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
+      }
+    } finally {
+      await self.clients.claim();
     }
-    await self.clients.claim();
   })());
 });
 
-async function saveAsset(cache, name, response) {
-  const reader = response.body.getReader();
-  let part = new Uint8Array(partSize);
-  let filled = 0;
-  let count = 0;
-  let size = 0;
-  const key = new URL(name, base).href;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      for (let offset = 0; offset < value.length;) {
-        const length = Math.min(partSize - filled, value.length - offset);
-        part.set(value.subarray(offset, offset + length), filled);
-        filled += length;
-        offset += length;
-        if (filled === partSize) {
-          await cache.put(chunkKey(name, count++), new Response(part));
-          part = new Uint8Array(partSize);
-          filled = 0;
-        }
-      }
+async function unpack(response, expected) {
+  const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  if (bytes.byteLength !== expected) throw new Error("Incomplete game download block");
+  return new Uint8Array(bytes);
+}
+
+async function readBlock(cache, name, index) {
+  const file = new URL("index.chunk-" + version + "-" + name + "-" + index + ".bin", base).href;
+  const expected = Math.min(blockSize, files[name] - index * blockSize);
+  const saved = cache && await cache.match(file).catch(() => null);
+  if (saved) {
+    try {
+      return await unpack(saved, expected);
+    } catch {
+      await cache.delete(file).catch(() => {});
     }
-    if (size !== files[name]) throw new Error("Incomplete game download");
-    if (filled) await cache.put(chunkKey(name, count++), new Response(part.subarray(0, filled)));
-    await cache.put(key, new Response(JSON.stringify({
-      count, size, type: response.headers.get("Content-Type") ?? "application/octet-stream",
-    })));
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    await Promise.all(Array.from({ length: count }, (_, index) => cache.delete(chunkKey(name, index))));
-    throw error;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(file, { signal: AbortSignal.timeout(35000) });
+      if (!response.ok) throw new Error("Game download HTTP " + response.status);
+      const compressed = await response.arrayBuffer();
+      const bytes = await unpack(new Response(compressed), expected);
+      if (cache) await cache.put(file, new Response(compressed)).catch(() => {});
+      return bytes;
+    } catch (error) {
+      if (attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
   }
 }
 
-async function restoreAsset(cache, name, marker) {
-  const { count, size, type } = await marker.json();
-  let index = 0;
+async function deliver(name) {
+  const cache = await caches.open(cacheName).catch(() => null);
+  const count = Math.ceil(files[name] / blockSize);
+  const pending = new Map();
+  let reading = 0;
+  let next = 0;
+  function queue() {
+    while (next < count && pending.size < prefetch) {
+      const index = next++;
+      pending.set(index, readBlock(cache, name, index).then(bytes => ({ bytes }), error => ({ error })));
+    }
+  }
+  queue();
   return new Response(new ReadableStream({
     async pull(controller) {
-      if (index === count) {
+      if (reading === count) {
         controller.close();
         return;
       }
-      const part = await cache.match(chunkKey(name, index++));
-      if (!part) throw new Error("A cached game file is incomplete");
-      controller.enqueue(new Uint8Array(await part.arrayBuffer()));
+      const result = await pending.get(reading);
+      pending.delete(reading++);
+      if (result.error) {
+        controller.error(new Error("A game download stopped. Retry to keep the parts already downloaded."));
+        return;
+      }
+      controller.enqueue(result.bytes);
+      queue();
     },
-  }), { headers: { "Content-Type": type, "Content-Length": String(size) } });
+  }), { headers: {
+    "Content-Type": name === "index.wasm" ? "application/wasm" : "application/octet-stream",
+    "Content-Length": String(files[name]),
+  } });
 }
 
 self.addEventListener("fetch", event => {
@@ -73,20 +90,6 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const name = url.pathname.slice(base.pathname.length);
   if (request.method !== "GET" || !url.href.startsWith(base.href) || !Object.hasOwn(files, name)) return;
-  let cached = Promise.resolve();
-  const response = (async () => {
-    const cache = await caches.open(cacheName).catch(() => null);
-    const marker = await cache?.match(new URL(name, base).href).catch(() => null);
-    if (marker) return restoreAsset(cache, name, marker);
-    const result = await fetch(request);
-    if (cache && result.ok && result.body && !saving.has(name)) {
-      saving.add(name);
-      cached = saveAsset(cache, name, result.clone())
-        .catch(() => {})
-        .finally(() => saving.delete(name));
-    }
-    return result;
-  })();
-  event.respondWith(response);
-  event.waitUntil(response.then(() => cached, () => {}));
+  if (typeof DecompressionStream !== "function") return;
+  event.respondWith(deliver(name));
 });

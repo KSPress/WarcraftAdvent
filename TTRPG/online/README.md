@@ -18,4 +18,4 @@ One player creates a party and shares its invite code. Other accounts join with 
 
 Run `node --test TTRPG/online/server.test.mjs` to exercise accounts, privacy, save conflicts, and party presence against a temporary local database.
 
-The hosted preparation command precompresses the largest browser files and caches the game files during the first load in 8 MiB chunks, so return visits can reuse them. For the portable offline Web ZIP, continue to use `TTRPG/tools/finalize_web.mjs` to generate its offline cache.
+The hosted preparation command precompresses the largest browser files and serves the game files in independently compressed blocks. Failed blocks retry automatically, and a reload can reuse completed blocks. For the portable offline Web ZIP, continue to use `TTRPG/tools/finalize_web.mjs` to generate its offline cache.
