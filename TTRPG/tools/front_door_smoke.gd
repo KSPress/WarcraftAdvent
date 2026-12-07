@@ -71,6 +71,11 @@ func run() -> void:
 	hub.choose_race(book.origins.Horde[0])
 	hub.choose_class(book.origins.classes[0])
 	hub.scores.Strength = 3
+	await settle()
+	var crest := hub.find_child("MedallionCrest", true, false) as TextureRect
+	var cropped := crest.texture as AtlasTexture
+	verify(crest.size.y > 90 and cropped.region.size.y < cropped.atlas.get_height(),
+		"The class crest must fill its medallion after transparent margins are trimmed")
 	hub.creation_step(4)
 	await settle()
 	root.size = Vector2i(412, 844)

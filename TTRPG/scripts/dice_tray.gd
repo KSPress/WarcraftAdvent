@@ -2,13 +2,12 @@ extends Control
 
 const Models := preload("res://scripts/dice_models.gd")
 const PAGE_SIZE := 6
-const DURATION := 0.95
+const DURATION := 1.15
 
 var models := Models.new()
 var visual_random := RandomNumberGenerator.new()
 var ui: Control
 var incoming: Array[Dictionary] = []
-var queue: Array[Array] = []
 var rolls: Array
 var dice: Array[Vector2i] = []
 var page := 0
@@ -16,8 +15,8 @@ var shell := Color("#284eae")
 var ink := Color("#ffd76d")
 var finish := 1
 var motion := true
-var preview := false
 var animation: Tween
+var linger: Timer
 var stage: Node3D
 var camera: Camera3D
 var viewport_ui: SubViewportContainer
@@ -28,13 +27,14 @@ var previous: Button
 var next: Button
 var close_button: Button
 var card: Control
+var readout_anchor: CenterContainer
+var world_width := 8.0
 var movers: Array[Dictionary] = []
 
 func _ready() -> void:
 	hide()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_STOP
-	mouse_force_pass_scroll_events = false
+	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 40
 	resized.connect(fit)
 
@@ -46,21 +46,19 @@ func record(sides: int, faces: Array, result: Dictionary) -> void:
 func flush() -> void:
 	if incoming.is_empty():
 		return
-	queue.append(incoming.duplicate())
+	var batch := incoming.duplicate()
 	incoming.clear()
-	if not visible or preview:
-		open(queue.pop_front())
+	open(batch)
 
 func show_preview() -> void:
 	var sample: Array[Dictionary] = []
 	for sides: int in Models.SIDES:
 		var value := visual_random.randi_range(1, sides)
 		sample.append({"die": sides, "faces": [value], "result": {"total": value}})
-	open(sample, true)
+	open(sample)
 
-func open(batch: Array, is_preview: bool = false) -> void:
+func open(batch: Array) -> void:
 	rolls = batch
-	preview = is_preview
 	dice.clear()
 	for throw: Dictionary in rolls:
 		for value: int in throw.faces:
@@ -71,42 +69,33 @@ func open(batch: Array, is_preview: bool = false) -> void:
 	show()
 	fit()
 	render_page(motion)
-	close_button.grab_focus()
 
 func fit() -> void:
 	if is_instance_valid(card):
-		card.custom_minimum_size.x = clampf(size.x - 22.0, 220.0, 624.0)
-		viewport_ui.custom_minimum_size.y = clampf(size.y - 185.0, 110.0, 246.0)
+		card.custom_minimum_size.x = clampf(size.x - 22.0, 220.0, 570.0)
+		var pixels_per_unit := clampf(size.x / 5.65, 40.0, 95.0)
+		camera.size = maxf(1.0, size.y / pixels_per_unit)
+		world_width = size.x / pixels_per_unit
+		readout_anchor.offset_bottom = -32 if size.y < 530 else -89
 
 func build() -> void:
-	var veil := ColorRect.new()
-	veil.color = Color("#080604b8")
-	veil.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(veil)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = MOUSE_FILTER_IGNORE
-	var panel: VBoxContainer = ui.wood(center, 12)
-	card = panel.get_parent()
-	ui.corner_trim(card)
-	ui.text(panel, "Dice tray", 29, ui.GOLD, true)
 	viewport_ui = SubViewportContainer.new()
-	viewport_ui.custom_minimum_size = Vector2(0, 220)
+	viewport_ui.name = "OnScreenDice"
 	viewport_ui.stretch = true
 	viewport_ui.mouse_filter = MOUSE_FILTER_IGNORE
-	panel.add_child(viewport_ui)
+	add_child(viewport_ui)
+	viewport_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.gui_disable_input = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	viewport_ui.add_child(viewport)
 	stage = Node3D.new()
 	viewport.add_child(stage)
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color("#142722")
+	world.environment.background_mode = Environment.BG_CLEAR_COLOR
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color("#ddd7ce")
 	world.environment.ambient_light_energy = 0.67
@@ -127,9 +116,17 @@ func build() -> void:
 	rim.light_color = Color("#a6cbff")
 	rim.light_energy = 0.43
 	viewport.add_child(rim)
+	readout_anchor = CenterContainer.new()
+	readout_anchor.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(readout_anchor)
+	readout_anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	readout_anchor.grow_vertical = GROW_DIRECTION_BEGIN
+	var panel: VBoxContainer = ui.wood(readout_anchor, 7)
+	panel.add_theme_constant_override("separation", 3)
+	card = panel.get_parent()
 	readouts = ScrollContainer.new()
 	readouts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	readouts.custom_minimum_size.y = 60
+	readouts.custom_minimum_size.y = 39
 	panel.add_child(readouts)
 	caption = ui.text(readouts, "", 16, ui.CREAM)
 	caption.name = "DiceResults"
@@ -144,10 +141,17 @@ func build() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	controls.add_child(spacer)
-	close_button = ui.action(controls, "Done", dismiss, true)
-	close_button.name = "CloseDiceTray"
+	close_button = ui.action(controls, "×", dismiss)
+	close_button.name = "ClearDice"
+	close_button.accessibility_name = "Clear dice"
+	close_button.custom_minimum_size = Vector2(36, 30)
+	linger = Timer.new()
+	linger.one_shot = true
+	linger.timeout.connect(dismiss)
+	add_child(linger)
 
 func render_page(animated: bool) -> void:
+	linger.stop()
 	if animation and animation.is_valid():
 		animation.kill()
 	for child in stage.get_children():
@@ -159,7 +163,8 @@ func render_page(animated: bool) -> void:
 	var numbers := models.ink_material(ink)
 	var shadow_material := StandardMaterial3D.new()
 	shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shadow_material.albedo_color = Color("#0d1b17")
+	shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_material.albedo_color = Color("#09060362")
 	var shadow_mesh := CylinderMesh.new()
 	shadow_mesh.top_radius = 0.60
 	shadow_mesh.bottom_radius = 0.60
@@ -167,7 +172,6 @@ func render_page(animated: bool) -> void:
 	shadow_mesh.radial_segments = 32
 	var shown := dice.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 	var rows := ceili(float(shown.size()) / 3.0)
-	camera.size = 4.3 if rows == 2 else 3.05
 	for index in range(shown.size()):
 		var record: Vector2i = shown[index]
 		var row_index := floori(index / 3.0)
@@ -195,8 +199,8 @@ func render_page(animated: bool) -> void:
 		var pose: Quaternion = shape.poses[record.y - 1]
 		var landing_spot := spot + Vector3.UP * models.rest_height(shape, pose)
 		var axis := Vector3(visual_random.randf_range(0.5, 1.0), visual_random.randf_range(-0.8, 0.8), visual_random.randf_range(0.35, 1.0))
-		movers.append({"die": die, "spot": landing_spot, "pose": pose, "axis": axis.normalized(),
-			"spin": visual_random.randf_range(2.0, 3.5) * TAU, "delay": 0.024 * index})
+		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose, "axis": axis.normalized(),
+			"spin": visual_random.randf_range(2.3, 3.6) * TAU, "delay": 0.027 * index})
 	var pages := ceili(float(dice.size()) / PAGE_SIZE)
 	navigation.text = "%d / %d" % [page + 1, pages]
 	previous.visible = pages > 1
@@ -218,11 +222,20 @@ func advance(time: float) -> void:
 	for move: Dictionary in movers:
 		var t := clampf(remap(time, move.delay, 1.0, 0.0, 1.0), 0.0, 1.0)
 		var remaining := 1.0 - t
-		var drift := remaining * remaining
-		var bounce := absf(sin(TAU * t * 1.75)) * remaining * 1.15
+		var drift := pow(remaining, 2.6)
+		var launch: float = move.spot.x + world_width * 0.5 + 1.0
+		var overshoot := sin(PI * t) * t * 1.22
+		var bounce := hop(t, 0.0, 0.43, 1.68) + hop(t, 0.43, 0.67, 0.68) + hop(t, 0.67, 0.83, 0.25)
 		var die: Node3D = move.die
-		die.position = move.spot + Vector3(-1.05 * drift, bounce + drift * 0.45, -0.72 * drift)
-		die.quaternion = move.pose * Quaternion(move.axis, move.spin * drift)
+		die.position = move.spot + Vector3(-launch * drift + overshoot, bounce + drift * 0.65, -1.75 * drift)
+		var shadow: MeshInstance3D = move.shadow
+		shadow.position = Vector3(die.position.x + bounce * 0.18, 0.0, die.position.z + bounce * 0.08)
+		shadow.scale = Vector3.ONE * (1.0 + bounce * 0.16)
+		die.quaternion = move.pose * Quaternion(move.axis, move.spin * pow(remaining, 1.8))
+
+func hop(time: float, start: float, end: float, height: float) -> float:
+	var phase := clampf(inverse_lerp(start, end, time), 0.0, 1.0)
+	return 4.0 * height * phase * (1.0 - phase)
 
 func reveal() -> void:
 	var summary := PackedStringArray()
@@ -239,6 +252,7 @@ func reveal() -> void:
 		summary.append(detail)
 	caption.text = "     •     ".join(summary)
 	readouts.scroll_vertical = 0
+	linger.start(9.0 if dice.size() > PAGE_SIZE else 4.5)
 
 func change_page(direction: int) -> void:
 	page += direction
@@ -247,12 +261,9 @@ func change_page(direction: int) -> void:
 func dismiss() -> void:
 	if animation and animation.is_valid():
 		animation.kill()
-	if not queue.is_empty():
-		open(queue.pop_front())
-	else:
-		hide()
+	linger.stop()
+	hide()
 
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
 		dismiss()
-		get_viewport().set_input_as_handled()

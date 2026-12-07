@@ -67,6 +67,11 @@ func run() -> void:
 	await process_frame
 	verify(tray.visible and tray.dice.size() == 2 and tray.dice[0].x == 20 and tray.caption.text.contains("kept"),
 		"A stat check must open a tray with two d20s and the kept face")
+	var viewport := tray.viewport_ui.get_child(0) as SubViewport
+	verify(viewport.transparent_bg and viewport.gui_disable_input
+		and tray.mouse_filter == Control.MOUSE_FILTER_IGNORE and tray.viewport_ui.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and tray.linger.time_left > 0,
+		"The on-screen roll must leave the pane visible and interactive, then clear automatically")
 	tray.dismiss()
 	book.add_companion("Test opponent", "Beast", caster.identity)
 	var foe: Dictionary = book.party[1]

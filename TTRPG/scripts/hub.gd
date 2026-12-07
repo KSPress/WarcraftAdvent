@@ -119,6 +119,7 @@ var dice_tray: Control
 var dice_palette := "Faction colors"
 var custom_dice_colors: Array[Color] = [DICE_PALETTES.Alliance[0], DICE_PALETTES.Alliance[1]]
 var settings_section := "General"
+var medallion_art := {}
 var playing := ""
 var wide := true
 var middle := true
@@ -176,6 +177,12 @@ func landscape_layout() -> bool:
 
 func _resize() -> void:
 	scale_for_device()
+	if stage == 4 and OS.has_feature("web"):
+		var editor := get_viewport().gui_get_focus_owner()
+		if editor is LineEdit or editor is TextEdit:
+			if not editor.focus_exited.is_connected(_resize):
+				editor.focus_exited.connect(_resize, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+			return
 	if tab != "Characters" and wide == landscape_layout() and middle == (size.x >= 620) and short_window == (size.x >= 620 and size.y < 530):
 		return
 	if not layout_pending:
@@ -969,13 +976,40 @@ func origin_medallion(parent: Container, path: String, accent: Color, diameter: 
 		for index in range(8):
 			var point := center + Vector2.from_angle(index * TAU / 8.0) * (radius - 6)
 			crest.draw_circle(point, 2.4, Color("#fff0b3")))
-	var portrait := picture(crest, path, Vector2.ZERO)
-	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var inset := diameter * 0.17
-	portrait.offset_left = inset
-	portrait.offset_top = inset
-	portrait.offset_right = -inset
-	portrait.offset_bottom = -inset
+	var portrait := picture(crest, "", Vector2.ZERO)
+	portrait.name = "MedallionCrest"
+	var art := crest_art(path)
+	if art.is_empty():
+		return
+	portrait.texture = art.texture
+	var fit: Vector2 = art.bounds * ((diameter * 0.46 - 10.0) / art.radius) * 0.5
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	portrait.offset_left = -fit.x
+	portrait.offset_top = -fit.y
+	portrait.offset_right = fit.x
+	portrait.offset_bottom = fit.y
+
+func crest_art(path: String) -> Dictionary:
+	if not medallion_art.has(path):
+		var source := texture(path)
+		if source == null:
+			return {}
+		var pixels := source.get_image()
+		var bounds := pixels.get_used_rect()
+		if not bounds.has_area():
+			return {}
+		var center := Vector2(bounds.get_center())
+		var radius_squared := 1.0
+		for y in range(bounds.position.y, bounds.end.y):
+			for x in range(bounds.position.x, bounds.end.x):
+				if pixels.get_pixel(x, y).a > 0.075:
+					radius_squared = maxf(radius_squared, center.distance_squared_to(Vector2(x, y)))
+		var cropped := AtlasTexture.new()
+		cropped.atlas = source
+		cropped.region = Rect2(bounds)
+		cropped.filter_clip = true
+		medallion_art[path] = {"texture": cropped, "radius": sqrt(radius_squared), "bounds": Vector2(bounds.size)}
+	return medallion_art[path]
 
 func read_backstory(race: String, story: String) -> void:
 	var dialogue := AcceptDialog.new()
@@ -1071,9 +1105,12 @@ func creation_departure(parent: VBoxContainer) -> void:
 		draft_zone = options[0]
 	text(card, "Character name", 15, SOFT)
 	var entry := field(card, "Name your character", draft_name, 36)
+	entry.name = "CharacterName"
+	entry.accessibility_name = "Character name"
 	text(card, "Backstory", 15, SOFT)
 	var story := TextEdit.new()
 	story.name = "CharacterBackstory"
+	story.accessibility_name = "Backstory"
 	story.placeholder_text = "Where did your character come from?"
 	story.custom_minimum_size.y = 104
 	story.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
@@ -1111,6 +1148,8 @@ func creation_departure(parent: VBoxContainer) -> void:
 			draft_backgrounds[slot] = value - 1)
 	text(card, "Signature skill", 14, SOFT)
 	var signature := field(card, "Name a signature skill", draft_signature, 100)
+	signature.name = "CharacterSignature"
+	signature.accessibility_name = "Signature skill"
 	signature.text_changed.connect(func(value: String) -> void: draft_signature = value)
 	var finish := action(card, "Create character", create_from_draft, true)
 	finish.disabled = draft_name.strip_edges().is_empty()
