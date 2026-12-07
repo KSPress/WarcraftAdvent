@@ -1,6 +1,9 @@
 class_name FourRules
 extends RefCounted
 
+signal rolled(sides: int, faces: Array, result: Dictionary)
+
+const RANDOM_RANGE := 0x100000000
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const DICE = [4, 6, 8, 10, 12, 20]
 const ROLLS = ["Normal", "Advantage", "Disadvantage"]
@@ -42,6 +45,15 @@ const BACKGROUNDS = [
 ]
 var random := RandomNumberGenerator.new()
 
+func uniform_face(sides: int) -> int:
+	assert(sides >= 1 and sides <= RANDOM_RANGE)
+	# Reject the incomplete final block so each face has exactly the same number of inputs.
+	var limit := RANDOM_RANGE - RANDOM_RANGE % sides
+	var sample := random.randi()
+	while sample >= limit:
+		sample = random.randi()
+	return sample % sides + 1
+
 func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false) -> Dictionary:
 	var groups: Array = []
 	var total := 0
@@ -50,24 +62,32 @@ func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool =
 	if die < 2:
 		return {"total": 0, "crit": false, "fumble": false, "groups": groups}
 	for index in range(clampi(count, 1, 24)):
-		var number := random.randi_range(1, die)
+		var number := uniform_face(die)
 		var group := [number]
 		total += number
 		fumble = fumble and number == 1
 		while explode and can_crit and number == die:
 			critical = true
-			number = random.randi_range(1, die)
+			number = uniform_face(die)
 			group.append(number)
 			total += number
 		groups.append(group)
-	return {"total": total, "crit": critical, "fumble": fumble, "groups": groups}
+	var result := {"total": total, "crit": critical, "fumble": fumble, "groups": groups}
+	if rolled.has_connections():
+		var faces: Array = []
+		for group: Array in groups:
+			faces.append_array(group)
+		rolled.emit(die, faces, result)
+	return result
 
 func check(stat: int, mode: int = 0, die: int = 20) -> Dictionary:
-	var a := random.randi_range(1, die)
-	var b := random.randi_range(1, die) if mode in [1, 2] else a
+	var a := uniform_face(die)
+	var b := uniform_face(die) if mode in [1, 2] else a
 	var kept := maxi(a, b) if mode == 1 else mini(a, b)
-	return {"raw": kept, "rolls": [a, b] if mode in [1, 2] else [a],
+	var result := {"raw": kept, "rolls": [a, b] if mode in [1, 2] else [a],
 		"total": kept + stat, "crit": kept == die, "fumble": kept == 1}
+	rolled.emit(die, result.rolls, result)
+	return result
 
 static func dice_text(groups: Array) -> String:
 	var out := PackedStringArray()

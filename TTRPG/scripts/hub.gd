@@ -15,6 +15,13 @@ const RaceBackdrop = preload("res://scripts/race_backdrop.gdshader")
 const SCREEN_RACE_BLUR := 0.25
 const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
+const DiceTray = preload("res://scripts/dice_tray.gd")
+const DICE_PREFERENCES := "user://dice_preferences.cfg"
+const DICE_PALETTES := {
+	"Alliance": [Color("#284eae"), Color("#ffd76d")],
+	"Horde": [Color("#b22f41"), Color("#d3dce4")],
+}
+const DICE_PALETTE_OPTIONS := ["Faction colors", "Alliance", "Horde", "Custom"]
 const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
 const BANNER_REGIONS = {
 	"Alliance": [Rect2(23, 3, 460, 634), Rect2(522, 29, 368, 602), Rect2(927, 50, 371, 581), Rect2(1313, 13, 450, 621), Rect2(1758, 62, 386, 570)],
@@ -108,6 +115,10 @@ var surface: Control
 var scroll: ScrollContainer
 var toast: Label
 var audio: AudioStreamPlayer
+var dice_tray: Control
+var dice_palette := "Faction colors"
+var custom_dice_colors: Array[Color] = [DICE_PALETTES.Alliance[0], DICE_PALETTES.Alliance[1]]
+var settings_section := "General"
 var playing := ""
 var wide := true
 var middle := true
@@ -126,6 +137,12 @@ func _ready() -> void:
 	add_child(bag_input)
 	book.load_catalog()
 	book.restore()
+	dice_tray = DiceTray.new()
+	dice_tray.name = "DiceTray"
+	dice_tray.ui = self
+	add_child(dice_tray)
+	load_dice_preferences()
+	book.rules.rolled.connect(dice_tray.record)
 	tabletop = RunnerPanel.new(self, book)
 	front = FrontDoor.new(self)
 	online.book = book
@@ -183,6 +200,7 @@ func go(destination: String) -> void:
 
 func _build() -> void:
 	layout_pending = false
+	apply_dice_palette()
 	bag_input.reset()
 	wide = landscape_layout()
 	middle = size.x >= 620
@@ -193,6 +211,7 @@ func _build() -> void:
 	var background := Control.new()
 	surface = background
 	add_child(background)
+	move_child(dice_tray, -1)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if tab == "Tavern" and stage < 0:
 		scroll = null
@@ -371,6 +390,20 @@ var update_checking := false
 func app_settings(parent: VBoxContainer) -> void:
 	var panel := wood(parent)
 	heading(panel, "Settings")
+	var sections := flow(panel, 5)
+	for section in ["General", "Dice", "Credits"]:
+		action(sections, section, settings_page.bind(section), section == settings_section)
+	match settings_section:
+		"Dice": dice_settings(parent)
+		"Credits": credits_settings(parent)
+		_: general_settings(parent)
+
+func settings_page(section: String) -> void:
+	settings_section = section
+	refresh()
+
+func general_settings(parent: VBoxContainer) -> void:
+	var panel := wood(parent)
 	var toggles := flow(panel)
 	action(toggles, "Account & online party", go.bind("Online"))
 	action(toggles, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
@@ -385,8 +418,101 @@ func app_settings(parent: VBoxContainer) -> void:
 	if not update_message.is_empty():
 		text(updates, update_message, 15, SOFT)
 
+func dice_settings(parent: VBoxContainer) -> void:
+	var panel := wood(parent)
+	heading(panel, "Dice")
+	text(panel, "Palette", 16, CREAM)
+	select_option(panel, DICE_PALETTE_OPTIONS, DICE_PALETTE_OPTIONS.find(dice_palette), func(index: int) -> void:
+		dice_palette = DICE_PALETTE_OPTIONS[index]
+		apply_dice_palette()
+		save_dice_preferences()
+		refresh(true))
+	for option in ["Dice color", "Number color"]:
+		var line := row(panel)
+		var title := text(line, option, 16, CREAM)
+		title.custom_minimum_size.x = 113
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var color := ColorPickerButton.new()
+		color.accessibility_name = option
+		color.edit_alpha = false
+		color.color = dice_tray.shell if option == "Dice color" else dice_tray.ink
+		color.custom_minimum_size = Vector2(70, 44)
+		line.add_child(color)
+		color.color_changed.connect(change_dice_color.bind(option == "Dice color"))
+		color.popup_closed.connect(func() -> void:
+			save_dice_preferences()
+			refresh(true))
+	text(panel, "Finish", 16, CREAM)
+	select_option(panel, ["Matte", "Satin", "Polished"], dice_tray.finish, func(index: int) -> void:
+		dice_tray.finish = index
+		save_dice_preferences())
+	var animate := CheckButton.new()
+	animate.text = "Animate rolls"
+	animate.button_pressed = dice_tray.motion
+	panel.add_child(animate)
+	animate.toggled.connect(func(enabled: bool) -> void:
+		dice_tray.motion = enabled
+		save_dice_preferences())
+	action(flow(panel), "Preview dice", dice_tray.show_preview, true)
+
+func change_dice_color(color: Color, shell: bool) -> void:
+	if dice_palette != "Custom":
+		custom_dice_colors.assign([dice_tray.shell, dice_tray.ink])
+	dice_palette = "Custom"
+	custom_dice_colors[0 if shell else 1] = color
+	apply_dice_palette()
+
+func apply_dice_palette() -> void:
+	var palette := dice_palette
+	if palette == "Faction colors":
+		var player := book.hero()
+		if not str(player.get("owner", "")).is_empty():
+			player = book.actor_by_id(str(player.owner))
+		palette = str(player.get("faction", "Alliance"))
+	var colors: Array = custom_dice_colors if palette == "Custom" else DICE_PALETTES.get(palette, DICE_PALETTES.Alliance)
+	dice_tray.shell = colors[0]
+	dice_tray.ink = colors[1]
+
+func load_dice_preferences() -> void:
+	var data := ConfigFile.new()
+	data.load(DICE_PREFERENCES)
+	var profile := book.save_path.sha256_text()
+	var stored := str(data.get_value(profile, "palette", "Faction colors"))
+	dice_palette = stored if stored in DICE_PALETTE_OPTIONS else "Faction colors"
+	custom_dice_colors.assign([
+		Color.from_string(str(data.get_value(profile, "shell", "")), DICE_PALETTES.Alliance[0]),
+		Color.from_string(str(data.get_value(profile, "ink", "")), DICE_PALETTES.Alliance[1]),
+	])
+	dice_tray.finish = clampi(int(data.get_value(profile, "finish", 1)), 0, 2)
+	dice_tray.motion = bool(data.get_value(profile, "animate", true))
+	apply_dice_palette()
+
+func save_dice_preferences() -> void:
+	var data := ConfigFile.new()
+	data.load(DICE_PREFERENCES)
+	var profile := book.save_path.sha256_text()
+	data.set_value(profile, "palette", dice_palette)
+	data.set_value(profile, "shell", custom_dice_colors[0].to_html(false))
+	data.set_value(profile, "ink", custom_dice_colors[1].to_html(false))
+	data.set_value(profile, "finish", dice_tray.finish)
+	data.set_value(profile, "animate", dice_tray.motion)
+	if data.save(DICE_PREFERENCES) != OK:
+		book.notice = "Dice preferences could not be saved."
+
+func credits_settings(parent: VBoxContainer) -> void:
+	var panel := wood(parent)
+	heading(panel, "Credits")
+	text(panel, "Dice Set by keatura", 20, GOLD, true)
+	text(panel, "Licensed under Creative Commons Attribution 4.0 International. Adapted with tinted patterns and numbered faces.", 15, CREAM)
+	var links := flow(panel, 6)
+	action(links, "Dice Set on Sketchfab", func() -> void: OS.shell_open("https://skfb.ly/pOuAC"))
+	action(links, "CC BY 4.0 license", func() -> void: OS.shell_open("https://creativecommons.org/licenses/by/4.0/"))
+	text(panel, "Game design inspirations", 20, GOLD, true)
+	text(panel, "Mausritter, Knave 2e, D&D 5.5e, and World of Warcraft.", 16, CREAM)
+
 func online_changed(profile_changed: bool) -> void:
 	if profile_changed:
+		load_dice_preferences()
 		stage = -1
 		quest_id = ""
 		contact = {}
