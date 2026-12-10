@@ -1,25 +1,25 @@
 {
   "Alliance": [
-    ["Human","human","Any",1,"The kingdoms of humanity have weathered war, plague, and betrayal. From rebuilt Stormwind, the people of Elwynn defend the farms and roads that sustain the Alliance."],
-    ["Kul Tiran","kultiran","Strength",1,"The sailors of Kul Tiras built a sea kingdom around a great fleet. Its shipwrights, mariners, and tide sages carry the traditions of the island across Azeroth."],
-    ["Worgen","worgen","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties."],
-    ["Dwarf","dwarf","Strength",4,"The clans of Khaz Modan keep the halls of Ironforge. Explorers follow the traces of the titans while smiths and defenders guard the mountain passes."],
-    ["Dark Iron","darkirondwarf","Strength",4,"The Dark Iron clans built their stronghold beneath Blackrock Mountain. Their smiths know the secrets of fire and stone, and those who join the Alliance carry a complicated legacy into Ironforge."],
-    ["Gnome","gnome","Intellect",64,"Driven from Gnomeregan, the gnomes of Dun Morogh rebuild through invention and fellowship. Their workshops give the Alliance ingenuity when numbers fail."],
-    ["Night Elf","nelf","Agility",8,"The kaldorei watched ancient empires rise and fall. Sentinels and druids guard the forests of Kalimdor, carrying traditions older than the Alliance."],
-    ["High Elf","highelf","Intellect",0,"The quel'dorei who held to the Alliance carry the arcane traditions of Quel'Thalas. Many live among human kingdoms or serve the Kirin Tor in exile."]
+    ["Human","human","Spirit",1,"The kingdoms of humanity have weathered war, plague, and betrayal. From rebuilt Stormwind, the people of Elwynn defend the farms and roads that sustain the Alliance.","Any",["Warrior","Paladin","Hunter","Rogue","Priest","Mage","Psion","Bard","Death Knight"]],
+    ["Kul Tiran","kultiran","Strength",1,"The sailors of Kul Tiras built a sea kingdom around a great fleet. Its shipwrights, mariners, and tide sages carry the traditions of the island across Azeroth.","Strength",["All"]],
+    ["Worgen","worgen","Agility",0,"The people of Gilneas learned to live with the worgen curse as their homeland fell. Exiles in the Alliance balance fierce instincts with old loyalties.","Agility",["Warrior","Hunter","Rogue","Priest","Druid","Bard","Death Knight"]],
+    ["High Elf","highelf","Intellect",0,"The quel'dorei who held to the Alliance carry the arcane traditions of Quel'Thalas. Many live among human kingdoms or serve the Kirin Tor in exile.","Intellect",["Warrior","Hunter","Rogue","Bard","Paladin","Priest","Psion","Mage","Death Knight"]],
+    ["Night Elf","nelf","Spirit",8,"The kaldorei watched ancient empires rise and fall. Sentinels and druids guard the forests of Kalimdor, carrying traditions older than the Alliance.","Spirit",["Warrior","Hunter","Rogue","Bard","Priest","Druid","Death Knight"]],
+    ["Dwarf","dwarf","Strength",4,"The clans of Khaz Modan keep the halls of Ironforge. Explorers follow the traces of the titans while smiths and defenders guard the mountain passes.","Strength",["Warrior","Hunter","Rogue","Bard","Primalist","Mage","Priest","Paladin","Death Knight"]],
+    ["Gnome","gnome","Intellect",64,"Driven from Gnomeregan, the gnomes of Dun Morogh rebuild through invention and fellowship. Their workshops give the Alliance ingenuity when numbers fail.","Intellect",["Warrior","Rogue","Bard","Mage","Death Knight"]],
+    ["Taunka","taunka","Strength",0,"The taunka of Northrend survive bitter winters and dangerous spirits through endurance and resolve. This chronicle places their adventurers with the Alliance.","Spirit",["Warrior","Hunter","Bard","Priest","Death Knight","Primalist","Druid"]]
   ],
   "Horde": [
-    ["Orc","orc","Strength",2,"The orcs who crossed the sea founded a new home in Durotar. In its red canyons, young warriors forge a place between the clans' traditions and the Horde's future."],
-    ["Darkspear","troll","Agility",128,"The Darkspear found allies among the orcs after losing their island home. Hunters and keepers of old traditions now defend their foothold along Durotar's coast."],
-    ["Zandalari","zandalaritroll","Spirit",128,"The Zandalari trace their kingdom to the earliest troll empires. Priests serve the loa, while warriors defend the island of Zandalar and its place in the Horde."],
-    ["Forgotten","forgotten","Spirit",16,"Raised from among the dead of Lordaeron, the Forgotten carry fragments of their former lives. They seek the people and places they remember while deciding what to make of their second lives."],
-    ["Forsaken","undead","Spirit",16,"The Forsaken broke free of the Lich King. Beneath the ruins of Lordaeron, they defend the freedom they won and seek a place in a world that fears them."],
-    ["Tauren","tauren","Strength",32,"The tauren of Mulgore follow the rhythms of the plains and honor the Earth Mother. Thunder Bluff gives the tribes a place to gather after generations of wandering."],
-    ["Goblin","goblin","Intellect",0,"Goblins from Kezan turned trade and tinkering into the tools of survival. Their crews bring powerful inventions and complicated bargains to the Horde."],
-    ["Blood Elf","bloodelf","Intellect",512,"After the fall of the Sunwell, the sin'dorei struggled to survive their hunger for magic. They guard the remains of Quel'Thalas with the aid of the Horde."]
+    ["Orc","orc","Strength",2,"The orcs who crossed the sea founded a new home in Durotar. In its red canyons, young warriors forge a place between the clans' traditions and the Horde's future.","Strength",["Warrior","Rogue","Hunter","Bard","Primalist","Death Knight"]],
+    ["Troll","troll","Agility",128,"The Darkspear found allies among the orcs after losing their island home. Hunters and keepers of old traditions now defend their foothold along Durotar's coast.","Spirit",["Warrior","Rogue","Hunter","Bard","Primalist","Druid","Priest","Mage","Death Knight"]],
+    ["Tauren","tauren","Spirit",32,"The tauren of Mulgore follow the rhythms of the plains and honor the Earth Mother. Thunder Bluff gives the tribes a place to gather after generations of wandering.","Strength",["Warrior","Hunter","Bard","Priest","Death Knight","Primalist","Druid"]],
+    ["Forsaken","undead","Intellect",16,"The Forsaken broke free of the Lich King. Beneath the ruins of Lordaeron, they defend the freedom they won and seek a place in a world that fears them.","Any",["Warrior","Rogue","Hunter","Bard","Priest","Psion","Mage","Death Knight"]],
+    ["Forgotten","forgotten","Spirit",16,"Raised from among the dead of Lordaeron, the Forgotten carry fragments of their former lives. They seek the people and places they remember while deciding what to make of their second lives.","Any",["Warrior","Rogue","Hunter","Bard","Paladin","Psion","Mage","Death Knight"]],
+    ["Blood Elf","bloodelf","Intellect",512,"After the fall of the Sunwell, the sin'dorei struggled to survive their hunger for magic. They guard the remains of Quel'Thalas with the aid of the Horde.","Intellect",["Warrior","Hunter","Rogue","Bard","Paladin","Priest","Psion","Mage","Death Knight"]],
+    ["Goblin","goblin","Intellect",0,"Goblins from Kezan turned trade and tinkering into the tools of survival. Their crews bring powerful inventions and complicated bargains to the Horde.","Agility",["Warrior","Rogue","Bard","Mage","Death Knight"]],
+    ["Vrykul","vrykul","Strength",0,"The vrykul are the towering clans of Northrend. Those who leave the holds take their seafaring traditions and ancestral stories with them.","Spirit",["Warrior","Rogue","Hunter","Bard","Mage","Primalist","Death Knight"]]
   ],
-  "classes":[
+  "classes": [
     ["Warrior","warrior","Strength","Agility","A veteran of the front line who favors decisive strikes, sweeping attacks, and unshakable defense.",2361],
     ["Paladin","paladin","Strength","Spirit","A sworn defender who carries the Light into danger and shields companions from harm.",36],
     ["Death Knight","death_knight","Strength","Intellect","A runeblade wielder who has wrested a second purpose from the power of undeath.",2361],
@@ -33,5 +33,3 @@
     ["Bard","bard","Spirit","Agility","A keeper of stories who rallies companions with performance, wit, and shared lore.",25]
   ]
 }
-
-

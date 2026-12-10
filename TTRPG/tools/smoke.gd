@@ -48,10 +48,11 @@ func run() -> void:
 	hub.creation_step(4)
 	await ready_ui()
 	hub.draft_name = "Test Marshal"
+	hub.draft_racial_skill = "Perception"
 	hub.create_from_draft()
 	await ready_ui()
 	expect(chronicle.hero().name == "Test Marshal", "Created hero missing")
-	expect(chronicle.hero().stats.Strength == 3, "Racial stat bonus missing")
+	expect(chronicle.hero().stats.Spirit == 1 and chronicle.hero().stats.Strength == 2, "Human Spirit bonus missing")
 	expect(chronicle.location == "9", "Alliance starter zone missing")
 	var marshal: Dictionary
 	var deputy: Dictionary

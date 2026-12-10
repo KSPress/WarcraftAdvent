@@ -11,9 +11,9 @@ const SAVE = "user://chronicle.cfg"
 const BACKPACK_SIZE = 16
 const RACE_BITS = {"Human": 1, "Kul Tiran": 1 | (1 << 30), "Orc": 2, "Dwarf": 4, "Night Elf": 8,
 	"Forgotten": 16, "Forsaken": 16 | (1 << 28), "Tauren": 32, "Gnome": 64,
-	"Darkspear": 128, "Zandalari": 128 | (1 << 22), "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
+	"Troll": 128, "Darkspear": 128, "Zandalari": 128 | (1 << 22), "Goblin": 256, "Blood Elf": 512, "Draenei": 1024,
 	"High Elf": 1 << 23, "Worgen": 1 << 24, "Dark Iron": 4 | (1 << 21), "Void Elf": 1 << 23, "Mag'har Orc": 2}
-const SAVED_RACE_NAMES = {"Troll": "Darkspear", "Zandalari Troll": "Zandalari",
+const SAVED_RACE_NAMES = {"Darkspear": "Troll", "Zandalari Troll": "Zandalari",
 	"Undead": "Forsaken", "Dark Iron Dwarf": "Dark Iron", "Taruen": "Tauren"}
 const WORLD_FACTION_RACES = {"Alliance": 1300251725, "Horde": 845153202}
 const CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Death Knight": 32,
@@ -247,6 +247,9 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 	}
 	setup_actor(recruit)
 	recruit.signature = signature
+	var training := str(creation.get("racial_skill", ""))
+	if training in racial_skills(race):
+		recruit.racial_skill = training
 	recruit.actor_notes = str(creation.get("backstory", "")).strip_edges()
 	if recruit.race == "Worgen":
 		receive(recruit.bag, "fr-claws", 1)
@@ -293,6 +296,20 @@ func meet(npc: Dictionary) -> void:
 	met[str(int(npc.id))] = true
 	save()
 
+func racial_skills(race: Array) -> Array:
+	if race.size() < 7:
+		return []
+	var family: String = race[5]
+	return Rules.SKILL_STATS.keys().filter(func(skill: String) -> bool:
+		return family == "Any" or Rules.SKILL_STATS[skill] == family)
+
+func race_classes(race: Array) -> Array:
+	if race.size() < 7:
+		return []
+	var allowed: Array = race[6]
+	return origins.get("classes", []).filter(func(job: Array) -> bool:
+		return "All" in allowed or job[0] in allowed)
+
 func effective_stat(member: Dictionary, stat: String) -> int:
 	if stat == "Arcana":
 		var items_seen := {}
@@ -301,7 +318,9 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 			if not items_seen.has(id):
 				skill_bonus += int(items.get(id, {}).get("arcana_bonus", 0))
 				items_seen[id] = true
-		return effective_stat(member, "Intellect") + mini(2, skill_bonus)
+		return effective_stat(member, "Intellect") + mini(2, skill_bonus) + int(member.get("racial_skill", "") == stat)
+	if Rules.SKILL_STATS.has(stat):
+		return effective_stat(member, Rules.SKILL_STATS[stat]) + int(member.get("racial_skill", "") == stat)
 	var total: int = member.stats.get(stat, 0)
 	var bonuses: Array = []
 	for item_id in member.equip.values():

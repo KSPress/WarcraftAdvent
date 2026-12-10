@@ -288,6 +288,9 @@ func checks(parent: VBoxContainer, actor: Dictionary) -> void:
 	for stat: String in Rules.STATS:
 		ui.action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
 	ui.action(checks_row, "Arcana %+d" % book.effective_stat(actor, "Arcana"), stat_roll.bind(actor, "Arcana")).tooltip_text = "Intellect plus equipped Arcana bonuses"
+	var trained := str(actor.get("racial_skill", ""))
+	if trained != "Arcana" and Rules.SKILL_STATS.has(trained):
+		ui.action(checks_row, "%s %+d" % [trained, book.effective_stat(actor, trained)], stat_roll.bind(actor, trained)).tooltip_text = "Includes +1 ancestry training"
 	ui.action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
 	var dice: HFlowContainer = ui.flow(parent, 4)
 	for die: int in Rules.DICE:
@@ -300,7 +303,7 @@ func roll_text(result: Dictionary) -> String:
 	return " / ".join(values)
 
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
-	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, stat)
+	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, Rules.SKILL_STATS.get(stat, stat))
 	var result: Dictionary = book.rules.check(modifier, Kit.roll_mode_for(actor, label, roll_mode if mode < 0 else mode))
 	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
 

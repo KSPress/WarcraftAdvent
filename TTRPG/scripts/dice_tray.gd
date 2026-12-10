@@ -2,7 +2,8 @@ extends Control
 
 const Models := preload("res://scripts/dice_models.gd")
 const PAGE_SIZE := 6
-const DURATION := 1.15
+const PHYSICS_TIME := 0.85
+const SETTLE_TIME := 0.36
 
 var models := Models.new()
 var visual_random := RandomNumberGenerator.new()
@@ -93,6 +94,14 @@ func build() -> void:
 	viewport_ui.add_child(viewport)
 	stage = Node3D.new()
 	viewport.add_child(stage)
+	var floor_body := StaticBody3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(120, 0.2, 35)
+	var floor_collider := CollisionShape3D.new()
+	floor_collider.shape = floor_shape
+	floor_body.position.y = -0.1
+	floor_body.add_child(floor_collider)
+	viewport.add_child(floor_body)
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
 	world.environment.background_mode = Environment.BG_CLEAR_COLOR
@@ -193,14 +202,39 @@ func render_page(animated: bool) -> void:
 		shadow.material_override = shadow_material
 		shadow.position = spot
 		stage.add_child(shadow)
-		var die := models.die(record.x, body, numbers)
-		stage.add_child(die)
 		var shape: Dictionary = models.shapes[record.x]
 		var pose: Quaternion = shape.poses[record.y - 1]
 		var landing_spot := spot + Vector3.UP * models.rest_height(shape, pose)
-		var axis := Vector3(visual_random.randf_range(0.5, 1.0), visual_random.randf_range(-0.8, 0.8), visual_random.randf_range(0.35, 1.0))
-		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose, "axis": axis.normalized(),
-			"spin": visual_random.randf_range(2.3, 3.6) * TAU, "delay": 0.027 * index})
+		var die := RigidBody3D.new()
+		die.freeze = not animated
+		var hull := ConvexPolygonShape3D.new()
+		var points := PackedVector3Array()
+		for point: Vector3 in shape.points:
+			points.append((point - shape.center) * shape.scale)
+		hull.points = points
+		var collision := CollisionShape3D.new()
+		collision.shape = hull
+		die.add_child(collision)
+		die.add_child(models.die(record.x, body, numbers))
+		var surface := PhysicsMaterial.new()
+		surface.bounce = 0.48
+		surface.friction = 0.78
+		die.physics_material_override = surface
+		die.linear_damp = 1.0
+		die.angular_damp = 1.65
+		die.gravity_scale = 1.8
+		stage.add_child(die)
+		if animated:
+			var launch := Vector3(-world_width * 0.46 + 0.46 * (index % 3), 2.75 + row_index * 0.72, spot.z - 1.85)
+			var travel := landing_spot - launch
+			die.position = launch
+			die.rotation = Vector3(visual_random.randf_range(-PI, PI), visual_random.randf_range(-PI, PI), visual_random.randf_range(-PI, PI))
+			die.linear_velocity = Vector3(travel.x * 1.9, -2.4, travel.z * 1.6)
+			die.angular_velocity = Vector3(visual_random.randf_range(9.0, 18.0), visual_random.randf_range(-12.0, 12.0), visual_random.randf_range(-18.0, -8.0))
+		else:
+			die.position = landing_spot
+			die.quaternion = pose
+		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose})
 	var pages := ceili(float(dice.size()) / PAGE_SIZE)
 	navigation.text = "%d / %d" % [page + 1, pages]
 	previous.visible = pages > 1
@@ -210,32 +244,36 @@ func render_page(animated: bool) -> void:
 	next.disabled = page + 1 >= pages
 	if animated and not movers.is_empty():
 		caption.text = "Rolling…"
-		advance(0.0)
 		animation = create_tween()
-		animation.tween_method(advance, 0.0, 1.0, DURATION)
+		animation.tween_method(update_shadows, 0.0, 1.0, PHYSICS_TIME)
+		animation.tween_callback(begin_settle)
+		animation.tween_method(settle, 0.0, 1.0, SETTLE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		animation.tween_callback(reveal)
 	else:
-		advance(1.0)
+		update_shadows(1.0)
 		reveal()
 
-func advance(time: float) -> void:
+func update_shadows(_progress: float) -> void:
 	for move: Dictionary in movers:
-		var t := clampf(remap(time, move.delay, 1.0, 0.0, 1.0), 0.0, 1.0)
-		var remaining := 1.0 - t
-		var drift := pow(remaining, 2.6)
-		var launch: float = move.spot.x + world_width * 0.5 + 1.0
-		var overshoot := sin(PI * t) * t * 1.22
-		var bounce := hop(t, 0.0, 0.43, 1.68) + hop(t, 0.43, 0.67, 0.68) + hop(t, 0.67, 0.83, 0.25)
-		var die: Node3D = move.die
-		die.position = move.spot + Vector3(-launch * drift + overshoot, bounce + drift * 0.65, -1.75 * drift)
+		var die: RigidBody3D = move.die
 		var shadow: MeshInstance3D = move.shadow
-		shadow.position = Vector3(die.position.x + bounce * 0.18, 0.0, die.position.z + bounce * 0.08)
-		shadow.scale = Vector3.ONE * (1.0 + bounce * 0.16)
-		die.quaternion = move.pose * Quaternion(move.axis, move.spin * pow(remaining, 1.8))
+		var lift := maxf(0.0, die.position.y - float(move.spot.y))
+		shadow.position = Vector3(die.position.x + lift * 0.18, 0.0, die.position.z + lift * 0.08)
+		shadow.scale = Vector3.ONE * (1.0 + lift * 0.16)
 
-func hop(time: float, start: float, end: float, height: float) -> float:
-	var phase := clampf(inverse_lerp(start, end, time), 0.0, 1.0)
-	return 4.0 * height * phase * (1.0 - phase)
+func begin_settle() -> void:
+	for move: Dictionary in movers:
+		var die: RigidBody3D = move.die
+		die.freeze = true
+		move.from_position = die.position
+		move.from_pose = die.quaternion.normalized()
+
+func settle(progress: float) -> void:
+	for move: Dictionary in movers:
+		var die: RigidBody3D = move.die
+		die.position = move.from_position.lerp(move.spot, progress)
+		die.quaternion = move.from_pose.slerp(move.pose, progress)
+	update_shadows(progress)
 
 func reveal() -> void:
 	var summary := PackedStringArray()

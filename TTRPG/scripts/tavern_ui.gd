@@ -233,6 +233,7 @@ func icon_path(name: String) -> String:
 
 func portrait_path(name: String, gender: String = "male") -> String:
 	var variant := "female" if gender == "female" else "male"
+	name = {"taunka": "tauren", "vrykul": "human"}.get(name, name)
 	var key := "kultiran" if name == "kul-tiran" else name
 	var extension := "tres" if key == "forgotten" else "webp"
 	var supplied := "res://assets/races/%s-%s.%s" % [key, variant, extension]

@@ -93,7 +93,7 @@ func run() -> void:
 	expect(reference.texture.resource_path.ends_with("/1-3.png"), "The carousel page must survive orientation changes")
 	var choices := hub.find_child("OriginChoices", true, false)
 	for index in range(8):
-		expect(choices.get_child(index).accessibility_name == "Preview " + ["Human", "Kul Tiran", "Worgen", "Dwarf", "Dark Iron", "Gnome", "Night Elf", "High Elf"][index], "Alliance roster order must match the approved list")
+		expect(choices.get_child(index).accessibility_name == "Preview " + ["Human", "Kul Tiran", "Worgen", "High Elf", "Night Elf", "Dwarf", "Gnome", "Taunka"][index], "Alliance roster order must match the approved list")
 	choices.get_child(1).pressed.emit()
 	await settle()
 	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
@@ -108,14 +108,17 @@ func run() -> void:
 	expect(hub.find_child("OriginChoices", true, false).get_child_count() == 8, "Horde must show eight primary choices")
 	choices = hub.find_child("OriginChoices", true, false)
 	for index in range(8):
-		expect(choices.get_child(index).accessibility_name == "Preview " + ["Orc", "Darkspear", "Zandalari", "Forgotten", "Forsaken", "Tauren", "Goblin", "Blood Elf"][index], "Horde roster order must match the approved list")
+		expect(choices.get_child(index).accessibility_name == "Preview " + ["Orc", "Troll", "Tauren", "Forsaken", "Forgotten", "Blood Elf", "Goblin", "Vrykul"][index], "Horde roster order must match the approved list")
 	for key in ["kultiran", "worgen", "darkirondwarf", "highelf", "zandalaritroll", "forgotten", "goblin"]:
 		var male: String = hub.portrait_path(key)
 		var female: String = hub.portrait_path(key, "female")
 		expect(male != female and male.begins_with("res://assets/races/") and female.begins_with("res://assets/races/") and ResourceLoader.exists(male) and ResourceLoader.exists(female), "Both supplied icons must resolve for " + key)
 	for faction in ["Alliance", "Horde"]:
 		for race: Array in hub.book.origins[faction]:
-			expect(ResourceLoader.exists("res://assets/race-backgrounds/%s.webp" % str(race[0]).to_snake_case()), "Every race needs its own backdrop")
+			var art: TextureRect = hub.add_race_backdrop(hub, race[0], "TestBackdrop")
+			expect(art != null and art.texture != null, "Every playable race needs a backdrop")
+			if art:
+				art.free()
 	hub.preview_origin(1)
 	await settle()
 	expect(find_label(hub, "Darkspear"), "Trolls must open their own first image")
@@ -123,7 +126,7 @@ func run() -> void:
 	hub.choose_faction("Alliance")
 	await settle()
 	expect(hub.find_child("OriginChoices", true, false).get_child_count() == 8, "Alliance must show eight primary choices")
-	hub.preview_origin(3)
+	hub.preview_origin(5)
 	await settle()
 	expect(hub.draft_race.is_empty() and find_label(hub, "+1 Strength"), "The Dwarf preview should update before confirmation")
 	var photo := Image.create_empty(1200, 600, false, Image.FORMAT_RGBA8)
@@ -133,18 +136,19 @@ func run() -> void:
 		"Character references should use a resized, aspect-preserving offline copy")
 	expect(hub.CharacterReference.encode("bad file".to_utf8_buffer()).is_empty(), "Invalid image data must be rejected")
 	hub.draft_references.append(encoded)
-	hub.choose_race(hub.book.origins.Alliance[3])
+	hub.choose_race(hub.book.origins.Alliance[5])
 	hub.choose_class(hub.book.origins.classes[0])
 	hub.scores = {"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 1}
 	hub.creation_step(4)
 	await settle()
 	hub.draft_name = "Map Tester"
+	hub.draft_racial_skill = "Athletics"
 	hub.create_from_draft()
 	var reopened := Chronicle.new()
 	reopened.restore()
 	expect(reopened.hero().get("references", []) == [encoded], "The selected reference must survive save and restore")
 	expect(reopened.hero().gender == "female", "The portrait selection must be saved with the character")
-	for old_race in ["Troll", "Undead", "Dark Iron Dwarf", "Zandalari Troll"]:
+	for old_race in ["Darkspear", "Undead", "Dark Iron Dwarf", "Zandalari Troll"]:
 		var prior: Dictionary = hub.book.hero().duplicate(true)
 		prior.race = old_race
 		var old_stats: Dictionary = prior.stats.duplicate()
@@ -209,6 +213,7 @@ func run() -> void:
 		hub.scores = {"Strength": 1, "Intellect": 1, "Spirit": 0, "Agility": 1}
 		hub.draft_name = "Racial Test " + race_name
 		hub.draft_zone = "9"
+		hub.draft_racial_skill = hub.book.racial_skills(race)[0]
 		hub.creation_step(4)
 		hub.create_from_draft()
 		var hero: Dictionary = hub.book.hero()

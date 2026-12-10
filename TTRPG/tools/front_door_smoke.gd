@@ -28,6 +28,15 @@ func run() -> void:
 	root.add_child(hub)
 	await settle()
 	var book: Chronicle = hub.book
+	var human: Array = book.origins.Alliance[0]
+	var kul_tiran: Array = book.origins.Alliance[1]
+	var vrykul: Array = book.origins.Horde[7]
+	verify(book.race_classes(human).size() == 9 and not book.origins.classes[8] in book.race_classes(human),
+		"Humans must not have access to Druid")
+	verify(book.race_classes(kul_tiran).size() == book.origins.classes.size(),
+		"Kul Tirans must have access to every class")
+	verify("Athletics" in book.racial_skills(kul_tiran) and not "Arcana" in book.racial_skills(kul_tiran)
+		and "Perception" in book.racial_skills(vrykul), "Racial training must match the listed stat family")
 	var world = hub.find_child("MenuWorld", true, false)
 	verify(world != null and hub.find_child("MenuSettings", true, false) != null
 		and hub.find_child("MenuExit", true, false) != null, "The menu artwork must expose all three actions")
@@ -91,11 +100,14 @@ func run() -> void:
 	hub.draft_references = [photo]
 	hub.draft_name = "Korga"
 	hub.draft_backstory = "A smith from the Valley of Trials."
+	hub.draft_racial_skill = "Athletics"
 	hub.create_from_draft()
 	await settle()
 	var first := book.hero()
 	verify(first.actor_notes == "A smith from the Valley of Trials." and first.references == [photo]
 		and book.character_zone(first) == "363", "A created character must keep their backstory, photo, and starting zone")
+	verify(first.racial_skill == "Athletics" and book.effective_stat(first, "Athletics") == book.effective_stat(first, "Strength") + 1,
+		"Ancestry training must add one to that skill check only")
 	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
 		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
 	book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],

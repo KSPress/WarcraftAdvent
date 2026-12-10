@@ -39,6 +39,7 @@ const RACE_REFERENCES := {
 	"High Elf": [[8, "High Elf"]],
 	"Orc": [[9, "Orc"]],
 	"Darkspear": [[10, "Darkspear"]],
+	"Troll": [[10, "Darkspear"]],
 	"Zandalari": [[11, "Zandalari"]],
 	"Forgotten": [[12, "Forgotten"]],
 	"Forsaken": [[13, "Forsaken"]],
@@ -70,6 +71,7 @@ var draft_backstory := ""
 var draft_kit := 0
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
+var draft_racial_skill := ""
 var reference_picker := CharacterReference.new()
 var draft_references: Array = []
 var draft_generation := 0
@@ -672,6 +674,7 @@ func begin_creation() -> void:
 	scores = {"Strength": 0, "Intellect": 0, "Spirit": 0, "Agility": 0}
 	draft_backgrounds = [-1, -1]
 	draft_signature = ""
+	draft_racial_skill = ""
 	draft_references = []
 	draft_generation += 1
 	reference_page = 0
@@ -715,7 +718,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		if index < 0:
 			index = maxi(0, available.find(draft_race))
 	else:
-		available = book.origins.get("classes", [])
+		available = book.race_classes(draft_race)
 		for role: Array in available:
 			catalog.append([role[0], "res://assets/crests/%s.webp" % role[1], "%s and %s · Up to %s armor" % [role[2], role[3], Equipment.armor_limit(role[0])], role[4]])
 		if index < 0:
@@ -768,6 +771,9 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		text(preview, selected[2], 14, INK)
 	if stage == 1 and not str(selected[4]).is_empty():
 		text(preview, selected[4], 14, INK)
+	if stage == 1:
+		var jobs: Array = book.race_classes(available[index]).map(func(job: Array): return job[0])
+		text(preview, "Classes · " + ", ".join(jobs), 14, INK)
 	rule(preview, INK)
 	text(preview, selected[3], 15, INK)
 	if stage == 2 and not draft_race.is_empty():
@@ -826,7 +832,8 @@ func creation_gender(parent: VBoxContainer) -> void:
 func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
-	return [race[0], portrait_path(race[1], draft_gender), "%s  ·  +%d HP  ·  d%d recovery  ·  %d ft" % [bonus, ancestry[0], ancestry[1], ancestry[2]], race[4], ancestry[3]]
+	var choices := "+1 to any skill" if race[5] == "Any" else "+1 to a %s skill" % race[5]
+	return [race[0], portrait_path(race[1], draft_gender), "d%d Health  ·  %s\n%s  ·  %d ft" % [ancestry[1], bonus, choices, ancestry[2]], race[4], ancestry[3]]
 
 func origin_tile(parent: Container, label: String, path: String, selected: bool, callback: Callable) -> Button:
 	var tile := action(parent, "", callback, selected)
@@ -867,7 +874,8 @@ func screen_race() -> String:
 func add_race_backdrop(parent: Control, race: String, layer_name: String) -> TextureRect:
 	if race.is_empty():
 		return null
-	var path := "res://assets/race-backgrounds/%s.webp" % race.to_snake_case()
+	var art_name: String = {"Troll": "darkspear", "Taunka": "tauren", "Vrykul": "human"}.get(race, race.to_snake_case())
+	var path := "res://assets/race-backgrounds/%s.webp" % art_name
 	if texture(path) == null:
 		return null
 	var backdrop := picture(parent, path, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
@@ -1035,10 +1043,17 @@ func choose_faction(faction: String) -> void:
 	creation_step(1)
 
 func choose_race(race: Array) -> void:
+	if draft_race != race:
+		draft_racial_skill = ""
+		if not draft_class in book.race_classes(race):
+			draft_class = []
+			draft_kit = 0
 	draft_race = race
 	creation_step(2)
 
 func choose_class(job: Array) -> void:
+	if not job in book.race_classes(draft_race):
+		return
 	if draft_class != job:
 		draft_kit = 0
 	draft_class = job
@@ -1076,13 +1091,15 @@ func creation_stats(parent: VBoxContainer) -> void:
 		var plus := action(line, "+", adjust_stat.bind(stat, 1))
 		plus.custom_minimum_size.x = 44
 		plus.disabled = remaining_points() == 0
-	if draft_race[2] == "Any":
-		text(stat_card, "Human racial bonus", 15, SOFT)
-		select_option(stat_card, ChronicleScript.STATS, ChronicleScript.STATS.find(draft_bonus), func(i: int) -> void:
-			draft_bonus = ChronicleScript.STATS[i]
-			refresh(true))
+	var skills: Array = ["Choose a skill"]
+	skills.append_array(book.racial_skills(draft_race))
+	text(stat_card, "Ancestry training", 16, GOLD)
+	var picker := select_option(stat_card, skills, maxi(0, skills.find(draft_racial_skill)), func(index: int) -> void:
+		draft_racial_skill = skills[index] if index > 0 else ""
+		refresh(true))
+	picker.name = "AncestrySkill"
 	var next := action(stat_card, "Choose a starting location", creation_step.bind(4), true)
-	next.disabled = remaining_points() != 0
+	next.disabled = remaining_points() != 0 or draft_racial_skill.is_empty()
 	var totals := paper(sides[1])
 	var final_scores := scores.duplicate()
 	final_scores[bonus] += 1
@@ -1090,7 +1107,8 @@ func creation_stats(parent: VBoxContainer) -> void:
 	text(totals, "%s %s" % [draft_race[0], draft_class[0]], 28, INK, true)
 	text(totals, "Primary: %s\nSecondary: %s" % [draft_class[2], draft_class[3]], 16, INK)
 	rule(totals, INK)
-	text(totals, "%d starting health" % book.starting_health(final_scores, int(Rules.RACES.get(draft_race[0], Rules.RACES.Custom)[0])), 18, INK, true)
+	var ancestry: Array = Rules.RACES.get(draft_race[0], Rules.RACES.Custom)
+	text(totals, "%d starting health · d%d recovery" % [book.starting_health(final_scores, int(ancestry[0])), ancestry[1]], 18, INK, true)
 	text(totals, "Roll d20 and add the chosen stat for checks. Strength counts twice toward your starting health.", 15, INK)
 
 func creation_departure(parent: VBoxContainer) -> void:
@@ -1171,10 +1189,13 @@ func create_from_draft() -> void:
 	var trimmed := draft_name.strip_edges()
 	if trimmed.is_empty() or stage != 4:
 		return
+	if not draft_class in book.race_classes(draft_race) or not draft_racial_skill in book.racial_skills(draft_race):
+		creation_step(3)
+		return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
 	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
-		{"backstory": draft_backstory.left(4000), "kit": draft_kit})
+		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill})
 	stage = -1
 	open_zone(book.location)
 

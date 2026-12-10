@@ -97,6 +97,18 @@ func run() -> void:
 		for pose: Quaternion in shape.get("poses", []):
 			verify(pose.is_normalized(), "Dice landing poses must use normalized rotations")
 	tray.dismiss()
+	tray.motion = true
+	tray.show_preview()
+	var launched_die: RigidBody3D = tray.movers[0].die
+	var launched_from := launched_die.position
+	await create_timer(0.32).timeout
+	verify(not launched_die.freeze and launched_die.position.distance_to(launched_from) > 0.2,
+		"Dice must travel and fall while their rigid bodies are active")
+	await create_timer(1.05).timeout
+	verify(launched_die.freeze and is_equal_approx(absf(launched_die.quaternion.dot(tray.movers[0].pose)), 1.0),
+		"Physics dice must settle with the face selected by the rules")
+	tray.dismiss()
+	tray.motion = false
 	hub.go("Settings")
 	hub.settings_page("Dice")
 	await process_frame

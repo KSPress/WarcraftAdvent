@@ -5,6 +5,13 @@ signal rolled(sides: int, faces: Array, result: Dictionary)
 
 const RANDOM_RANGE := 0x100000000
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
+const SKILL_STATS := {
+	"Athletics": "Strength", "Intimidation": "Strength",
+	"Acrobatics": "Agility", "Sleight of Hand": "Agility", "Stealth": "Agility",
+	"Arcana": "Intellect", "History": "Intellect", "Investigation": "Intellect", "Nature": "Intellect", "Religion": "Intellect",
+	"Animal Handling": "Spirit", "Deception": "Spirit", "Insight": "Spirit", "Medicine": "Spirit",
+	"Perception": "Spirit", "Performance": "Spirit", "Persuasion": "Spirit", "Survival": "Spirit",
+}
 const DICE = [4, 6, 8, 10, 12, 20]
 const ROLLS = ["Normal", "Advantage", "Disadvantage"]
 const CATEGORIES = ["Melee", "Ranged", "Spell", "Engineering", "Skill", "Armor", "Gear"]
@@ -13,15 +20,18 @@ const RUNES = ["Blue", "Green", "Yellow", "Orange", "Purple", "White", "Red"]
 const RUNE_COLORS = ["#82baff", "#8de9a0", "#ffdc83", "#ffae6d", "#ce9cff", "#f7f3e8", "#ff8c7c"]
 const RACES = {
 	"Human": [8, 8, 30, "Versatile. Choose a second background."],
-	"Kul Tiran": [8, 8, 30, ""],
-	"Dwarf": [8, 8, 25, "Stoneform. Discuss resisting poison and disease with the GM."],
+	"Kul Tiran": [10, 10, 30, ""],
+	"Dwarf": [10, 10, 25, "Stoneform. Discuss resisting poison and disease with the GM."],
 	"Gnome": [6, 6, 25, "Inventive. Small size helps when working in tight spaces."],
 	"Night Elf": [8, 8, 30, "Shadowmeld. Find concealment when you can stay still."],
 	"High Elf": [8, 8, 30, "Arcane attunement. Sensitive to nearby magical effects."],
 	"Worgen": [10, 10, 30, "Claws. Gain a natural weapon."],
-	"Orc": [8, 8, 30, "Hardiness. Steady yourself against shock and intimidation."],
+	"Orc": [10, 10, 30, "Hardiness. Steady yourself against shock and intimidation."],
+	"Troll": [8, 8, 30, "Regeneration. Use your racial die when resting."],
 	"Darkspear": [8, 8, 30, "Regeneration. Use your racial die when resting."],
-	"Tauren": [10, 10, 30, "Powerful build. Discuss leverage and carrying with the GM."],
+	"Tauren": [12, 12, 30, "Powerful build. Discuss leverage and carrying with the GM."],
+	"Taunka": [12, 12, 30, ""],
+	"Vrykul": [10, 10, 30, ""],
 	"Forgotten": [8, 8, 30, "Echoes of life. Recall useful fragments of your former life with your GM."],
 	"Forsaken": [8, 8, 30, "Will of the Forsaken. Discuss resistance to fear and charm."],
 	"Blood Elf": [8, 8, 30, "Arcane attunement. Sensitive to nearby magical effects."],
