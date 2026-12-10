@@ -22,8 +22,14 @@ var pressed_slot := -1
 var pressed_at := 0
 var tooltip: PanelContainer
 var ghost: PanelContainer
+var reward_target: Button
+var reward_finger := -1
+var reward_point := Vector2.ZERO
+var reward_held := false
+var reward_serial := 0
 
 func reset() -> void:
+	cancel_reward()
 	clear_press()
 	targets.clear()
 	tabs.clear()
@@ -71,6 +77,12 @@ func press_from(index: int, point: Vector2, id: int) -> void:
 				show_tooltip(source, press))
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(reward_target):
+		if event is InputEventScreenDrag and event.index == reward_finger and event.position.distance_to(reward_point) > MOVE_THRESHOLD:
+			cancel_reward()
+		elif event is InputEventScreenTouch and event.index == reward_finger and not event.pressed:
+			reward_serial += 1
+			reward_finger = -1
 	if source < 0:
 		if event is InputEventScreenTouch and event.pressed:
 			hide_tooltip_now()
@@ -165,11 +177,41 @@ func show_tooltip(index: int, anchor: Vector2) -> void:
 	var actor: Dictionary = ui.book.hero()
 	if actor.is_empty() or index < 0 or index >= actor.bag.size():
 		return
-	hide_tooltip_now()
 	var item: Dictionary = ui.book.items.get(actor.bag[index].id, {})
+	show_item_tooltip(item, anchor)
+
+func register_reward(button: Button, item: Dictionary, tap: Callable) -> void:
+	button.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventScreenTouch and event.pressed:
+			cancel_reward()
+			reward_target = button
+			reward_finger = event.index
+			reward_point = button.get_global_transform_with_canvas() * event.position
+			var token := reward_serial
+			get_tree().create_timer(HOLD_TIME).timeout.connect(func() -> void:
+				if token == reward_serial and reward_finger >= 0 and is_instance_valid(reward_target):
+					reward_held = true
+					show_item_tooltip(item, reward_point))
+		elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+			cancel_reward())
+	button.pressed.connect(func() -> void:
+		if reward_target == button and reward_held:
+			cancel_reward()
+			return
+		tap.call())
+
+func cancel_reward() -> void:
+	reward_serial += 1
+	reward_target = null
+	reward_finger = -1
+	reward_held = false
+
+func show_item_tooltip(item: Dictionary, anchor: Vector2) -> void:
+	hide_tooltip_now()
 	if item.is_empty():
 		return
 	tooltip = PanelContainer.new()
+	tooltip.name = "ItemDetailsTooltip"
 	tooltip.z_index = 15
 	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tooltip.add_theme_stylebox_override("panel", ui.box(Color("#26180efa"), ui.item_color(item, true), 6, 2, 12))

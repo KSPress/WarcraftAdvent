@@ -117,6 +117,7 @@ var surface: Control
 var scroll: ScrollContainer
 var toast: Label
 var audio: AudioStreamPlayer
+var voice_request: HTTPRequest
 var dice_tray: Control
 var dice_palette := "Faction colors"
 var custom_dice_colors: Array[Color] = [DICE_PALETTES.Alliance[0], DICE_PALETTES.Alliance[1]]
@@ -154,6 +155,12 @@ func _ready() -> void:
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	audio.finished.connect(_audio_finished)
+	if OS.has_feature("hosted_preview"):
+		voice_request = HTTPRequest.new()
+		voice_request.timeout = 15
+		voice_request.body_size_limit = 8 * 1024 * 1024
+		add_child(voice_request)
+		voice_request.request_completed.connect(hosted_voice_loaded)
 	get_viewport().size_changed.connect(_resize)
 	_build()
 
@@ -1293,11 +1300,19 @@ func visible_contact(npc: Dictionary) -> bool:
 	return book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
 
 func contact_quest_marker(npc: Dictionary) -> String:
-	if npc.end.any(func(id: Variant) -> bool: return book.quest_state(id) == "Ready"):
+	if npc.end.any(func(id: Variant) -> bool: return quest_display_status(str(int(id))) == "Ready"):
 		return "?"
 	if npc.start.any(func(id: Variant) -> bool: return book.quest_block(str(int(id))).is_empty()):
 		return "!"
+	if npc.end.any(func(id: Variant) -> bool: return book.quest_state(id) == "Active"):
+		return "silver"
 	return ""
+
+func quest_display_status(id: String) -> String:
+	var status := book.quest_state(id)
+	if status == "Active" and book.objectives_met(id):
+		return "Ready"
+	return status if not status.is_empty() else "Available"
 
 func zone_screen(parent: VBoxContainer) -> void:
 	var zone: Dictionary = book.zones[zone_id]
@@ -1378,12 +1393,18 @@ func active_quest_contacts(npcs: Array) -> Array:
 func active_zone_quests(parent: VBoxContainer, npcs: Array) -> void:
 	text(parent, "Quest givers & journal", 24, GOLD, true)
 	var entries := zone_list(parent)
+	text(entries, "Local quest contacts", 18, GOLD, true)
 	for npc: Dictionary in npcs:
 		if not visible_contact(npc):
 			continue
 		var marker := contact_quest_marker(npc)
 		if not marker.is_empty():
-			action(entries, marker + "   " + npc.name, open_contact.bind(npc), marker == "?").alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var button := action(entries, ("?" if marker == "silver" else marker) + "   " + npc.name, open_contact.bind(npc), marker == "?")
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if marker == "silver":
+				button.add_theme_color_override("font_color", Color("#bec5d4"))
+				button.tooltip_text = "Quest in progress"
+	text(entries, "Your quests here", 18, GOLD, true)
 	var count := 0
 	for id in book.journal:
 		var record: Dictionary = book.journal[id]
@@ -1563,16 +1584,19 @@ func contact_screen(parent: VBoxContainer) -> void:
 	var board := wood(split[1])
 	text(board, "Quests", 25, GOLD, true)
 	var count := 0
-	for id in contact.start:
+	var listed := {}
+	for id in contact.start + contact.end:
+		if listed.has(id):
+			continue
+		listed[id] = true
 		var quest: Dictionary = book.quests.get(str(int(id)), {})
-		if not quest.is_empty() and can_see_quest(quest) and book.quest_state(id) != "Completed":
-			quest_link(board, quest, "?   " if book.quest_state(id) == "Ready" and contact.end.has(id) else "!   " if book.quest_state(id).is_empty() else "")
-			count += 1
-	for id in contact.end:
-		var key := str(int(id))
-		if not contact.start.has(id) and book.quest_state(id) in ["Active", "Ready"]:
-			quest_link(board, book.quests[key], "?   ")
-			count += 1
+		var status := book.quest_state(id)
+		if quest.is_empty() or status == "Completed":
+			continue
+		if status.is_empty() and (not contact.start.has(id) or not can_see_quest(quest)):
+			continue
+		quest_link(board, quest)
+		count += 1
 	if not count:
 		text(board, "No quests available from this contact.", 15, SOFT)
 	if str(contact.role).contains("Trainer") and not book.hero().is_empty():
@@ -1602,12 +1626,59 @@ func can_see_quest(quest: Dictionary) -> bool:
 	var id := str(int(quest.id))
 	return book.journal.has(id) or (book.hero().is_empty() and not quest.get("disabled", false)) or book.quest_block(id).is_empty()
 
-func quest_link(parent: Node, quest: Dictionary, marker: String = "") -> void:
+func quest_link(parent: Node, quest: Dictionary) -> void:
 	var id := str(int(quest.id))
-	var entry: Dictionary = book.journal.get(id, {})
-	var mark := str(entry.state) if not entry.is_empty() else ("VoiceOver" if "accept" in quest.voice else "")
-	var button := action(parent, marker + quest.title + ("   ·   " + mark if not mark.is_empty() else ""), open_quest.bind(id), entry.get("state") == "Ready")
+	var status := quest_display_status(id)
+	var marker: String = {"Available": "!", "Ready": "?", "Active": "?", "Completed": "✓"}.get(status, "")
+	var line := row(parent, 6)
+	var status_mark := text(line, marker, 24, Color("#bec5d4") if status == "Active" else GOLD, true)
+	status_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status_mark.tooltip_text = {"Active": "In progress", "Ready": "Ready to turn in"}.get(status, status)
+	status_mark.mouse_filter = Control.MOUSE_FILTER_PASS
+	var title: String = quest.title
+	if contact.is_empty():
+		var giver := quest_giver(quest)
+		if not giver.is_empty():
+			title += "\nFrom " + giver
+	var button := action(line, title, open_quest.bind(id), status == "Ready")
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.accessibility_name = quest.title + ", " + status_mark.tooltip_text
+	quest_voice_button(line, quest, quest_phase(quest, status))
+
+func quest_giver(quest: Dictionary) -> String:
+	var record: Dictionary = book.journal.get(str(int(quest.id)), {})
+	return str(record.get("giver", first_contact_name(quest.get("from", []))))
+
+func first_contact_name(contacts: Array) -> String:
+	return "" if contacts.is_empty() else str(contacts[0])
+
+func quest_phase(quest: Dictionary, status: String) -> String:
+	if status == "Available":
+		return "accept"
+	if status == "Completed" or (status == "Ready" and at_quest_contact(quest, "end")):
+		return "complete"
+	return "progress"
+
+func quest_voice_button(parent: Node, quest: Dictionary, phase: String) -> bool:
+	var clip := voice_clip(quest, phase)
+	var label := "Play quest voice"
+	if clip.is_empty() and phase != "accept":
+		clip = voice_clip(quest, "accept")
+		label = "Play original offer"
+	if clip.is_empty():
+		return false
+	if playing == clip:
+		label = "Stop quest voice"
+	var button := action(parent, "", toggle_voice.bind(clip), playing == clip, "res://assets/ui/quest-speaker.svg")
+	button.name = "QuestVoice"
+	button.custom_minimum_size = Vector2(46, 44)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.accessibility_name = label
+	button.tooltip_text = label
+	button.disabled = not book.audio_enabled
+	return true
 
 func journal(parent: VBoxContainer) -> void:
 	var header := wood(parent)
@@ -1672,6 +1743,8 @@ func open_quest(id: String) -> void:
 		return
 	if quest_id != id and not playing.is_empty():
 		audio.stop()
+		if voice_request:
+			voice_request.cancel_request()
 		playing = ""
 	quest_id = id
 	reward_choice = -1
@@ -1706,31 +1779,36 @@ func quest_page(parent: VBoxContainer) -> void:
 	action(bar, "‹  " + ("Journal" if tab == "Journal" else "Quest board" if contact.is_empty() else str(contact.name)), func() -> void:
 		quest_id = ""
 		refresh())
-	var phase := "accept" if status == "Available" else "complete" if status == "Completed" else "progress"
-	var speaker: String = contact.get("name", entry.get("completion_speaker", " / ".join(quest.from if phase == "accept" else quest.to)))
+	var display := quest_display_status(quest_id)
+	var phase := quest_phase(quest, display)
+	var speaker: String = contact.get("name", entry.get("completion_speaker", quest_giver(quest) if phase == "accept" else first_contact_name(quest.to)))
 	var shown_status := "Locked" if status == "Available" and not book.quest_block(quest_id).is_empty() else status
 	var crest := row(title, 10)
-	text(crest, "!" if shown_status == "Available" else "?" if status == "Ready" else "✓" if status == "Completed" else "◇", 35, GOLD, true)
-	heading(column(crest, 2), quest.title, shown_status + ("   ·   " + speaker if not speaker.is_empty() else ""))
+	text(crest, "!" if shown_status == "Available" else "✓" if status == "Completed" else "?" if status in ["Active", "Ready"] else "◇",
+		35, Color("#bec5d4") if display == "Active" else GOLD, true)
+	heading(column(crest, 2), quest.title, "Ready to turn in" if display == "Ready" else "In progress" if status == "Active" else shown_status)
+	if not contact.is_empty():
+		text(title, ("Speaking with " if book.location == zone_id else "Contact · ") + str(contact.name) + " · " + zone_name(zone_id), 15, CREAM)
+	elif not speaker.is_empty():
+		text(title, "Quest log · " + speaker, 15, SOFT)
 	var split := half(parent, true)
 	var letter := paper(split[0])
-	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Quest complete"}[phase], 26, INK, true)
+	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Turn-in dialogue"}[phase], 26, INK, true)
 	rule(letter, INK)
 	var source: String = quest.get({"accept": "dialogue", "progress": "progress", "complete": "finish"}[phase], "")
 	if source.is_empty() and phase == "accept":
 		source = quest.brief
 	text(letter, ChronicleScript.dialogue(source, book.hero()), 17, INK)
 	var actions := flow(letter)
-	var clip := voice_clip(quest, phase)
-	if not clip.is_empty():
-		var player := action(actions, "Stop voice" if playing == clip else {"accept": "Play quest voice", "progress": "Play progress voice", "complete": "Play turn-in voice"}[phase], toggle_voice.bind(clip), true)
-		player.disabled = not book.audio_enabled
-	elif not source.is_empty():
+	if not quest_voice_button(actions, quest, phase) and not source.is_empty():
 		text(actions, "VoiceOver unavailable for this dialogue.", 13, INK)
 	var board := wood(split[1])
 	text(board, "Objectives", 26, GOLD, true)
 	if not str(quest.brief).is_empty():
 		text(board, ChronicleScript.dialogue(quest.brief, book.hero()), 15)
+	var giver := quest_giver(quest)
+	if not giver.is_empty():
+		text(board, "Given by " + giver, 14, SOFT)
 	if not quest.to.is_empty():
 		text(board, "Return to " + " / ".join(quest.to), 14, SOFT)
 	if not entry.is_empty():
@@ -1749,6 +1827,8 @@ func quest_page(parent: VBoxContainer) -> void:
 				plus.disabled = quest_progress_value(entry, index) >= int(objective[1])
 	rule(board)
 	text(board, "Rewards", 26, GOLD, true)
+	if not quest.rewards.is_empty() or not quest.choices.is_empty():
+		text(board, "Hold a reward to view item details.", 13, SOFT)
 	var rewards: Array = entry.get("reward_items", quest.rewards) if status == "Completed" else quest.rewards
 	for reward in rewards:
 		reward_line(board, reward, -1)
@@ -1829,24 +1909,20 @@ func reward_line(parent: Node, reward: Array, index: int) -> void:
 	if item.is_empty():
 		return
 	var title := "%s ×%d" % [item.name, reward[1]]
-	if index >= 0 and book.journal.get(quest_id, {}).get("state", "") == "Ready":
-		var button := action(parent, title, choose_reward.bind(index), reward_choice == index, icon_path(item.icon))
-		button.tooltip_text = item_tooltip(item)
-	else:
-		var line := row(parent, 8)
-		picture(line, icon_path(item.icon), Vector2(31, 31))
-		var label := text(line, title, 14, item_color(item, true))
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.tooltip_text = item_tooltip(item)
-		label.mouse_filter = Control.MOUSE_FILTER_STOP
+	var selectable: bool = index >= 0 and book.journal.get(quest_id, {}).get("state", "") == "Ready"
+	var button := action(parent, title, Callable(), selectable and reward_choice == index, icon_path(item.icon))
+	button.name = "QuestReward"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.tooltip_text = item_tooltip(item)
+	button.add_theme_color_override("font_color", item_color(item, true))
+	var inspect := func() -> void: bag_input.show_item_tooltip(item, button.get_global_rect().end)
+	bag_input.register_reward(button, item, choose_reward.bind(index) if selectable else inspect)
 
 func choose_reward(index: int) -> void:
 	reward_choice = index
 	refresh(true)
 
 func voice_clip(quest: Dictionary, phase: String) -> String:
-	if OS.has_feature("hosted_preview"):
-		return ""
 	var variants: Dictionary = quest.get("voices", {}).get(phase, {})
 	if variants.is_empty():
 		return "%d-%s" % [int(quest.id), phase] if phase in quest.get("voice", []) else ""
@@ -1869,6 +1945,8 @@ func toggle_voice(clip: String) -> void:
 		return
 	if playing == clip:
 		audio.stop()
+		if voice_request:
+			voice_request.cancel_request()
 		playing = ""
 	else:
 		if not play_clip(clip):
@@ -1880,11 +1958,31 @@ func play_clip(clip: String) -> bool:
 		return false
 	var recording := quest_audio(clip)
 	if recording == null:
-		return false
+		if not voice_request:
+			return false
+		voice_request.cancel_request()
+		var origin: String = JavaScriptBridge.eval("window.location.origin")
+		if voice_request.request(origin + "/quest-voice/" + clip.uri_encode() + ".mp3") != OK:
+			return false
+		audio.stop()
+		playing = clip
+		return true
 	audio.stream = recording
 	audio.play()
 	playing = clip
 	return true
+
+func hosted_voice_loaded(result: int, response: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if playing.is_empty():
+		return
+	var recording := AudioStreamMP3.load_from_buffer(body) if result == HTTPRequest.RESULT_SUCCESS and response == 200 else null
+	if recording:
+		audio.stream = recording
+		audio.play()
+	else:
+		playing = ""
+		book.notice = "This voice recording could not be loaded."
+		refresh(true)
 
 func quest_audio(clip: String) -> AudioStream:
 	if voice_archive == null and FileAccess.file_exists("res://assets/quest_voice.zip"):
@@ -1917,8 +2015,10 @@ func progress_quest(index: int, delta: int) -> void:
 func accept_quest() -> void:
 	var quest: Dictionary = book.quests[quest_id]
 	if (at_quest_contact(quest, "start") or book.has_quest_offer_item(quest)) and book.accept(quest_id):
-		if not contact.is_empty():
+		if at_quest_contact(quest, "start"):
 			book.meet(contact)
+			book.journal[quest_id].giver = contact.name
+			book.save()
 		book.notice = "Quest added to the party journal."
 	refresh(true)
 

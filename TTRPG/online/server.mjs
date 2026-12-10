@@ -71,8 +71,9 @@ function activeHero(snapshot) {
   return actor ? { name: string(actor.name, 64), race: string(actor.race, 32), class: string(actor.class, 32) } : {};
 }
 
-export async function createGameHost({ database, web, origins = [], trustTunnel = false }) {
+export async function createGameHost({ database, web, voices, origins = [], trustTunnel = false }) {
   const publicRoot = web ? await realpath(web) : "";
+  const voiceRoot = voices ? await realpath(voices) : "";
   const databaseDirectory = dirname(resolve(database));
   await mkdir(databaseDirectory, { recursive: true });
   const storage = resolve(await realpath(databaseDirectory), basename(database));
@@ -350,12 +351,32 @@ export async function createGameHost({ database, web, origins = [], trustTunnel 
     }
   }
 
+  async function questVoice(request, response, path) {
+    const match = /^\/quest-voice\/([a-z0-9_-]{1,120}\.mp3)$/i.exec(path);
+    if (!voiceRoot || !match || !["GET", "HEAD"].includes(request.method)) fail(404, "Recording not found.");
+    const filename = await realpath(resolve(voiceRoot, match[1])).catch(() => "");
+    if (!filename.startsWith(voiceRoot + sep)) fail(404, "Recording not found.");
+    const file = await stat(filename);
+    if (!file.isFile()) fail(404, "Recording not found.");
+    response.writeHead(200, {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": file.size,
+      "Cache-Control": "public, max-age=86400",
+    });
+    if (request.method === "HEAD") return response.end();
+    const stream = createReadStream(filename);
+    stream.on("error", () => response.destroy());
+    response.once("close", () => stream.destroy());
+    stream.pipe(response);
+  }
+
   const server = createServer({ requestTimeout: 30000, headersTimeout: 10000 }, async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
     try {
       const path = new URL(request.url, "http://localhost").pathname;
       if (path.startsWith("/api/")) await api(request, response, path);
+      else if (path.startsWith("/quest-voice/")) await questVoice(request, response, path);
       else await files(request, response, path);
     } catch (error) {
       if (response.headersSent) return response.destroy();
@@ -372,6 +393,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const web = process.env.WA_WEB_ROOT ?? "TTRPG/builds/online-web";
   const port = Number(process.env.WA_ONLINE_PORT ?? 8790);
   const origins = (process.env.WA_BROWSER_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
-  const server = await createGameHost({ database, web, origins, trustTunnel: process.env.WA_TRUST_TUNNEL === "1" });
+  const voices = process.env.WA_QUEST_VOICE_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), "../assets/voice");
+  const server = await createGameHost({ database, web, voices, origins, trustTunnel: process.env.WA_TRUST_TUNNEL === "1" });
   server.listen(port, "127.0.0.1", () => console.log("Warcraft Adventures host listening at http://127.0.0.1:" + port));
 }

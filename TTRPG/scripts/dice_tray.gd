@@ -2,8 +2,8 @@ extends Control
 
 const Models := preload("res://scripts/dice_models.gd")
 const PAGE_SIZE := 6
-const PHYSICS_TIME := 0.85
-const SETTLE_TIME := 0.36
+const PHYSICS_TIME := 0.53
+const SETTLE_TIME := 0.62
 
 var models := Models.new()
 var visual_random := RandomNumberGenerator.new()
@@ -234,7 +234,7 @@ func render_page(animated: bool) -> void:
 		else:
 			die.position = landing_spot
 			die.quaternion = pose
-		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose})
+		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose, "sides": record.x})
 	var pages := ceili(float(dice.size()) / PAGE_SIZE)
 	navigation.text = "%d / %d" % [page + 1, pages]
 	previous.visible = pages > 1
@@ -247,7 +247,7 @@ func render_page(animated: bool) -> void:
 		animation = create_tween()
 		animation.tween_method(update_shadows, 0.0, 1.0, PHYSICS_TIME)
 		animation.tween_callback(begin_settle)
-		animation.tween_method(settle, 0.0, 1.0, SETTLE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		animation.tween_method(settle, 0.0, 1.0, SETTLE_TIME)
 		animation.tween_callback(reveal)
 	else:
 		update_shadows(1.0)
@@ -264,15 +264,26 @@ func update_shadows(_progress: float) -> void:
 func begin_settle() -> void:
 	for move: Dictionary in movers:
 		var die: RigidBody3D = move.die
-		die.freeze = true
+		move.exit_spin = die.angular_velocity.limit_length(16.0)
 		move.from_position = die.position
 		move.from_pose = die.quaternion.normalized()
+		die.freeze = true
 
 func settle(progress: float) -> void:
 	for move: Dictionary in movers:
 		var die: RigidBody3D = move.die
-		die.position = move.from_position.lerp(move.spot, progress)
-		die.quaternion = move.from_pose.slerp(move.pose, progress)
+		var fall := smoothstep(0.0, 1.0, progress)
+		var steer := smoothstep(0.04, 0.84, progress)
+		var spin: Vector3 = move.exit_spin
+		var carried: Quaternion = move.from_pose
+		if spin.length_squared() > 0.001:
+			carried = Quaternion(spin.normalized(), spin.length() * progress * 0.28) * carried
+		die.quaternion = carried.slerp(move.pose, steer)
+		var position: Vector3 = move.from_position.lerp(move.spot, fall)
+		var shape: Dictionary = models.shapes[move.sides]
+		var floor := models.rest_height(shape, die.quaternion)
+		position.y = maxf(position.y, floor) + 0.55 * sin(PI * progress)
+		die.position = position
 	update_shadows(progress)
 
 func reveal() -> void:

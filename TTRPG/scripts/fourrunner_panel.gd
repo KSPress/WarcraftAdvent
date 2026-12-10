@@ -12,7 +12,7 @@ const RULEBOOK = {
 	"Combat": ["The weapon dice are the attack. Roll each weapon die again whenever it lands on its maximum. A critical bypasses dodge and armor. Only heroic or named combatants can crit; resolve minions individually.",
 		"Defend using armor or dodge, once per hit. Armor sums the reduction dice from all equipped pieces. Dodge succeeds when your d20 lands within incoming damage ± Agility, bounded by 1 and 20.",
 		"Melee is adjacent. A thrown melee weapon uses its own dice and must be retrieved. Compare short, medium, and long ranged weapons as the encounter calls for them."],
-	"Turns and recovery": ["A combatant usually gets two actions. A downed combatant has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures are fatal. A hit while down counts as a failure.",
+	"Turns and recovery": ["A combatant usually gets two actions. A downed combatant has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures mark the character as fallen. The table decides what happens next. A hit while down counts as a failure.",
 		"A rest heals with your racial die and resets signature use. Full treatment is a dedicated healing tool.",
 		"The opener rolls Agility if one side initiates; that side acts first. When both sides square off, everyone rolls. Companions follow their handlers."],
 	"Training and inventory": ["Personal skills are gated by their stat tiers. At an expert, train for 100 silver per tier. Descriptions resolve range and dice formulas using your current stat.",
@@ -30,6 +30,7 @@ var incoming := 10
 var incoming_critical := false
 var incoming_attacker := ""
 var incoming_melee := true
+var last_defense := {}
 var search := ""
 var category := 0
 var source := 1
@@ -248,6 +249,16 @@ func health(parent: VBoxContainer, actor: Dictionary) -> void:
 		var moves: HFlowContainer = ui.flow(down)
 		ui.action(moves, "Death save", death_roll.bind(actor), true).disabled = actor.door.failures >= 3
 		ui.action(moves, "Stabilize", stabilize.bind(actor)).disabled = actor.door.failures >= 3
+		if actor.door.failures >= 3:
+			ui.text(down, "Decide what happened at the table. Resume play to clear the saves and return at 1 health.", 14, ui.SOFT)
+			ui.action(moves, "Resume play", resume_fallen.bind(actor), true)
+
+func resume_fallen(actor: Dictionary) -> void:
+	if int(actor.door.failures) < 3:
+		return
+	actor.door = Rules.empty_door()
+	actor.hp = 1
+	report("%s resumes play at 1 health." % actor.name)
 
 func adjust_actor(actor: Dictionary, amount: int) -> void:
 	Rules.adjust_hp(actor, amount, book.max_health(actor))
@@ -369,9 +380,34 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 		parent.add_child(melee)
 		melee.toggled.connect(func(value: bool) -> void: incoming_melee = value)
 	var actions: HFlowContainer = ui.flow(parent, 5)
-	ui.action(actions, "Roll Dodge", take_hit.bind(actor, "Dodge"), true)
-	ui.action(actions, "Apply armor reduction" if armor.dice.is_empty() else "Roll Armor", take_hit.bind(actor, "Armor")).disabled = armor.formula == "0"
-	ui.action(actions, "Take full hit", take_hit.bind(actor, "None"))
+	var fallen: bool = actor.door.failures >= 3
+	ui.action(actions, "Preview dodge", preview_dodge.bind(actor))
+	ui.action(actions, "Roll dodge & apply hit", take_hit.bind(actor, "Dodge"), true).disabled = fallen
+	ui.action(actions, "Apply armor reduction" if armor.dice.is_empty() else "Roll Armor", take_hit.bind(actor, "Armor")).disabled = fallen or armor.formula == "0"
+	ui.action(actions, "Take full hit", take_hit.bind(actor, "None")).disabled = fallen
+	if can_undo_defense(actor):
+		ui.action(actions, "Undo last hit", undo_defense.bind(actor))
+
+func preview_dodge(actor: Dictionary) -> void:
+	var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+	var roll: Dictionary = book.rules.check(0, roll_mode)
+	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker))
+	var verdict := "critical bypass" if incoming_critical else "would dodge" if raw >= band.x and raw <= band.y else "would be hit"
+	book.notice = "Dodge preview · %d vs %d–%d · %s" % [raw, band.x, band.y, verdict]
+	refresh()
+
+func can_undo_defense(actor: Dictionary) -> bool:
+	return last_defense.get("actor") == actor.identity and book.party == last_defense.get("after") and book.roll_log == last_defense.get("log")
+
+func undo_defense(actor: Dictionary) -> void:
+	if not can_undo_defense(actor):
+		return
+	book.party = last_defense.before
+	book.roll_log = last_defense.previous_log
+	last_defense.clear()
+	book.notice = "Last hit undone."
+	book.save()
+	refresh()
 
 func armor_details(armor: Dictionary) -> void:
 	var details := AcceptDialog.new()
@@ -384,6 +420,10 @@ func armor_details(armor: Dictionary) -> void:
 	details.popup_centered(Vector2i(mini(int(ui.size.x) - 28, 395), 140))
 
 func take_hit(actor: Dictionary, defense: String) -> void:
+	if int(actor.door.failures) >= 3:
+		return
+	var before: Array = book.party.duplicate(true)
+	var previous_log: Array = book.roll_log.duplicate(true)
 	var applied := incoming
 	var attacker: Dictionary = book.actor_by_id(incoming_attacker)
 	var result_text := "unmitigated"
@@ -416,6 +456,8 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 	if not dodged:
 		Kit.hit_received(book, actor, attacker, incoming_melee, applied)
 	report("%s takes %d / %d · %s" % [actor.name, applied, incoming, result_text])
+	last_defense = {"actor": actor.identity, "before": before, "after": book.party.duplicate(true),
+		"previous_log": previous_log, "log": book.roll_log.duplicate(true)}
 
 func roll_armor(actor: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	var pool: Dictionary = book.armor_pool(actor, attacker)
