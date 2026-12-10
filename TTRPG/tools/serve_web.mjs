@@ -17,6 +17,10 @@ const mime = {
 
 createServer(async (request, response) => {
   try {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, {Allow: "GET, HEAD"}).end();
+      return;
+    }
     const path = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
     const filename = resolve(web, "." + (path === "/" ? "/index.html" : path));
     if (!filename.startsWith(web + sep)) {
@@ -33,7 +37,14 @@ createServer(async (request, response) => {
       "Content-Length": file.size,
       "Cache-Control": "no-cache",
     });
-    createReadStream(filename).on("error", () => response.destroy()).pipe(response);
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+    const stream = createReadStream(filename);
+    stream.on("error", () => response.destroy());
+    response.once("close", () => stream.destroy());
+    stream.pipe(response);
   } catch {
     response.writeHead(404).end();
   }

@@ -15,7 +15,7 @@ for (const required of ["index.html", "index.pck", "index.wasm"]) {
   if (!files.includes(required)) throw new Error("Missing Godot Web export file " + required);
 }
 const digest = createHash("sha256");
-digest.update("chunked-pack-v1");
+digest.update("chunked-assets-v3");
 for (const name of files.sort()) {
   digest.update(name);
   for await (const chunk of createReadStream(join(output, name))) digest.update(chunk);
@@ -30,13 +30,30 @@ const scope = self.registration.scope;
 const prefix = "warcraft-adventures:" + scope + ":";
 const cacheName = prefix + version;
 const urlOf = (name) => new URL(name, scope).href;
-const pack = "index.pck";
+const streamedFiles = ["index.pck", "index.wasm"];
 const partSize = 8 * 1024 * 1024;
-const partUrl = (index) => urlOf(".__warcraft_pack__/" + index);
+const partUrl = (name, index) => urlOf(".__warcraft_assets__/" + name + "/" + index);
 
-async function cachePack(cache) {
-  const response = await fetch(new Request(urlOf(pack), {cache: "reload"}));
-  if (!response.ok || !response.body) throw new Error("Could not download the offline game data");
+async function cacheFile(cache, name) {
+  const url = urlOf(name);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, {cache: "reload"});
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      await cache.put(url, new Response(await response.arrayBuffer(), {
+        headers: {"Content-Type": response.headers.get("Content-Type")},
+      }));
+      return;
+    } catch (error) {
+      if (attempt === 3) throw new Error("Could not cache " + name + ": " + error);
+      await new Promise(resolve => setTimeout(resolve, attempt * 250));
+    }
+  }
+}
+
+async function cacheStream(cache, name) {
+  const response = await fetch(urlOf(name), {cache: "reload"});
+  if (!response.ok || !response.body) throw new Error("Could not download " + name + " for offline play");
   const reader = response.body.getReader();
   let part = new Uint8Array(partSize);
   let filled = 0;
@@ -52,20 +69,22 @@ async function cachePack(cache) {
       filled += amount;
       offset += amount;
       if (filled === partSize) {
-        await cache.put(partUrl(parts++), new Response(part));
+        await cache.put(partUrl(name, parts++), new Response(part));
         part = new Uint8Array(partSize);
         filled = 0;
       }
     }
   }
-  if (filled) await cache.put(partUrl(parts++), new Response(part.subarray(0, filled)));
+  if (filled) await cache.put(partUrl(name, parts++), new Response(part.subarray(0, filled)));
   const expected = Number(response.headers.get("Content-Length"));
-  if (!parts || (expected && expected !== size)) throw new Error("Incomplete offline game data");
-  await cache.put(urlOf(pack), new Response(JSON.stringify({parts, size})));
+  if (!parts || (expected && expected !== size)) throw new Error("Incomplete offline asset " + name);
+  await cache.put(urlOf(name), new Response(JSON.stringify({
+    parts, size, type: response.headers.get("Content-Type"),
+  })));
 }
 
-async function cachedPack(cache, marker) {
-  const {parts, size} = await marker.json();
+async function cachedStream(cache, name, marker) {
+  const {parts, size, type} = await marker.json();
   let next = 0;
   const body = new ReadableStream({
     async pull(controller) {
@@ -73,20 +92,22 @@ async function cachedPack(cache, marker) {
         controller.close();
         return;
       }
-      const response = await cache.match(partUrl(next++));
-      if (!response) throw new Error("An offline game data part is missing");
+      const response = await cache.match(partUrl(name, next++));
+      if (!response) throw new Error("An offline asset part is missing for " + name);
       controller.enqueue(new Uint8Array(await response.arrayBuffer()));
     },
   });
-  return new Response(body, {headers: {"Content-Type": "application/octet-stream", "Content-Length": String(size)}});
+  return new Response(body, {headers: {"Content-Type": type, "Content-Length": String(size)}});
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     try {
-      await cache.addAll(files.filter(name => name !== pack).map(name => new Request(urlOf(name), {cache: "reload"})));
-      await cachePack(cache);
+      for (const name of files) {
+        if (streamedFiles.includes(name)) await cacheStream(cache, name);
+        else await cacheFile(cache, name);
+      }
       await self.skipWaiting();
     } catch (error) {
       await caches.delete(cacheName);
@@ -113,11 +134,9 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     const response = await cache.match(urlOf(name));
-    if (response) return name === pack ? cachedPack(cache, response) : response;
+    if (response) return streamedFiles.includes(name) ? cachedStream(cache, name, response) : response;
     try {
-      const fetched = await fetch(event.request);
-      if (fetched.ok && name !== pack) await cache.put(urlOf(name), fetched.clone());
-      return fetched;
+      return await fetch(event.request);
     } catch (error) {
       if (event.request.mode === "navigate") {
         const offline = await cache.match(urlOf("index.offline.html"));
