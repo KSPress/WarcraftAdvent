@@ -16,8 +16,8 @@ func run() -> void:
 	var host := OS.get_environment("WA_TEST_HOST")
 	var account := "client_" + str(Time.get_ticks_usec())
 	const PASSWORD := "local-fixture-123!"
-	hub.book.create_hero("Offline Bruni", "Alliance", hub.book.origins.Alliance[0], hub.book.origins.classes[0],
-		{"Strength": 3, "Intellect": 0, "Spirit": 0, "Agility": 1}, "9")
+	(await hub.book.create_hero("Offline Bruni", "Alliance", hub.book.origins.Alliance[0], hub.book.origins.classes[0],
+		{"Strength": 3, "Intellect": 0, "Spirit": 0, "Agility": 1}, "9"))
 	hub.go("Online")
 	await hub.online.login(host, account, PASSWORD, true)
 	expect(not hub.online.token.is_empty() and hub.book.party.is_empty(), "The online account must start with its own empty chronicle.")

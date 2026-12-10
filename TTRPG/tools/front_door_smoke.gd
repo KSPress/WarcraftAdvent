@@ -110,8 +110,8 @@ func run() -> void:
 		"Ancestry training must add one to that skill check only")
 	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
 		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
-	book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],
-		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519")
+	(await book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],
+		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519"))
 	book.add_companion("Wolf", "Beast", first.identity)
 	hub.front.open_roster()
 	hub.front.choose_member(first.identity)

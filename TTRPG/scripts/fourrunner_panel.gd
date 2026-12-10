@@ -209,7 +209,7 @@ func sheet(parent: VBoxContainer) -> void:
 	ui.text(details, actor.feature, 14, ui.SOFT)
 	entry(details, "Signature skill", actor, "signature")
 	entry(details, "Signature notes", actor, "signature_notes")
-	ui.action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
+	ui.dice_action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
 	backgrounds(details, actor)
 	notes_field(details, "Backstory & character notes", actor, "actor_notes")
 	var training: VBoxContainer = ui.wood(sides[1])
@@ -232,7 +232,7 @@ func health(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(line, "%d / %d health" % [actor.hp, max_health], 20, ui.GOLD, true)
 	ui.action(line, "− HP", adjust_actor.bind(actor, -1))
 	ui.action(line, "+ HP", adjust_actor.bind(actor, 1))
-	ui.action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3
+	ui.dice_action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3
 	ui.action(line, "Full treatment", adjust_actor.bind(actor, max_health)).disabled = actor.door.failures >= 3
 	var hp := ProgressBar.new()
 	hp.max_value = maxi(1, max_health)
@@ -247,7 +247,7 @@ func health(parent: VBoxContainer, actor: Dictionary) -> void:
 		ui.text(down, "Fallen" if actor.door.failures >= 3 else "Death’s Door · 1 action", 20, Color("#ffc1ae"), true)
 		ui.text(down, "%d / 3 successes   ·   %d / 3 failures" % [actor.door.successes, actor.door.failures], 15, ui.CREAM)
 		var moves: HFlowContainer = ui.flow(down)
-		ui.action(moves, "Death save", death_roll.bind(actor), true).disabled = actor.door.failures >= 3
+		ui.dice_action(moves, "Death save", death_roll.bind(actor), true).disabled = actor.door.failures >= 3
 		ui.action(moves, "Stabilize", stabilize.bind(actor)).disabled = actor.door.failures >= 3
 		if actor.door.failures >= 3:
 			ui.text(down, "Decide what happened at the table. Resume play to clear the saves and return at 1 health.", 14, ui.SOFT)
@@ -266,7 +266,7 @@ func adjust_actor(actor: Dictionary, amount: int) -> void:
 	refresh()
 
 func rest(actor: Dictionary) -> void:
-	var result := Kit.rest(book, actor)
+	var result := (await Kit.rest(book, actor))
 	book.expire_supplies(actor)
 	var before := int(actor.hp)
 	Rules.adjust_hp(actor, result, book.max_health(actor))
@@ -282,7 +282,7 @@ func death_roll(actor: Dictionary) -> void:
 			refresh()
 			return
 		book.encounter.spent = 1
-	var raw: int = book.rules.check(0).raw
+	var raw: int = (await book.rules.check(0)).raw
 	report("%s · Death’s Door d20 (%d) · %s" % [actor.name, raw, Rules.death_save(actor, raw)])
 
 func stabilize(actor: Dictionary) -> void:
@@ -292,20 +292,21 @@ func stabilize(actor: Dictionary) -> void:
 
 func checks(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Checks & dice", 23, ui.GOLD, true)
+	ui.text(parent, "Hold a roll to choose advantage or disadvantage.", 14, ui.SOFT)
 	var choices: HBoxContainer = ui.row(parent, 5)
 	ui.select_option(choices, Rules.ROLLS, roll_mode, func(index: int) -> void: roll_mode = index)
 	ui.select_option(choices, Rules.STATS, stat_choice, func(index: int) -> void: stat_choice = index)
 	var checks_row: HFlowContainer = ui.flow(parent, 5)
 	for stat: String in Rules.STATS:
-		ui.action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
-	ui.action(checks_row, "Arcana %+d" % book.effective_stat(actor, "Arcana"), stat_roll.bind(actor, "Arcana")).tooltip_text = "Intellect plus equipped Arcana bonuses"
+		ui.dice_action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
+	ui.dice_action(checks_row, "Arcana %+d" % book.effective_stat(actor, "Arcana"), stat_roll.bind(actor, "Arcana")).tooltip_text = "Intellect plus equipped Arcana bonuses"
 	var trained := str(actor.get("racial_skill", ""))
 	if trained != "Arcana" and Rules.SKILL_STATS.has(trained):
-		ui.action(checks_row, "%s %+d" % [trained, book.effective_stat(actor, trained)], stat_roll.bind(actor, trained)).tooltip_text = "Includes +1 ancestry training"
-	ui.action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
+		ui.dice_action(checks_row, "%s %+d" % [trained, book.effective_stat(actor, trained)], stat_roll.bind(actor, trained)).tooltip_text = "Includes +1 ancestry training"
+	ui.dice_action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
 	var dice: HFlowContainer = ui.flow(parent, 4)
 	for die: int in Rules.DICE:
-		ui.action(dice, "d%d" % die, plain_die.bind(die))
+		ui.dice_action(dice, "d%d" % die, plain_die.bind(die))
 
 func roll_text(result: Dictionary) -> String:
 	var values := PackedStringArray()
@@ -315,7 +316,7 @@ func roll_text(result: Dictionary) -> String:
 
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
 	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, Rules.SKILL_STATS.get(stat, stat))
-	var result: Dictionary = book.rules.check(modifier, Kit.roll_mode_for(actor, label, roll_mode if mode < 0 else mode))
+	var result: Dictionary = (await book.rules.check(modifier, Kit.roll_mode_for(actor, label, roll_mode if mode < 0 else mode)))
 	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
 
 func signature_roll(actor: Dictionary) -> void:
@@ -324,11 +325,12 @@ func signature_roll(actor: Dictionary) -> void:
 		refresh()
 		return
 	actor.signature_used = true
-	stat_roll(actor, Rules.STATS[stat_choice], actor.signature, 1)
+	await stat_roll(actor, Rules.STATS[stat_choice], actor.signature, 1)
 
 func plain_die(die: int) -> void:
-	var result: Dictionary = book.rules.check(0, 0, die)
-	report("d%d = %d" % [die, result.total], result)
+	var result: Dictionary = (await book.rules.check(0, 0, die))
+	var faces := " (%s)" % roll_text(result) if result.rolls.size() > 1 else ""
+	report("d%d%s = %d" % [die, faces, result.total], result)
 
 func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Defend against a hit", 23, ui.GOLD, true)
@@ -381,16 +383,16 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 		melee.toggled.connect(func(value: bool) -> void: incoming_melee = value)
 	var actions: HFlowContainer = ui.flow(parent, 5)
 	var fallen: bool = actor.door.failures >= 3
-	ui.action(actions, "Preview dodge", preview_dodge.bind(actor))
-	ui.action(actions, "Roll dodge & apply hit", take_hit.bind(actor, "Dodge"), true).disabled = fallen
-	ui.action(actions, "Apply armor reduction" if armor.dice.is_empty() else "Roll Armor", take_hit.bind(actor, "Armor")).disabled = fallen or armor.formula == "0"
+	ui.dice_action(actions, "Preview dodge", preview_dodge.bind(actor))
+	ui.dice_action(actions, "Roll dodge & apply hit", take_hit.bind(actor, "Dodge"), true).disabled = fallen
+	ui.dice_action(actions, "Apply armor reduction" if armor.dice.is_empty() else "Roll Armor", take_hit.bind(actor, "Armor")).disabled = fallen or armor.formula == "0"
 	ui.action(actions, "Take full hit", take_hit.bind(actor, "None")).disabled = fallen
 	if can_undo_defense(actor):
 		ui.action(actions, "Undo last hit", undo_defense.bind(actor))
 
 func preview_dodge(actor: Dictionary) -> void:
 	var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
-	var roll: Dictionary = book.rules.check(0, roll_mode)
+	var roll: Dictionary = (await book.rules.check(0, roll_mode))
 	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker))
 	var verdict := "critical bypass" if incoming_critical else "would dodge" if raw >= band.x and raw <= band.y else "would be hit"
 	book.notice = "Dodge preview · %d vs %d–%d · %s" % [raw, band.x, band.y, verdict]
@@ -432,14 +434,14 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		result_text = "critical bypass"
 	elif defense == "Dodge":
 		var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
-		var raw: int = book.rules.check(0, roll_mode).raw + Kit.dodge_bonus(actor, attacker)
+		var raw: int = (await book.rules.check(0, roll_mode)).raw + Kit.dodge_bonus(actor, attacker)
 		Kit.consume_defense(actor, false)
 		if raw >= band.x and raw <= band.y:
 			dodged = true
 			applied = 0
 		result_text = "dodge %d vs %d–%d" % [raw, band.x, band.y]
 	elif defense == "Armor":
-		var armor := roll_armor(actor, attacker)
+		var armor := (await roll_armor(actor, attacker))
 		Kit.consume_defense(actor, true)
 		actor.temporary.erase("decoy")
 		applied = maxi(0, applied - maxi(0, int(armor.total)))
@@ -468,7 +470,7 @@ func roll_armor(actor: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	sides.reverse()
 	for die: int in sides:
 		for index in range(int(pool.dice[die])):
-			var amount: int = book.rules.dice_roll(die).total
+			var amount: int = (await book.rules.dice_roll(die)).total
 			rolls.append(str(amount))
 			total += amount
 	if int(pool.flat) > 0:
@@ -481,23 +483,23 @@ func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 	var line: HFlowContainer = ui.flow(parent)
 	var unarmed := {"name": "Unarmed", "damage": 4}
 	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
-		ui.action(line, "Unarmed d4", ui.class_weapon_picker.bind(actor, unarmed), true)
+		ui.dice_action(line, "Unarmed d4", ui.class_weapon_picker.bind(actor, unarmed), true)
 	else:
-		ui.action(line, "Unarmed d4", roll_item.bind(actor, unarmed, ""), true)
+		ui.dice_action(line, "Unarmed d4", roll_item.bind(actor, unarmed, ""), true)
 	if Kit.natural_weapon(actor):
 		var claws := Kit.natural_profile(actor)
-		ui.action(line, claws.name + " · d6", ui.class_weapon_picker.bind(actor, claws), true)
+		ui.dice_action(line, claws.name + " · d6", ui.class_weapon_picker.bind(actor, claws), true)
 	for slot in actor.equip:
 		var id: String = actor.equip[slot]
 		var details: Dictionary = book.items.get(id, {})
 		if int(details.get("damage", 0)) > 0:
 			var action_row: HFlowContainer = ui.flow(parent, 5)
 			if Kit.resource_max(actor) > 0 and (int(details.get("type", 0)) in [13, 17, 21, 22] or actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]):
-				ui.action(action_row, details.name, ui.class_weapon_picker.bind(actor, details))
+				ui.dice_action(action_row, details.name, ui.class_weapon_picker.bind(actor, details))
 			else:
-				ui.action(action_row, details.name, roll_item.bind(actor, details, id))
+				ui.dice_action(action_row, details.name, roll_item.bind(actor, details, id))
 			if int(details.get("type", 0)) in [13, 17, 21, 22]:
-				ui.action(action_row, "Throw", throw_weapon.bind(actor, details, slot))
+				ui.dice_action(action_row, "Throw", throw_weapon.bind(actor, details, slot))
 	for stack: Dictionary in actor.bag:
 		var item: Dictionary = book.items.get(stack.id, {})
 		if item.get("category") in ["Spell", "Engineering", "Skill"]:
@@ -506,7 +508,7 @@ func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 func power_row(parent: Node, actor: Dictionary, item: Dictionary, id: String) -> void:
 	var line: HFlowContainer = ui.flow(parent, 5)
 	var requirement := int(item.get("statReq", 0))
-	ui.action(line, item.name, roll_item.bind(actor, item, id)).disabled = book.effective_stat(actor, item.stat) < requirement
+	ui.dice_action(line, item.name, roll_item.bind(actor, item, id)).disabled = book.effective_stat(actor, item.stat) < requirement
 	var description := Rules.formula(item.get("description", ""), book.effective_stat(actor, item.stat))
 	ui.text(parent, description, 13, ui.SOFT)
 
@@ -514,7 +516,7 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	if not id.is_empty() and not book.Equipment.supply(item).is_empty() and actor == book.hero():
 		var stack: int = actor.bag.find_custom(func(entry: Dictionary) -> bool: return entry.id == id)
 		if stack >= 0:
-			ui.use_supply_at(stack)
+			await ui.use_supply_at(stack)
 			return
 	var stat: String = item.get("stat", "Strength")
 	var gate: String = book.item_gate(actor, item) if actor.has("equip") else ""
@@ -530,12 +532,13 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	var reduction := int(item.get("armor", 0)) > 0
 	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")
 	var explosive: bool = not reduction and not healing and not book.Equipment.is_weapon(item)
-	var result: Dictionary = book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false))
+	var result: Dictionary = (await book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false)))
 	report("%s · %s · %dd%d (%s) = %d%s" % [actor.name, item.name, die.y, die.x, Rules.dice_text(result.groups), result.total,
 		" reduction" if reduction else " healing" if healing else " " + str(item.get("damageType", "Physical"))], result)
 
 func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
-	confirm("Throw %s? The weapon leaves your equipment until retrieved." % weapon.name, func() -> void:
+	var mode: int = book.rules.mode_override
+	var resolve_throw := func() -> void:
 		var gate: String = book.item_gate(actor, weapon)
 		if not gate.is_empty():
 			book.notice = gate
@@ -543,7 +546,9 @@ func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
 			return
 		actor.equip.erase(slot)
 		actor.hp = mini(int(actor.hp), book.max_health(actor))
-		roll_item(actor, weapon, ""))
+		await roll_item(actor, weapon, "")
+	confirm("Throw %s? The weapon leaves your equipment until retrieved." % weapon.name, func() -> void:
+		ui.run_dice_action(resolve_throw, mode))
 
 func history_panel(parent: VBoxContainer) -> void:
 	var actions: HFlowContainer = ui.flow(parent, 5)
@@ -576,15 +581,15 @@ func backgrounds(parent: VBoxContainer, actor: Dictionary) -> void:
 			ui.text(parent, "Human second background", 14, ui.SOFT)
 		ui.select_option(parent, labels, selected, func(index: int) -> void:
 			if index > 0:
-				book.choose_background(actor, slot, index - 1)
+				await book.choose_background(actor, slot, index - 1)
 				refresh())
 		if background.get("custom", false):
 			entry(parent, "Background name", background, "name")
 			entry(parent, "Proficiency", background, "proficiency")
 			if slot not in actor.background_paid:
 				setting(parent, "Starting silver dice (d6)", background, "dice", 0, 12)
-				ui.action(parent, "Roll starting silver", func() -> void:
-					book.grant_background(actor, slot)
+				ui.dice_action(parent, "Roll starting silver", func() -> void:
+					await book.grant_background(actor, slot)
 					refresh())
 		elif not background.is_empty():
 			ui.text(parent, background.proficiency, 14, ui.SOFT)
@@ -659,8 +664,8 @@ func turn_tracker(parent: VBoxContainer) -> void:
 		return
 	if book.encounter.is_empty():
 		var starts: HFlowContainer = ui.flow(parent, 5)
-		ui.action(starts, "Active combatant opens", start_combat.bind(false), true)
-		ui.action(starts, "Both sides roll", start_combat.bind(true))
+		ui.dice_action(starts, "Active combatant opens", start_combat.bind(false), true)
+		ui.dice_action(starts, "Both sides roll", start_combat.bind(true))
 		return
 	var actor: Dictionary = book.turn_actor()
 	var encounter: Dictionary = book.encounter
@@ -671,7 +676,7 @@ func turn_tracker(parent: VBoxContainer) -> void:
 	ui.text(parent, "Round %d · %s · %d of %d actions left" % [encounter.round, actor.name, maxi(0, actions - int(encounter.spent)), actions], 17, ui.GOLD)
 	var steps: HFlowContainer = ui.flow(parent, 5)
 	ui.action(steps, "Spend an action", spend_action).disabled = not Kit.ap_error(book, actor, 1).is_empty()
-	ui.action(steps, "Next turn", next_turn, true)
+	ui.dice_action(steps, "Next turn", next_turn, true)
 	ui.action(steps, "End encounter", finish_combat)
 	var order := PackedStringArray()
 	for token: Dictionary in encounter.entries:
@@ -682,11 +687,11 @@ func turn_tracker(parent: VBoxContainer) -> void:
 
 func start_combat(groups: bool) -> void:
 	var actor: Dictionary = book.hero()
-	book.start_encounter("Opponents" if actor.kind == "Opponent" else "Party", actor.identity, groups)
+	await book.start_encounter("Opponents" if actor.kind == "Opponent" else "Party", actor.identity, groups)
 	refresh()
 
 func next_turn() -> void:
-	book.next_turn()
+	await book.next_turn()
 	refresh()
 
 func spend_action() -> void:
@@ -940,7 +945,7 @@ func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> vo
 		ui.text(parent, Rules.formula(item.get("description", ""), score), 15, ui.CREAM)
 	var actions: HFlowContainer = ui.flow(parent, 5)
 	var owned: bool = actor.get("equip", {}).values().has(id) or actor.bag.any(func(stack: Dictionary) -> bool: return stack.id == id)
-	ui.action(actions, "Roll" if dice.x > 1 else "Use", roll_item.bind(actor, item, id), true).disabled = not owned or not gate.is_empty()
+	ui.dice_action(actions, "Roll" if dice.x > 1 else "Use", roll_item.bind(actor, item, id), true).disabled = not owned or not gate.is_empty()
 	if category_name == "Skill" and not owned:
 		ui.action(actions, "Learn at trainer", supply.bind(actor, id, true)).disabled = not at_trainer or score < int(item.get("statReq", 0))
 	if book.table_mode:

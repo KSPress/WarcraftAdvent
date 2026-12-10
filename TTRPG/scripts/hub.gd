@@ -16,6 +16,7 @@ const SCREEN_RACE_BLUR := 0.25
 const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const DiceTray = preload("res://scripts/dice_tray.gd")
+const DiceInput = preload("res://scripts/dice_input.gd")
 const DICE_PREFERENCES := "user://dice_preferences.cfg"
 const DICE_PALETTES := {
 	"Alliance": [Color("#284eae"), Color("#ffd76d")],
@@ -119,6 +120,8 @@ var toast: Label
 var audio: AudioStreamPlayer
 var voice_request: HTTPRequest
 var dice_tray: Control
+var dice_input: Node
+var dice_action_active := false
 var dice_palette := "Faction colors"
 var custom_dice_colors: Array[Color] = [DICE_PALETTES.Alliance[0], DICE_PALETTES.Alliance[1]]
 var settings_section := "General"
@@ -145,8 +148,13 @@ func _ready() -> void:
 	dice_tray.name = "DiceTray"
 	dice_tray.ui = self
 	add_child(dice_tray)
+	dice_input = DiceInput.new()
+	dice_input.ui = self
+	add_child(dice_input)
 	load_dice_preferences()
-	book.rules.rolled.connect(dice_tray.record)
+	if DisplayServer.get_name() != "headless":
+		book.rules.throw_faces = dice_tray.throw_faces
+		book.rules.rolled.connect(dice_tray.record)
 	tabletop = RunnerPanel.new(self, book)
 	front = FrontDoor.new(self)
 	online.book = book
@@ -163,6 +171,34 @@ func _ready() -> void:
 		voice_request.request_completed.connect(hosted_voice_loaded)
 	get_viewport().size_changed.connect(_resize)
 	_build()
+
+func dice_action(parent: Node, title: String, call: Callable, primary: bool = false, icon_path: String = "") -> Button:
+	var button := action(parent, title, Callable(), primary, icon_path)
+	dice_input.bind_button(button, call)
+	return button
+
+func run_dice_action(call: Callable, mode: int = -1) -> void:
+	if dice_action_active or dice_tray.rolling:
+		return
+	dice_action_active = true
+	book.rules.mode_override = mode
+	await call.call()
+	book.rules.mode_override = -1
+	dice_action_active = false
+
+func _input(event: InputEvent) -> void:
+	if dice_action_active or (is_instance_valid(dice_tray) and dice_tray.rolling):
+		if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
+			get_viewport().set_input_as_handled()
+
+func allow_content_drag(node: Node) -> void:
+	# Leave specialized gestures and text editing to their own controls.
+	if node.has_meta("own_pointer_drag") or node is LineEdit or node is TextEdit or node is ScrollBar:
+		return
+	if node is Control and not node is ScrollContainer and node.get_script() == null and node.mouse_filter == MOUSE_FILTER_STOP:
+		node.mouse_filter = MOUSE_FILTER_PASS
+	for child in node.get_children():
+		allow_content_drag(child)
 
 func scale_for_device() -> void:
 	var window := get_window()
@@ -281,6 +317,7 @@ func _build() -> void:
 			"Online": online_screen(content)
 			"Party": tabletop.render(content)
 			_: front.roster(content)
+	allow_content_drag(padding)
 	if tab == "Pack" and inventory_mode == "Backpack" and stage < 0 and quest_id.is_empty() and not book.hero().is_empty():
 		pack_wallet(root, int(book.hero().coin))
 	if tab == "Characters" and stage < 0:
@@ -469,7 +506,7 @@ func dice_settings(parent: VBoxContainer) -> void:
 	animate.toggled.connect(func(enabled: bool) -> void:
 		dice_tray.motion = enabled
 		save_dice_preferences())
-	action(flow(panel), "Preview dice", dice_tray.show_preview, true)
+	action(flow(panel), "Preview dice", run_dice_action.bind(dice_tray.show_preview), true)
 
 func change_dice_color(color: Color, shell: bool) -> void:
 	if dice_palette != "Custom":
@@ -1181,7 +1218,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 		draft_name = entry.text
 		draft_backstory = story.text
 		draft_signature = signature.text
-		create_from_draft()
+		await create_from_draft()
 	var finish := action(card, "Create character", submit, true)
 	finish.disabled = draft_name.strip_edges().is_empty()
 	entry.text_changed.connect(func(value: String) -> void:
@@ -1207,8 +1244,8 @@ func create_from_draft() -> void:
 		return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
-	book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
-		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill})
+	(await book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
+		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill}))
 	stage = -1
 	open_zone(book.location)
 
@@ -2087,14 +2124,14 @@ func inventory(parent: VBoxContainer) -> void:
 		if stack.id == "6948":
 			action(buttons, "Hearth to camp", hearth_home, true)
 		if not Equipment.supply(item).is_empty():
-			action(buttons, "Use one", use_supply, true)
+			dice_action(buttons, "Use one", use_supply, true)
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
 		if int(item.sell) > 0:
 			action(buttons, "Sell for " + ChronicleScript.coin_text(item.sell), sell_supply)
 		action(buttons, "Destroy one", confirm_discard)
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
-			action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
+			dice_action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
 		tabletop.transfer_picker(info, member, selected_stack)
 	elif not selected_slot.is_empty() and member.equip.has(selected_slot) and inventory_mode == "Equipment":
 		item_details(info, book.items[member.equip[selected_slot]], 1)
@@ -2721,7 +2758,7 @@ func confirm_discard() -> void:
 	dialog.popup_centered()
 
 func use_supply() -> void:
-	use_supply_at(selected_stack)
+	await use_supply_at(selected_stack)
 
 func use_supply_at(index: int) -> void:
 	var stack := bag_stack(index)
@@ -2732,7 +2769,7 @@ func use_supply_at(index: int) -> void:
 	var effect := Equipment.supply(item)
 	var target_type: String = effect.get("target", "")
 	if target_type.is_empty():
-		if book.use_consumable(index):
+		if (await book.use_consumable(index)):
 			selected_stack = -1
 		refresh(true)
 		return
@@ -2766,11 +2803,13 @@ func use_supply_at(index: int) -> void:
 		targets.append(candidates[0])
 		select_option(panel, candidates.map(func(candidate): return candidate.name), 0, func(pick: int) -> void:
 			targets[0] = candidates[pick])
+	var mode: int = book.rules.mode_override
 	dialog.confirmed.connect(func() -> void:
-		if is_same(book.hero(), owner) and is_same(bag_stack(index), stack) and book.use_consumable(index, targets):
-			selected_stack = -1
-		refresh(true)
-		dialog.queue_free())
+		dialog.queue_free()
+		run_dice_action(func() -> void:
+			if is_same(book.hero(), owner) and is_same(bag_stack(index), stack) and (await book.use_consumable(index, targets)):
+				selected_stack = -1
+			refresh(true), mode))
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
@@ -2895,7 +2934,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 		action(header, "Leave form", class_target_picker.bind(actor, {"id": "end_form", "name": "Leave form", "school": "Form", "cost": 0, "ap": 0, "target": "self"}))
 	for member: Dictionary in book.party:
 		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
-			action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
+			dice_action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
 			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
@@ -2924,7 +2963,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 		if known:
 			if spell.school == "Passive":
 				continue
-			var button := action(card, "Use ability" if int(spell.die) == 0 else "Roll d%d" % spell.die, use_class_spell.bind(actor, spell), true)
+			var button := dice_action(card, "Use ability" if int(spell.die) == 0 else "Roll d%d" % spell.die, use_class_spell.bind(actor, spell), true)
 			button.tooltip_text = spell.description
 	if not show_future_spells:
 		for stack: Dictionary in actor.bag:
@@ -2997,8 +3036,8 @@ func companion_status(parent: VBoxContainer, actor: Dictionary) -> void:
 	var first := {"name": names[3], "id": "elemental_action", "target": "enemy", "index": 0}
 	var second := {"name": names[4], "id": "elemental_action", "target": "ally" if pet.id == "water_elemental" else "enemies" if pet.id == "fire_elemental" else "enemy", "index": 1}
 	for spell: Dictionary in [first, second]:
-		action(controls, "%s · 1 AP" % spell.name, class_target_picker.bind(actor, spell), false, icon_path(icons[int(spell.index)]))
-	action(controls, "Resolve hit on elemental", elemental_defense.bind(actor))
+		dice_action(controls, "%s · 1 AP" % spell.name, class_target_picker.bind(actor, spell), false, icon_path(icons[int(spell.index)]))
+	dice_action(controls, "Resolve hit on elemental", elemental_defense.bind(actor))
 	action(controls, "Dismiss", func() -> void:
 		Kit.remove_totem(book, actor)
 		book.save()
@@ -3019,10 +3058,14 @@ func elemental_defense(actor: Dictionary) -> void:
 	defend.text = "Use elemental defense"
 	defend.button_pressed = true
 	controls.add_child(defend)
+	var mode: int = book.rules.mode_override
 	dialog.confirmed.connect(func() -> void:
-		book.notice = Kit.defend_pet(book, actor, int(value.value), defend.button_pressed)
+		var damage := int(value.value)
+		var use_defense := defend.button_pressed
 		dialog.queue_free()
-		refresh(true))
+		run_dice_action(func() -> void:
+			book.notice = (await Kit.defend_pet(book, actor, damage, use_defense))
+			refresh(true), mode))
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(mini(int(size.x) - 28, 390), 210))
@@ -3040,19 +3083,19 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 				book.save()
 		refresh(true))
 	if book.encounter.is_empty():
-		action(header, "Advance 1 minute", func() -> void:
-			Kit.tick(book, 10)
+		dice_action(header, "Advance 1 minute", func() -> void:
+			await Kit.tick(book, 10)
 			book.save()
 			refresh(true))
 	elif book.turn_actor().get("identity", "") == actor.identity:
 		var limit := maxi(0, Kit.action_limit(actor) - int(book.encounter.get("class_ap_loss", 0)))
 		text(header, "%d/%d AP · %d companion AP used" % [maxi(0, limit - int(book.encounter.spent)), limit, int(book.encounter.get("pet_spent", 0))], 15, SOFT)
-		action(header, "End turn", tabletop.next_turn)
+		dice_action(header, "End turn", tabletop.next_turn)
 	if not Kit.active_form(actor).is_empty():
 		action(header, "Leave form", class_target_picker.bind(actor, {"id": "end_form", "name": "Leave form", "school": "Form", "cost": 0, "ap": 0, "target": "self"}))
 	for member: Dictionary in book.party:
 		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
-			action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
+			dice_action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
 			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
 	var switch := flow(header, 4)
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
@@ -3080,7 +3123,7 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 			text(card, spell.description, 15)
 			if spell.school == "Passive":
 				continue
-			var button := action(card, "Use ability" if unlocked else "Requires " + group, class_target_picker.bind(actor, spell), true)
+			var button := dice_action(card, "Use ability" if unlocked else "Requires " + group, class_target_picker.bind(actor, spell), true)
 			button.disabled = not unlocked
 	if not show_future_spells:
 		for stack: Dictionary in actor.bag:
@@ -3089,14 +3132,14 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 				tabletop.power_row(wood(parent, 12), actor, learned, stack.id)
 
 func class_weapon_picker(actor: Dictionary, weapon: Dictionary) -> void:
-	class_target_picker(actor, {"id": "weapon_action", "name": weapon.name, "target": "enemies" if Kit.state(actor).seal == "command" else "enemy", "weapon": weapon})
+	await class_target_picker(actor, {"id": "weapon_action", "name": weapon.name, "target": "enemies" if Kit.state(actor).seal == "command" else "enemy", "weapon": weapon})
 
 func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
 	var target_type: String = spell.target
 	var multiple: bool = target_type in ["all", "allies", "enemies"] or spell.id == "judgment" and Kit.state(actor).seal == "command"
 	var needs_options: bool = spell.id in ["imbue", "heroes", "travel", "travel_form"] or spell.id in Kit.COMBO_SPENDERS
 	if target_type == "self" and not needs_options:
-		finish_class_cast(actor, spell, [])
+		await finish_class_cast(actor, spell, [])
 		return
 	var choices: Array = []
 	for member: Dictionary in book.party:
@@ -3153,9 +3196,10 @@ func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
 		amount.suffix = " " + Kit.resource(actor)
 		amount.value_changed.connect(func(value: float) -> void: points[0] = int(value))
 		panel.add_child(amount)
+	var mode: int = book.rules.mode_override
 	dialog.confirmed.connect(func() -> void:
-		finish_class_cast(actor, spell, selected, option[0], points[0])
-		dialog.queue_free())
+		dialog.queue_free()
+		run_dice_action(finish_class_cast.bind(actor, spell, selected, option[0], points[0]), mode))
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
@@ -3163,13 +3207,13 @@ func class_target_picker(actor: Dictionary, spell: Dictionary) -> void:
 func finish_class_cast(actor: Dictionary, spell: Dictionary, chosen: Array, option: String = "", points: int = 1) -> void:
 	match spell.id:
 		"elemental_action":
-			book.notice = Kit.companion_action(book, actor, int(spell.index), chosen)
+			book.notice = (await Kit.companion_action(book, actor, int(spell.index), chosen))
 		"detonate":
-			book.notice = Kit.detonate(book, actor, spell.carrier, chosen)
+			book.notice = (await Kit.detonate(book, actor, spell.carrier, chosen))
 		"weapon_action":
-			book.notice = Kit.weapon_action(book, actor, spell.weapon, chosen)
+			book.notice = (await Kit.weapon_action(book, actor, spell.weapon, chosen))
 		_:
-			book.notice = Kit.cast(book, actor, spell, chosen, option, points)
+			book.notice = (await Kit.cast(book, actor, spell, chosen, option, points))
 	refresh(true)
 
 func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
@@ -3186,4 +3230,4 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			var dice := book.item_dice(weapon, actor)
 			spell.die = dice.x
 			spell.diceCount = dice.y
-	tabletop.roll_item(actor, spell, str(int(spell.id)))
+	await tabletop.roll_item(actor, spell, str(int(spell.id)))

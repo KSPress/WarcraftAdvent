@@ -135,9 +135,9 @@ func run() -> void:
 	expect(restored.party.size() == 1 and restored.journal.get("7", {}).get("state") == "Completed", "Local save failed to round-trip")
 	var horde := ChronicleScript.new()
 	horde.load_catalog()
-	horde.create_hero("Test Tracker", "Horde", horde.origins.Horde[0], horde.origins.classes[3], {
+	(await horde.create_hero("Test Tracker", "Horde", horde.origins.Horde[0], horde.origins.classes[3], {
 		"Strength": 3, "Intellect": 1, "Spirit": 1, "Agility": 4
-	}, "363")
+	}, "363"))
 	expect(horde.location == "363", "Horde did not arrive in the Valley of Trials")
 	if not horde.quest_block("788").is_empty():
 		for predecessor in horde.quests["788"].requirements:

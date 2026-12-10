@@ -33,14 +33,14 @@ func run() -> void:
 	book.rules.random.seed = 421
 	var saw_critical := false
 	for number in range(40):
-		var weapon: Dictionary = book.rules.dice_roll(4, 3, true)
-		var armor: Dictionary = book.rules.dice_roll(4, 3)
+		var weapon: Dictionary = (await book.rules.dice_roll(4, 3, true))
+		var armor: Dictionary = (await book.rules.dice_roll(4, 3))
 		saw_critical = saw_critical or weapon.crit
 		expect(armor.total >= 3 and armor.total <= 12 and not armor.crit, "Armor must not explode")
-		expect(not book.rules.dice_roll(4, 3, true, false).crit, "Minions cannot crit")
+		expect(not (await book.rules.dice_roll(4, 3, true, false)).crit, "Minions cannot crit")
 	expect(saw_critical, "Exploding weapon dice did not record a crit")
 	var stats := {"Strength": 3, "Agility": 1, "Spirit": 0, "Intellect": 0}
-	book.create_hero("Tala", "Alliance", book.origins.Alliance[0], book.origins.classes[0], stats, "9", [0, 1], "Read tracks")
+	await book.create_hero("Tala", "Alliance", book.origins.Alliance[0], book.origins.classes[0], stats, "9", [0, 1], "Read tracks")
 	var hero: Dictionary = book.hero()
 	expect(hero.hp == 15 and hero.healing_die == 8 and hero.background_paid.size() == 2, "Ancestry and backgrounds did not initialize")
 	book.store_item("fr-custom-armor-test", {"name": "Test Coat", "category": "Armor", "die": 6})
@@ -65,11 +65,11 @@ func run() -> void:
 	hero.equip = {"gear6": "718"}
 	hub.tabletop.incoming = 6
 	var before_hit: int = hero.hp
-	hub.tabletop.take_hit(hero, "Armor")
+	await hub.tabletop.take_hit(hero, "Armor")
 	expect(hero.hp == before_hit - 5, "Flat-only armor must reduce an incoming hit without rolling")
 	hero.equip.clear()
 	var currency: int = hero.coin
-	book.grant_background(hero, 0)
+	await book.grant_background(hero, 0)
 	expect(hero.coin == currency, "A background could be claimed twice")
 	var max_hp: int = book.max_health(hero)
 	Rules.adjust_hp(hero, -max_hp, max_hp)
@@ -80,12 +80,12 @@ func run() -> void:
 		Rules.death_save(hero, 11)
 	expect(hero.hp == 1 and not hero.door.active, "Three successful saves must stabilize at 1 HP")
 	hero.signature_used = true
-	hub.tabletop.rest(hero)
+	await hub.tabletop.rest(hero)
 	expect(hero.hp > 1 and not hero.signature_used, "Racial rest must heal and refresh the signature")
 	book.add_companion("Gale", "Beast", hero.identity)
 	var pet: Dictionary = book.hero()
 	expect(pet.bag[0].id == "fr-claws", "Beast did not gain its natural weapon")
-	book.start_encounter("Party", hero.identity, false)
+	await book.start_encounter("Party", hero.identity, false)
 	expect(book.encounter.entries[0].id == hero.identity and book.encounter.entries[1].id == pet.identity, "Companion did not follow its owner")
 	var ship := {"identity": "old-vessel", "name": "Moonwake", "capacity": 20, "bag": [], "systems": [["Deck Gun", 4]]}
 	book.archived_vehicles.append(ship)

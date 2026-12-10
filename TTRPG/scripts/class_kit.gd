@@ -46,7 +46,7 @@ static func scale_die(actor: Dictionary) -> int:
 
 static func scale_roll(book, actor: Dictionary) -> int:
 	var die := scale_die(actor)
-	return 1 if die == 1 else int(book.rules.dice_roll(die).total)
+	return 1 if die == 1 else int((await book.rules.dice_roll(die)).total)
 
 static func effect(target: Dictionary, id: String, label: String, values: Dictionary) -> void:
 	state(target).effects[id] = values.merged({"label": label})
@@ -185,7 +185,7 @@ static func rest(book, actor: Dictionary) -> int:
 	if active(actor).erase("refreshment"):
 		count += 1
 		remove_totem(book, actor)
-	return int(book.rules.dice_roll(int(actor.healing_die), count).total)
+	return int((await book.rules.dice_roll(int(actor.healing_die), count)).total)
 
 static func remove_totem(book, actor: Dictionary) -> void:
 	var data := state(actor)
@@ -222,7 +222,7 @@ static func tick(book, rounds: int) -> void:
 					effect(actor, "bomb_ready", entry.label, {"amount": int(entry.damage_tick), "source": entry.source,
 						"notice": "Detonate from the Mage’s Spellbook. Choose foes adjacent to this target."})
 				if id == "invigorate" and int(actor.healing_die) >= 2:
-					heal(book, actor, int(book.rules.dice_roll(int(actor.healing_die)).total))
+					heal(book, actor, int((await book.rules.dice_roll(int(actor.healing_die))).total))
 				if id == "consecration":
 					deal(book, actor, int(entry.amount))
 				entry.rounds = int(entry.rounds) - 1
@@ -290,17 +290,17 @@ static func begin_turn(book, actor: Dictionary) -> void:
 		effects.erase(id)
 
 static func check(book, actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false, mode: int = 0) -> Dictionary:
-	return book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon), mode)
+	return (await book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon), mode))
 
 static func opposed(book, actor: Dictionary, target: Dictionary) -> bool:
-	return int(check(book, actor, "Spirit").total) > int(check(book, target, "Spirit").total)
+	return int((await check(book, actor, "Spirit")).total) > int((await check(book, target, "Spirit")).total)
 
 static func weapon_die(book, actor: Dictionary, slot: String) -> int:
 	var item: Dictionary = book.items.get(actor.equip.get(slot, ""), {})
 	return int(item.get("damage", 4 if slot == "main" else 0))
 
 static func strike(book, actor: Dictionary, target: Dictionary, stat: String, amount: int, melee: bool) -> bool:
-	if int(check(book, actor, stat, true, melee).total) < 10:
+	if int((await check(book, actor, stat, true, melee)).total) < 10:
 		return false
 	hurt(book, actor, target, amount, melee)
 	return true
@@ -315,19 +315,19 @@ static func melee_extra(book, actor: Dictionary, seal_roll: int = -1) -> int:
 	var effects := active(actor)
 	var added := int(effects.get("imbue", {}).get("damage", 0)) + int(effects.get("ascension", {}).get("damage", 0))
 	if data.get("seal", "") in ["righteousness", "command"]:
-		added += scale_roll(book, actor) if seal_roll < 0 else seal_roll
+		added += (await scale_roll(book, actor)) if seal_roll < 0 else seal_roll
 	return added
 
 static func apply_melee_hit(book, actor: Dictionary, target: Dictionary, damage: int, shared_scale: int = -1) -> void:
-	hurt(book, actor, target, damage + melee_extra(book, actor, shared_scale), true)
+	hurt(book, actor, target, damage + (await melee_extra(book, actor, shared_scale)), true)
 	if actor.get("kit", {}).get("seal", "") == "wisdom":
-		adjust_resource(actor, scale_roll(book, actor) if shared_scale < 0 else shared_scale)
+		adjust_resource(actor, (await scale_roll(book, actor)) if shared_scale < 0 else shared_scale)
 	if active(actor).get("imbue", {}).get("element", "") == "Frostbrand":
 		effect(target, "frostbrand", "Frostbrand", {"move": -5, "rounds": 1})
 
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
 	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
-		return cast_expanded(book, actor, spell, chosen, choice, investment)
+		return (await cast_expanded(book, actor, spell, chosen, choice, investment))
 	var data := state(actor)
 	var id: String = spell.id
 	var name: String = spell.name
@@ -364,7 +364,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 	var result := ""
 	var accepts_inspire := id in ["inspire", "widow", "dance", "mock", "twirl", "invigorate",
 		"morale", "heroes", "mending", "lifeline", "withering", "lullaby", "torpor", "loremaster", "enthrall", "resonating"]
-	var scale := scale_roll(book, actor) if accepts_inspire or id in ["judgment", "avenger", "holy_shock", "crusader", "divine_storm"] else 0
+	var scale := (await scale_roll(book, actor)) if accepts_inspire or id in ["judgment", "avenger", "holy_shock", "crusader", "divine_storm"] else 0
 	if SEALS.has(id):
 		data.seal = id
 		result = "Active Seal"
@@ -396,17 +396,17 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				result = "%s recovers %d HP" % [first.name, heal(book, first, book.max_health(first))]
 			"holy_shock":
 				if is_enemy(actor, first):
-					result = "Hits" if strike(book, actor, first, "Spirit", spirit + scale, false) else "Misses"
+					result = "Hits" if (await strike(book, actor, first, "Spirit", spirit + scale, false)) else "Misses"
 				else:
 					result = "%s recovers %d HP" % [first.name, heal(book, first, spirit + scale)]
 			"hammer":
-				if int(check(book, actor, "Spirit", true).total) >= 10:
+				if int((await check(book, actor, "Spirit", true)).total) >= 10:
 					lose_ap(first, name)
 					result = "%s loses 1 AP next turn" % first.name
 				else:
 					result = "Misses"
 			"judgment":
-				if int(check(book, actor, "Spirit", true).total) >= 10:
+				if int((await check(book, actor, "Spirit", true)).total) >= 10:
 					hurt(book, actor, first, spirit + (scale if data.seal in ["righteousness", "command"] else 0), false)
 					if data.seal == "wisdom":
 						adjust_resource(actor, scale)
@@ -440,7 +440,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				var limit := scale if id == "avenger" else 3 if id == "chain_lightning" else chosen.size()
 				for target: Dictionary in chosen.slice(0, limit):
 					var amount := strength if id == "earth_shock" else spirit + (2 if id == "lightning_bolt" else 0)
-					if strike(book, actor, target, "Strength" if id == "earth_shock" else "Spirit", amount, false):
+					if (await strike(book, actor, target, "Strength" if id == "earth_shock" else "Spirit", amount, false)):
 						hits += 1
 						if id in ["avenger", "earth_shock"]:
 							lose_ap(target, name)
@@ -468,14 +468,14 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				var targets := chosen if id == "divine_storm" else chosen.slice(0, 1)
 				var hit_count := 0
 				for target: Dictionary in targets:
-					if int(check(book, actor, "Strength", true, true).total) < 10:
+					if int((await check(book, actor, "Strength", true, true)).total) < 10:
 						continue
-					var damage := int(book.rules.dice_roll(weapon_die(book, actor, "main")).total)
+					var damage := int((await book.rules.dice_roll(weapon_die(book, actor, "main"))).total)
 					if id == "stormstrike":
-						damage += strength + int(book.rules.dice_roll(weapon_die(book, actor, "off")).total)
+						damage += strength + int((await book.rules.dice_roll(weapon_die(book, actor, "off"))).total)
 					if id in ["crusader", "resonating", "twirl"]:
 						damage += scale
-					apply_melee_hit(book, actor, target, damage, scale if id in ["crusader", "divine_storm"] else -1)
+					await apply_melee_hit(book, actor, target, damage, scale if id in ["crusader", "divine_storm"] else -1)
 					hit_count += 1
 				if id == "crusader" and hit_count > 0 and data.seal == "command" and chosen.size() > 1:
 					hurt(book, actor, chosen[1], scale, true)
@@ -487,7 +487,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				result = "%d melee hit%s" % [hit_count, "" if hit_count == 1 else "s"]
 			"ballad":
 				if book.encounter.is_empty():
-					tick(book, 10)
+					await tick(book, 10)
 				adjust_resource(actor, 1)
 				result = "+1 Inspire"
 			"respite":
@@ -518,7 +518,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				var successes := 0
 				var key := "sleep" if id == "lullaby" else id
 				for target: Dictionary in chosen:
-					if not opposed(book, actor, target):
+					if not (await opposed(book, actor, target)):
 						continue
 					successes += 1
 					if id == "widow":
@@ -560,7 +560,7 @@ static func companion_action(book, owner: Dictionary, index: int, targets: Array
 			heal(book, target, maxi(1, int(pet.stat)))
 		elif index == 1 and pet.id == "earth_elemental":
 			effect(target, "earth_guard", template[4], {"rounds": 1, "focus": pet.name})
-		elif int(book.rules.check(int(pet.stat)).total) >= 10:
+		elif int((await book.rules.check(int(pet.stat))).total) >= 10:
 			hurt(book, owner, target, maxi(1, int(pet.stat)), pet.id == "earth_elemental")
 	var result := "%s · %s" % [pet.name, template[index + 3]]
 	book.log_roll(result)
@@ -577,10 +577,10 @@ static func defend_pet(book, owner: Dictionary, incoming: int, defend: bool) -> 
 	var applied := incoming
 	if defend:
 		if pet.id == "earth_elemental":
-			applied = maxi(0, incoming - int(book.rules.dice_roll(pet_armor_die(pet)).total))
+			applied = maxi(0, incoming - int((await book.rules.dice_roll(pet_armor_die(pet))).total))
 		else:
 			var band := Rules.dodge_band(incoming, int(pet.stat))
-			var check_result: Dictionary = book.rules.check(0)
+			var check_result: Dictionary = (await book.rules.check(0))
 			if int(check_result.raw) in range(band.x, band.y + 1):
 				applied = 0
 	pet.hp = maxi(0, int(pet.hp) - applied)
@@ -610,7 +610,7 @@ static func change_specialization(book, actor: Dictionary, spec: String) -> bool
 static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: Array) -> String:
 	if actor.get("class") in ["Warrior", "Rogue", "Druid", "Mage"]:
 		var spell := {"id": "ordinary_weapon", "name": weapon.name, "target": "enemy", "school": "Weapon", "cost": 0, "ap": 1, "weapon": weapon}
-		return cast_expanded(book, actor, spell, chosen, "", 1)
+		return (await cast_expanded(book, actor, spell, chosen, "", 1))
 	if chosen.is_empty():
 		return "Choose a target."
 	var error := ap_error(book, actor, 1)
@@ -623,10 +623,10 @@ static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: A
 		return "The weapon requirement is unmet."
 	spend_ap(book, 1)
 	var target: Dictionary = chosen[0]
-	var hit := int(check(book, actor, "Strength", true, true).total) >= 10
+	var hit := int((await check(book, actor, "Strength", true, true)).total) >= 10
 	if hit:
-		var sc := scale_roll(book, actor) if str(state(actor).seal) != "" else -1
-		apply_melee_hit(book, actor, target, int(book.rules.dice_roll(dice.x, dice.y).total), sc)
+		var sc := (await scale_roll(book, actor)) if str(state(actor).seal) != "" else -1
+		await apply_melee_hit(book, actor, target, int((await book.rules.dice_roll(dice.x, dice.y)).total), sc)
 		if state(actor).seal == "command" and chosen.size() > 1:
 			hurt(book, actor, chosen[1], sc, true)
 	var result := "%s · %s %s %s" % [actor.name, weapon.name, "hits" if hit else "misses", target.name]
@@ -672,7 +672,7 @@ static func travel_choices(book, actor: Dictionary) -> Array:
 
 static func combo_roll(book, actor: Dictionary, points: int) -> int:
 	var die := scale_die(actor)
-	return points if die == 1 else int(book.rules.dice_roll(die, points).total)
+	return points if die == 1 else int((await book.rules.dice_roll(die, points)).total)
 
 static func weapon_at(book, actor: Dictionary, slot: String) -> Dictionary:
 	return book.items.get(actor.equip.get(slot, ""), {})
@@ -691,7 +691,7 @@ static func hit_armor(book, target: Dictionary, actor: Dictionary, amount: int, 
 	var pool: Dictionary = book.armor_pool(target, actor)
 	var reduction: int = pool.flat
 	for die in pool.dice:
-		reduction += int(book.rules.dice_roll(int(die), int(pool.dice[die])).total)
+		reduction += int((await book.rules.dice_roll(int(die), int(pool.dice[die]))).total)
 	consume_defense(target, true)
 	var before := int(target.hp)
 	var damage := deal(book, target, maxi(0, amount - maxi(0, reduction)))
@@ -759,13 +759,13 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 	var result := ""
 	match str(actor.get("class")):
 		"Mage":
-			result = cast_mage(book, actor, spell, chosen, first)
+			result = (await cast_mage(book, actor, spell, chosen, first))
 		"Warrior":
-			result = cast_warrior(book, actor, spell, chosen, first)
+			result = (await cast_warrior(book, actor, spell, chosen, first))
 		"Druid":
-			result = cast_druid(book, actor, spell, chosen, first, choice)
+			result = (await cast_druid(book, actor, spell, chosen, first, choice))
 		"Rogue":
-			result = cast_rogue(book, actor, spell, chosen, first, points, bones)
+			result = (await cast_rogue(book, actor, spell, chosen, first, points, bones))
 	var message := "%s · %s%s" % [actor.name, name, " · " + result if not result.is_empty() else ""]
 	book.log_roll(message)
 	return message
@@ -782,7 +782,7 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 	var intellect := maxi(1, int(book.effective_stat(actor, "Intellect")))
 	match id:
 		"ordinary_weapon":
-			return weapon_hit(book, actor, first, spell.weapon, 0)
+			return (await weapon_hit(book, actor, first, spell.weapon, 0))
 		"arcane_intellect":
 			effect(first, id, name, {"amount": intellect, "charges": 1})
 		"frost_armor":
@@ -797,7 +797,7 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 			effect(first, "silenced", name, {"rounds": 2})
 			return "%s’s declared cast is interrupted" % first.name
 		"polymorph":
-			if int(check(book, actor, "Intellect").total) <= int(check(book, first, "Spirit").total):
+			if int((await check(book, actor, "Intellect")).total) <= int((await check(book, first, "Spirit")).total):
 				return "Resisted"
 			effect(first, "incapacitated", name, {"rounds": 2})
 		"evocation":
@@ -820,14 +820,14 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 			effect(actor, id, name, {} if not book.encounter.is_empty() else {"rounds": 1})
 		"ignite", "living_bomb", "flamestrike", "blizzard":
 			for target: Dictionary in targets:
-				if int(check(book, actor, "Intellect", true).total) >= 10:
+				if int((await check(book, actor, "Intellect", true)).total) >= 10:
 					timed_damage(target, actor, id, name, intellect, 3 if id == "blizzard" else 2, -10 if id == "blizzard" else 0)
 		_:
 			var damage: int = {"fireball": 2 + intellect, "fire_blast": 3 + intellect, "frostbolt": intellect,
 				"cone_cold": 1 + intellect, "pyroblast": 6 + 2 * intellect}.get(id, 0)
 			for target: Dictionary in targets:
-				if int(check(book, actor, "Intellect", true).total) >= 10:
-					hit_armor(book, target, actor, damage, false)
+				if int((await check(book, actor, "Intellect", true)).total) >= 10:
+					await hit_armor(book, target, actor, damage, false)
 					if id in ["frostbolt", "cone_cold"]:
 						effect(target, "mage_slow", name, {"rounds": 2, "move": -10})
 	return ""
@@ -840,7 +840,7 @@ static func detonate(book, actor: Dictionary, carrier: Dictionary, targets: Arra
 	var damage := 0
 	for target: Dictionary in targets:
 		if target != carrier and is_enemy(actor, target):
-			damage += hit_armor(book, target, actor, int(bomb.amount), false)
+			damage += (await hit_armor(book, target, actor, int(bomb.amount), false))
 	var message := "%s · Living Bomb detonated · %d damage" % [carrier.name, damage]
 	book.log_roll(message)
 	return message
@@ -856,10 +856,10 @@ static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dic
 		weapon_stat = "Agility" if int(book.effective_stat(actor, "Agility")) > int(book.effective_stat(actor, "Strength")) else "Strength"
 	var bones := int(effects.get("bones", {}).get("amount", 0))
 	var advantage := bones == 4 or (natural and effects.has("berserk"))
-	if int(check(book, actor, weapon_stat, true, melee, true, 1 if advantage else 0).total) < 10:
+	if int((await check(book, actor, weapon_stat, true, melee, true, 1 if advantage else 0)).total) < 10:
 		return -1
 	var dice: Vector2i = book.item_dice(weapon, actor) if not weapon.is_empty() else Vector2i(4, 1)
-	var damage := int(book.rules.dice_roll(maxi(2, dice.x), maxi(1, dice.y)).total) + extra
+	var damage := int((await book.rules.dice_roll(maxi(2, dice.x), maxi(1, dice.y))).total) + extra
 	if int(weapon.get("type", 0)) == 17 and effects.get("stance", {}).get("kind", "") == "battle_stance":
 		damage += int(book.effective_stat(actor, weapon_stat))
 	if natural and effects.has("berserk"):
@@ -873,11 +873,11 @@ static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dic
 	return damage
 
 static func weapon_hit(book, actor: Dictionary, target: Dictionary, weapon: Dictionary, extra: int) -> String:
-	var rolled := weapon_roll(book, actor, target, weapon, extra)
+	var rolled := (await weapon_roll(book, actor, target, weapon, extra))
 	if rolled < 0:
 		return "Misses " + str(target.name)
 	var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
-	return "%s takes %d damage" % [target.name, hit_armor(book, target, actor, rolled, melee)]
+	return "%s takes %d damage" % [target.name, (await hit_armor(book, target, actor, rolled, melee))]
 
 static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Array, first: Dictionary) -> String:
 	var id: String = spell.id
@@ -899,8 +899,8 @@ static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Ar
 			effect(first, id, name, {"focus": actor.name, "rounds": 1})
 		"shield_slam", "thunder_clap", "shockwave":
 			for target: Dictionary in targets:
-				if int(check(book, actor, "Strength", true, id != "shockwave").total) >= 10:
-					hit_armor(book, target, actor, maxi(1, strength + (2 if id == "shield_slam" else 3 if id == "shockwave" else 0)), id == "shield_slam")
+				if int((await check(book, actor, "Strength", true, id != "shockwave")).total) >= 10:
+					await hit_armor(book, target, actor, maxi(1, strength + (2 if id == "shield_slam" else 3 if id == "shockwave" else 0)), id == "shield_slam")
 					if id == "thunder_clap":
 						effect(target, id, name, {"rounds": 2, "move": -10})
 					else:
@@ -910,10 +910,10 @@ static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Ar
 			var messages := PackedStringArray()
 			var bonus: int = {"heroic_strike": strength, "execute": strength * 2, "mortal_strike": strength, "rampage": strength}.get(id, 0)
 			for target: Dictionary in targets.slice(0, 2 if id == "cleave" else targets.size()):
-				var rolled := weapon_roll(book, actor, target, weapon, bonus)
+				var rolled := (await weapon_roll(book, actor, target, weapon, bonus))
 				if rolled >= 0:
 					var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
-					var damage := hit_armor(book, target, actor, rolled, melee)
+					var damage := (await hit_armor(book, target, actor, rolled, melee))
 					messages.append("%s takes %d" % [target.name, damage])
 					match id:
 						"ordinary_weapon":
@@ -925,7 +925,7 @@ static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Ar
 				else:
 					messages.append("Misses " + str(target.name))
 				if id == "rampage":
-					messages.append(weapon_hit(book, actor, target, weapon_at(book, actor, "off"), bonus))
+					messages.append((await weapon_hit(book, actor, target, weapon_at(book, actor, "off"), bonus)))
 			return " · ".join(messages)
 	return ""
 
@@ -939,7 +939,7 @@ static func cast_druid(book, actor: Dictionary, spell: Dictionary, targets: Arra
 	var healing := maxi(1, spirit) + (spirit if form == "treant_form" else 0)
 	match id:
 		"ordinary_weapon":
-			return weapon_hit(book, actor, first, spell.weapon, 0)
+			return (await weapon_hit(book, actor, first, spell.weapon, 0))
 		"end_form":
 			active(actor).erase("form")
 			active(actor).erase("berserk")
@@ -966,11 +966,11 @@ static func cast_druid(book, actor: Dictionary, spell: Dictionary, targets: Arra
 		"mangle", "swipe", "maul":
 			var messages := PackedStringArray()
 			for target: Dictionary in targets:
-				var damage := weapon_roll(book, actor, target, natural_profile(actor), agility * (2 if id == "maul" else 1))
+				var damage := (await weapon_roll(book, actor, target, natural_profile(actor), agility * (2 if id == "maul" else 1)))
 				if damage < 0:
 					messages.append("Misses " + str(target.name))
 					continue
-				messages.append("%s takes %d" % [target.name, hit_armor(book, target, actor, damage, true)])
+				messages.append("%s takes %d" % [target.name, (await hit_armor(book, target, actor, damage, true))])
 				if id == "mangle":
 					effect(target, id, name, {"amount": maxi(1, agility / 2), "rounds": 3})
 			return " · ".join(messages)
@@ -992,8 +992,8 @@ static func cast_druid(book, actor: Dictionary, spell: Dictionary, targets: Arra
 		_:
 			var base: int = 2 if id == "wrath" else 0 if id == "moonfire" else 5
 			for target: Dictionary in targets:
-				if int(check(book, actor, "Spirit", true).total) >= 10:
-					hit_armor(book, target, actor, maxi(1, spirit + base + spell_bonus), false)
+				if int((await check(book, actor, "Spirit", true)).total) >= 10:
+					await hit_armor(book, target, actor, maxi(1, spirit + base + spell_bonus), false)
 					if id == "moonfire":
 						timed_damage(target, actor, id, name, maxi(1, spirit + spell_bonus), 2)
 	return ""
@@ -1007,12 +1007,12 @@ static func cast_rogue(book, actor: Dictionary, spell: Dictionary, targets: Arra
 		"cloak", "vanish":
 			if id == "cloak":
 				effect(actor, "cloak", name, {"rounds": 3, "notice": "Advantage on Stealth"})
-			if int(check(book, actor, "Agility", false, false, false, 1).total) >= 10:
+			if int((await check(book, actor, "Agility", false, false, false, 1)).total) >= 10:
 				effect(actor, "unseen", "Unseen", {})
 				return "Unseen"
 			return "Detected"
 		"pickpocket", "sap":
-			if int(check(book, actor, "Agility").total) <= int(check(book, first, "Spirit").total):
+			if int((await check(book, actor, "Agility")).total) <= int((await check(book, first, "Spirit")).total):
 				effects.erase("unseen")
 				return "Detected"
 			if id == "sap":
@@ -1025,7 +1025,7 @@ static func cast_rogue(book, actor: Dictionary, spell: Dictionary, targets: Arra
 					effect(ally, id, name, {"rounds": 1, "notice": "Stealth advantage against " + str(first.name)})
 		"expose_armor":
 			adjust_resource(actor, -points)
-			effect(first, id, name, {"armor": -combo_roll(book, actor, points), "rounds": 2})
+			effect(first, id, name, {"armor": -(await combo_roll(book, actor, points)), "rounds": 2})
 		"shadow_dance":
 			effect(actor, id, name, {"rounds": 2, "notice": "Unseen abilities available"})
 		"poison_imbuement":
@@ -1033,7 +1033,7 @@ static func cast_rogue(book, actor: Dictionary, spell: Dictionary, targets: Arra
 		"vendetta":
 			effect(first, id, name, {"rounds": 3, "amount": agility, "source": actor.identity})
 		"roll_bones":
-			var roll := int(book.rules.dice_roll(6).total)
+			var roll := int((await book.rules.dice_roll(6)).total)
 			var titles := ["Buried Treasure", "Broadside", "Grand Melee", "Ruthless Precision", "True Bearing", "Skull and Crossbones"]
 			var bonuses := ["+1 Combo Point on a generator hit", "+2 weapon damage", "Heal 2 HP on weapon hits",
 				"Advantage on weapon attacks", "Spend 1 fewer AP on a Combo spender", "One extra off-hand strike per action"]
@@ -1051,14 +1051,14 @@ static func cast_rogue(book, actor: Dictionary, spell: Dictionary, targets: Arra
 			var results := PackedStringArray()
 			for index in range(attacks):
 				var target: Dictionary = targets[index % targets.size()]
-				var damage := weapon_roll(book, actor, target, main if index % 2 == 0 else off, agility if id == "ambush" else 0)
+				var damage := (await weapon_roll(book, actor, target, main if index % 2 == 0 else off, agility if id == "ambush" else 0))
 				if damage < 0:
 					results.append("Misses " + str(target.name))
 					continue
 				if index == 0 and id in COMBO_SPENDERS:
 					adjust_resource(actor, -points)
-					damage += combo_roll(book, actor, points)
-				results.append("%s takes %d" % [target.name, hit_armor(book, target, actor, damage, int(main.get("type", 13)) not in [15, 25, 26])])
+					damage += (await combo_roll(book, actor, points))
+				results.append("%s takes %d" % [target.name, (await hit_armor(book, target, actor, damage, int(main.get("type", 13)) not in [15, 25, 26]))])
 				if id in ["sinister_strike", "mutilate", "ambush"]:
 					adjust_resource(actor, (2 if id == "ambush" else 1) + (1 if bones == 1 else 0))
 				if bones == 3:

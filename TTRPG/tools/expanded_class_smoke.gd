@@ -13,26 +13,26 @@ func expect(ok: bool, note: String) -> void:
 
 func recruit(book: Chronicle, job: String) -> Dictionary:
 	var role: Array = book.origins.classes.filter(func(entry): return entry[0] == job)[0]
-	book.create_hero(job, "Alliance", book.origins.Alliance[0], role,
-		{"Strength": 6, "Spirit": 5, "Intellect": 5, "Agility": 5}, "9")
+	(await book.create_hero(job, "Alliance", book.origins.Alliance[0], role,
+		{"Strength": 6, "Spirit": 5, "Intellect": 5, "Agility": 5}, "9"))
 	return book.hero()
 
 func use(book: Chronicle, actor: Dictionary, id: String, targets: Array = [], option: String = "", points: int = 1) -> String:
 	for group: Array in book.class_kits[actor["class"]].values():
 		for spell: Dictionary in group:
 			if spell.id == id:
-				return Kit.cast(book, actor, spell, targets, option, points)
+				return (await Kit.cast(book, actor, spell, targets, option, points))
 	return "Ability missing"
 
 func run() -> void:
 	var hub = preload("res://hub.tscn").instantiate()
 	root.add_child(hub)
 	var book: Chronicle = hub.book
-	var mage := recruit(book, "Mage")
-	var warrior := recruit(book, "Warrior")
-	var druid := recruit(book, "Druid")
-	var rogue := recruit(book, "Rogue")
-	var enemy := recruit(book, "Paladin")
+	var mage := (await recruit(book, "Mage"))
+	var warrior := (await recruit(book, "Warrior"))
+	var druid := (await recruit(book, "Druid"))
+	var rogue := (await recruit(book, "Rogue"))
+	var enemy := (await recruit(book, "Paladin"))
 	enemy.kind = "Opponent"
 	enemy.boss_health = 100
 	enemy.hp = 100
@@ -50,20 +50,20 @@ func run() -> void:
 	use(book, mage, "frost_armor", [druid])
 	expect(book.armor_pool(druid).flat == 5 and book.armor_pool(druid).flat == 5, "Frost Armor preview must preserve charge")
 	hub.tabletop.incoming = 3
-	hub.tabletop.take_hit(druid, "Armor")
+	await hub.tabletop.take_hit(druid, "Armor")
 	expect(not Kit.active(druid).has("frost_armor"), "Frost Armor must expire on first resolved Armor roll")
 	use(book, mage, "ice_barrier")
 	var health: int = mage.hp
 	expect(Kit.deal(book, mage, 4) == 0 and mage.hp == health and Kit.active(mage).ice_barrier.absorb == 4, "Ice Barrier must retain unspent absorption")
 	use(book, mage, "ice_block")
 	expect(Kit.deal(book, mage, 50) == 0 and Kit.action_limit(mage) == 0, "Ice Block must prevent damage and actions")
-	Kit.tick(book, 1)
+	await Kit.tick(book, 1)
 	expect(not Kit.disabled(mage), "Ice Block must clear outside combat")
 	use(book, mage, "conjure_refreshment", [rogue, warrior])
 	var mana: int = Kit.state(mage).pool
 	use(book, mage, "conjure_refreshment", [warrior])
 	expect(Kit.state(mage).pool == mana and Kit.active(rogue).has("refreshment"), "Refreshment must be limited to once per rest")
-	Kit.rest(book, mage)
+	await Kit.rest(book, mage)
 	expect(Kit.state(mage).pool == 10, "Mage Mana should refill after rest")
 	var axe := "test-class-axe"
 	book.items[axe] = {"name":"Test Axe", "damage":8, "type":17, "stat":"Strength", "stack":1}
@@ -75,7 +75,7 @@ func run() -> void:
 	expect(warrior.equip.main == axe and warrior.equip.off == axe, "Both two-handed weapons must remain equipped")
 	warrior.stats.Strength = 20
 	use(book, warrior, "berserker_stance")
-	Kit.weapon_action(book, warrior, book.items[axe], [enemy])
+	await Kit.weapon_action(book, warrior, book.items[axe], [enemy])
 	expect(Kit.state(warrior).pool == 2, "Berserker Stance grants two Rage per successful ordinary weapon hit")
 	use(book, warrior, "heroic_strike", [enemy])
 	expect(Kit.state(warrior).pool == 0, "A Rage spender must not generate Rage")
@@ -108,7 +108,7 @@ func run() -> void:
 	use(book, rogue, "eviscerate", [enemy], "", 2)
 	expect(Kit.state(rogue).pool == 3, "A missed weapon attack should preserve points")
 	rogue.stats.Agility = 20
-	book.start_encounter("Party", warrior.identity, false)
+	await book.start_encounter("Party", warrior.identity, false)
 	expect(Kit.state(rogue).pool == 0 and Kit.action_limit(warrior) == 3, "Combat starts with empty Combo Points and three Warrior AP")
 	book.encounter = {}
 	book.active = 3

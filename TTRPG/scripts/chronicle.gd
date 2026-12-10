@@ -266,7 +266,7 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 	party.append(recruit)
 	active = party.size() - 1
 	for index in range(backgrounds.size()):
-		choose_background(recruit, index, int(backgrounds[index]), false)
+		await choose_background(recruit, index, int(backgrounds[index]), false)
 	if party.size() == 1 or not creation.is_empty():
 		travel(start)
 	else:
@@ -941,7 +941,7 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 			targets.resize(1)
 	var outcomes := PackedStringArray()
 	for target: Dictionary in targets:
-		var outcome := apply_supply(target, effect)
+		var outcome := (await apply_supply(target, effect))
 		if not outcome.is_empty():
 			outcomes.append(target.name + " · " + outcome)
 	if outcomes.is_empty():
@@ -970,9 +970,9 @@ func apply_supply(target: Dictionary, effect: Dictionary) -> String:
 				temporary[key] = 2 if key == "guard" else 3 if key == "stamina" else 4 if key == "decoy" else 1
 				return Equipment.supply_description(effect)
 		"explosive":
-			return "%d damage to one nearby target" % int(rules.dice_roll(effect.die).total)
+			return "%d damage to one nearby target" % int((await rules.dice_roll(effect.die)).total)
 		"spell_damage":
-			var roll := int(rules.dice_roll(effect.die).total)
+			var roll := int((await rules.dice_roll(effect.die)).total)
 			return "%d %s damage" % [ClassKit.deal(self, target, roll), effect.school]
 		"snare", "speed":
 			ClassKit.effect(target, "supply_" + effect.kind, "Chilled" if effect.kind == "snare" else "Swiftness",
@@ -1028,7 +1028,7 @@ func choose_background(actor: Dictionary, slot: int, index: int, persist: bool =
 		return false
 	actor.backgrounds[slot] = {"name": source[0], "proficiency": source[1], "dice": source[2], "custom": source[0] == "Custom", "kit": source[3]}
 	if source[0] != "Custom":
-		grant_background(actor, slot, false)
+		await grant_background(actor, slot, false)
 	if persist:
 		save()
 	return true
@@ -1040,7 +1040,7 @@ func grant_background(actor: Dictionary, slot: int, persist: bool = true) -> voi
 	actor.background_paid.append(slot)
 	var count := clampi(int(record.dice), 0, 12)
 	if count:
-		var result: Dictionary = rules.dice_roll(6, count)
+		var result: Dictionary = (await rules.dice_roll(6, count))
 		actor.coin += result.total * 100
 		log_roll("%s background · %dd6 (%s) = %d silver" % [record.name, count, Rules.dice_text(result.groups), result.total], result, false)
 	for label: String in record.kit:
@@ -1184,7 +1184,7 @@ func start_encounter(side: String, opener: String, groups: bool) -> void:
 		ClassKit.combat_reset(actor)
 		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
 			continue
-		var rolled: Dictionary = rules.check(effective_stat(actor, "Agility") + ClassKit.d20_bonus(actor, "Agility")) if groups or actor.identity == opener else {"total": -1}
+		var rolled: Dictionary = (await rules.check(effective_stat(actor, "Agility") + ClassKit.d20_bonus(actor, "Agility"))) if groups or actor.identity == opener else {"total": -1}
 		queue.append({"id": actor.identity, "initiative": rolled.total, "side": "Opponents" if actor.kind == "Opponent" else "Party"})
 	if groups:
 		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.initiative > b.initiative)
@@ -1217,7 +1217,7 @@ func next_turn() -> void:
 	if encounter.turn >= encounter.entries.size():
 		encounter.turn = 0
 		encounter.round += 1
-		ClassKit.tick(self, 1)
+		await ClassKit.tick(self, 1)
 	encounter.spent = 0
 	if not turn_actor().is_empty():
 		ClassKit.begin_turn(self, turn_actor())

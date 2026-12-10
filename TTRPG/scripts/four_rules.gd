@@ -13,7 +13,7 @@ const SKILL_STATS := {
 	"Perception": "Spirit", "Performance": "Spirit", "Persuasion": "Spirit", "Survival": "Spirit",
 }
 const DICE = [4, 6, 8, 10, 12, 20]
-const ROLLS = ["Normal", "Advantage", "Disadvantage"]
+const ROLLS = ["Normal", "Advantage", "Disadvantage", "Double advantage", "Double disadvantage"]
 const CATEGORIES = ["Melee", "Ranged", "Spell", "Engineering", "Skill", "Armor", "Gear"]
 const DAMAGE_TYPES = ["Physical", "Arcane", "Storm", "Frost"]
 const RUNES = ["Blue", "Green", "Yellow", "Orange", "Purple", "White", "Red"]
@@ -54,6 +54,8 @@ const BACKGROUNDS = [
 	["Custom", "", 1, []],
 ]
 var random := RandomNumberGenerator.new()
+var throw_faces: Callable
+var mode_override := -1
 
 func uniform_face(sides: int) -> int:
 	assert(sides >= 1 and sides <= RANDOM_RANGE)
@@ -64,6 +66,20 @@ func uniform_face(sides: int) -> int:
 		sample = random.randi()
 	return sample % sides + 1
 
+func faces_for(die: int, count: int) -> Array:
+	if throw_faces.is_valid() and die in DICE:
+		return await throw_faces.call(die, count)
+	var faces: Array = []
+	for index in range(count):
+		faces.append(uniform_face(die))
+	return faces
+
+static func mode_count(mode: int) -> int:
+	return 3 if mode in [3, 4] else 2 if mode in [1, 2] else 1
+
+static func kept_face(faces: Array, mode: int) -> int:
+	return int(faces.max() if mode in [1, 3] else faces.min() if mode in [2, 4] else faces[0])
+
 func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false) -> Dictionary:
 	var groups: Array = []
 	var total := 0
@@ -71,30 +87,35 @@ func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool =
 	var fumble := explode and not no_fumble
 	if die < 2:
 		return {"total": 0, "crit": false, "fumble": false, "groups": groups}
-	for index in range(clampi(count, 1, 24)):
-		var number := uniform_face(die)
+	var mode := maxi(0, mode_override)
+	mode_override = -1
+	var copies := mode_count(mode)
+	var rolled_faces := await faces_for(die, clampi(count, 1, 24) * copies)
+	for index in range(0, rolled_faces.size(), copies):
+		var number := kept_face(rolled_faces.slice(index, index + copies), mode)
 		var group := [number]
 		total += number
 		fumble = fumble and number == 1
 		while explode and can_crit and number == die:
 			critical = true
-			number = uniform_face(die)
+			var extra := await faces_for(die, copies)
+			rolled_faces.append_array(extra)
+			number = kept_face(extra, mode)
 			group.append(number)
 			total += number
 		groups.append(group)
 	var result := {"total": total, "crit": critical, "fumble": fumble, "groups": groups}
 	if rolled.has_connections():
-		var faces: Array = []
-		for group: Array in groups:
-			faces.append_array(group)
-		rolled.emit(die, faces, result)
+		rolled.emit(die, rolled_faces, result)
 	return result
 
 func check(stat: int, mode: int = 0, die: int = 20) -> Dictionary:
-	var a := uniform_face(die)
-	var b := uniform_face(die) if mode in [1, 2] else a
-	var kept := maxi(a, b) if mode == 1 else mini(a, b)
-	var result := {"raw": kept, "rolls": [a, b] if mode in [1, 2] else [a],
+	if mode_override >= 0:
+		mode = mode_override
+		mode_override = -1
+	var faces := await faces_for(die, mode_count(mode))
+	var kept := kept_face(faces, mode)
+	var result := {"raw": kept, "rolls": faces,
 		"total": kept + stat, "crit": kept == die, "fumble": kept == 1}
 	rolled.emit(die, result.rolls, result)
 	return result

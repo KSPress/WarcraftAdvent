@@ -18,7 +18,7 @@ func run() -> void:
 	var book: Chronicle = hub.book
 	var role: Array = book.origins.classes[0]
 	var stats := {"Strength": 1, "Intellect": 1, "Spirit": 1, "Agility": 0}
-	book.create_hero("Test hero", "Alliance", book.origins.Alliance[0], role, stats, "9")
+	await book.create_hero("Test hero", "Alliance", book.origins.Alliance[0], role, stats, "9")
 	var actor: Dictionary = book.hero()
 	var item := {"name": "Level-six blade", "type": 13, "class": 2, "subclass": 7, "requirements": ["WoW level 6"]}
 	Equipment.tune_warcraft(item)
@@ -49,12 +49,12 @@ func run() -> void:
 	verify(actor.bag.size() == 17 and actor.equip.bag1 == "4238", "Failed removal must preserve gear")
 	actor.bag.clear()
 	book.receive(actor.bag, "wa-splash-healing", 1)
-	book.create_hero("Ally", "Alliance", book.origins.Alliance[0], role, stats, "9")
+	await book.create_hero("Ally", "Alliance", book.origins.Alliance[0], role, stats, "9")
 	var ally: Dictionary = book.hero()
 	book.active = 0
 	actor.hp = 3
 	ally.hp = 4
-	verify(book.use_consumable(0, [actor, ally]), "Splash potion should affect two targets")
+	verify((await book.use_consumable(0, [actor, ally])), "Splash potion should affect two targets")
 	verify(actor.hp == 7 and ally.hp == 8 and actor.bag.is_empty(), "One splash potion should heal both targets and be consumed once")
 	actor.bag.clear()
 	var assignments := Chronicle.load_json("res://data/quest_supplies.json")

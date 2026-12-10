@@ -20,18 +20,25 @@ func load_shapes() -> void:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var bounds := body.mesh.get_aabb()
 		var faces := read_faces(points, arrays[Mesh.ARRAY_NORMAL])
+		var center := bounds.get_center()
+		var hull := points
 		var markings := SurfaceTool.new()
 		markings.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var poses: Array[Quaternion] = []
 		poses.resize(sides)
 		if sides == 4:
-			number_tetrahedron(faces, points, markings, poses)
+			var tips := number_tetrahedron(faces, points, markings, poses)
+			center = Vector3.ZERO
+			for tip in tips:
+				center += tip
+			center /= tips.size()
+			hull = balanced_tetrahedron(tips, center)
 		else:
 			number_opposite_faces(faces, markings, poses)
 		shapes[sides] = {
 			"body": body.mesh, "outline": outline.mesh if outline else null,
-			"markings": markings.commit(), "poses": poses, "points": points,
-			"center": bounds.get_center(), "scale": 1.45 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z)),
+			"markings": markings.commit(), "poses": poses, "points": hull,
+			"center": center, "scale": 1.45 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z)),
 		}
 	imported.free()
 
@@ -83,7 +90,7 @@ func number_opposite_faces(faces: Array, markings: SurfaceTool, poses: Array[Qua
 			quad(markings, value, face.center, normal, up, face.radius * 0.47)
 			poses[value - 1] = landing(normal, up, Vector3.UP)
 
-func number_tetrahedron(faces: Array, points: PackedVector3Array, markings: SurfaceTool, poses: Array[Quaternion]) -> void:
+func number_tetrahedron(faces: Array, points: PackedVector3Array, markings: SurfaceTool, poses: Array[Quaternion]) -> Array[Vector3]:
 	# The number at the uppermost tip is printed on all three faces meeting at that tip.
 	var tips: Array[Vector3] = []
 	for face: Dictionary in faces:
@@ -105,6 +112,25 @@ func number_tetrahedron(faces: Array, points: PackedVector3Array, markings: Surf
 			var toward := tips[tip_index] - center
 			var in_plane := toward - normal * toward.dot(normal)
 			quad(markings, tip_index + 1, center + in_plane * 0.44, normal, in_plane.normalized(), 0.245)
+	return tips
+
+func balanced_tetrahedron(tips: Array[Vector3], center: Vector3) -> PackedVector3Array:
+	# Model seams leave extra contact vertices. Use its four tip directions to fit a regular hull.
+	var x := (tips[0] - tips[3]).normalized()
+	var z := (tips[0] + tips[3] - tips[1] - tips[2]).normalized()
+	var y := z.cross(x).normalized()
+	z = x.cross(y)
+	if y.dot(tips[1] - tips[2]) < 0.0:
+		y = -y
+	var radius := 0.0
+	for tip in tips:
+		radius += tip.distance_to(center) / 4.0
+	var half_edge := radius * sqrt(2.0 / 3.0)
+	var half_gap := z * (radius / sqrt(3.0))
+	return PackedVector3Array([
+		center + half_gap + x * half_edge, center + half_gap - x * half_edge,
+		center - half_gap + y * half_edge, center - half_gap - y * half_edge,
+	])
 
 func quad(markings: SurfaceTool, number: int, center: Vector3, normal: Vector3, up: Vector3, half_size: float) -> void:
 	var right := up.cross(normal) * half_size
@@ -164,3 +190,16 @@ func rest_height(shape: Dictionary, pose: Quaternion) -> float:
 	for point: Vector3 in shape.points:
 		lowest = minf(lowest, (pose * (point - shape.center)).y)
 	return -lowest * shape.scale
+
+func upward_face(sides: int, basis: Basis) -> int:
+	var vertical := Vector3.DOWN if sides == 4 else Vector3.UP
+	var best_alignment := 0.97
+	var value := 0
+	var poses: Array = shapes[sides].poses
+	for index in range(poses.size()):
+		var pose: Quaternion = poses[index]
+		var alignment := (basis * (pose.inverse() * vertical)).dot(vertical)
+		if alignment > best_alignment:
+			best_alignment = alignment
+			value = index + 1
+	return value

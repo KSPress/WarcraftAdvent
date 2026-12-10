@@ -36,6 +36,7 @@ func reset() -> void:
 	hide_tooltip()
 
 func register_slot(button: Button, index: int, address: int) -> void:
+	button.set_meta("own_pointer_drag", true)
 	if address >= 0:
 		targets[address] = button
 	if index < 0:

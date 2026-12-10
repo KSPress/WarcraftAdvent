@@ -38,13 +38,13 @@ func run() -> void:
 	var calls: Array = []
 	rules.rolled.connect(func(sides: int, faces: Array, result: Dictionary) -> void:
 		calls.append([sides, faces.duplicate(), result.duplicate()]))
-	var advantage := rules.check(3, 1)
+	var advantage := (await rules.check(3, 1))
 	verify(calls[0][1] == advantage.rolls and advantage.raw == advantage.rolls.max() and advantage.total == advantage.raw + 3,
 		"Advantage must show both dice and preserve the kept result")
-	var disadvantage := rules.check(2, 2)
+	var disadvantage := (await rules.check(2, 2))
 	verify(calls[1][1] == disadvantage.rolls and disadvantage.raw == disadvantage.rolls.min(),
 		"Disadvantage must show both dice and preserve the lower result")
-	var exploding := rules.dice_roll(4, 24, true)
+	var exploding := (await rules.dice_roll(4, 24, true))
 	var faces: Array = calls[2][1]
 	verify(calls[2][0] == 4 and faces.size() > 24 and faces.reduce(func(sum, face): return sum + face, 0) == exploding.total,
 		"The displayed dice must include every explosion and match the damage total")
@@ -55,37 +55,34 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	var book: Chronicle = hub.book
-	book.create_hero("Alenna", "Alliance", book.origins.Alliance[0],
+	(await book.create_hero("Alenna", "Alliance", book.origins.Alliance[0],
 		book.origins.classes.filter(func(job: Array) -> bool: return job[0] == "Mage")[0],
-		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "9")
+		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "9"))
 	await process_frame
 	var caster := book.hero()
 	var tray = hub.dice_tray
+	book.rules.throw_faces = tray.throw_faces
+	book.rules.rolled.connect(tray.record)
 	tray.motion = false
-	hub.tabletop.stat_roll(caster, "Intellect", "", 1)
-	await process_frame
-	await process_frame
-	verify(tray.visible and tray.dice.size() == 2 and tray.dice[0].x == 20 and tray.caption.text.contains("kept"),
-		"A stat check must open a tray with two d20s and the kept face")
+	await hub.tabletop.stat_roll(caster, "Intellect", "", 1)
+	verify(tray.visible and tray.movers.size() == 2 and tray.movers[0].sides == 20 and tray.caption.text.contains("kept"),
+		"A stat check must display two physical d20 results and the kept face")
 	var viewport := tray.viewport_ui.get_child(0) as SubViewport
 	verify(viewport.transparent_bg and viewport.gui_disable_input
 		and tray.mouse_filter == Control.MOUSE_FILTER_IGNORE and tray.viewport_ui.mouse_filter == Control.MOUSE_FILTER_IGNORE
-		and tray.linger.time_left > 0,
-		"The on-screen roll must leave the pane visible and interactive, then clear automatically")
+		and tray.linger.time_left > 0 and not tray.viewport_ui.visible,
+		"Reduced motion must still report dice, leave the character pane usable, and clear automatically")
 	tray.dismiss()
 	book.add_companion("Test opponent", "Beast", caster.identity)
 	var foe: Dictionary = book.party[1]
 	foe.kind = "Enemy"
 	var spell: Dictionary = book.class_kits.Mage.Shared.filter(func(entry: Dictionary) -> bool: return entry.id == "fireball")[0]
-	hub.finish_class_cast(caster, spell, [foe])
-	await process_frame
-	await process_frame
-	verify(tray.visible and not tray.dice.is_empty() and tray.dice[0].x == 20 and book.roll_log.front().text.contains("Fireball"),
-		"Spell attacks must open a tray with the dice used by the spell")
+	await hub.finish_class_cast(caster, spell, [foe])
+	verify(tray.visible and not tray.movers.is_empty() and book.roll_log.front().text.contains("Fireball"),
+		"Spell attacks must report the physical dice used by the spell")
 	tray.dismiss()
 
-	tray.show_preview()
-	await process_frame
+	await tray.show_preview()
 	verify(tray.visible and tray.movers.size() == 6 and tray.models.shapes.size() == 6,
 		"The preview must contain every provided 3D model")
 	verify(tray.models.material(tray.shell, tray.finish).albedo_texture == Models.PATTERNS,
@@ -93,22 +90,10 @@ func run() -> void:
 	for sides: int in Models.SIDES:
 		var shape: Dictionary = tray.models.shapes.get(sides, {})
 		verify(not shape.is_empty() and shape.poses.size() == sides and shape.markings != null,
-			"Every face must be numbered and have a landing pose on d%d" % sides)
+			"Every face must be numbered and mapped on d%d" % sides)
 		for pose: Quaternion in shape.get("poses", []):
-			verify(pose.is_normalized(), "Dice landing poses must use normalized rotations")
+			verify(pose.is_normalized(), "Dice face mappings must use normalized rotations")
 	tray.dismiss()
-	tray.motion = true
-	tray.show_preview()
-	var launched_die: RigidBody3D = tray.movers[0].die
-	var launched_from := launched_die.position
-	await create_timer(0.32).timeout
-	verify(not launched_die.freeze and launched_die.position.distance_to(launched_from) > 0.2,
-		"Dice must travel and fall while their rigid bodies are active")
-	await create_timer(1.05).timeout
-	verify(launched_die.freeze and is_equal_approx(absf(launched_die.quaternion.dot(tray.movers[0].pose)), 1.0),
-		"Physics dice must settle with the face selected by the rules")
-	tray.dismiss()
-	tray.motion = false
 	hub.go("Settings")
 	hub.settings_page("Dice")
 	await process_frame

@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Warcraft Adventures"
-config/version="0.19.1"
+config/version="0.19.2"
 run/main_scene="res://hub.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/emblem.png"
@@ -17,6 +17,9 @@ window/size/viewport_height=820
 window/size/window_width_override=1260
 window/size/window_height_override=820
 window/handheld/orientation=6
+
+[input_devices]
+pointing/emulate_touch_from_mouse=true
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

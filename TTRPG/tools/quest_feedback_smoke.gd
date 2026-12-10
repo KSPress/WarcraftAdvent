@@ -20,20 +20,20 @@ func run() -> void:
 	root.add_child(hub)
 	await settle()
 	var book: Chronicle = hub.book
-	book.create_hero("Test Hero", "Alliance", book.origins.Alliance[0], book.origins.classes[0],
-		{"Strength": 3, "Intellect": 0, "Spirit": 1, "Agility": 0}, "9")
+	(await book.create_hero("Test Hero", "Alliance", book.origins.Alliance[0], book.origins.classes[0],
+		{"Strength": 3, "Intellect": 0, "Spirit": 1, "Agility": 0}, "9"))
 	var actor := book.hero()
 	hub.tabletop.incoming = 20
 	actor.hp = 0
 	actor.door = {"active": true, "successes": 0, "failures": 2}
-	hub.tabletop.preview_dodge(actor)
+	await hub.tabletop.preview_dodge(actor)
 	expect(actor.door.failures == 2 and actor.hp == 0, "Dodge previews must not change health or saves")
-	hub.tabletop.take_hit(actor, "None")
+	await hub.tabletop.take_hit(actor, "None")
 	expect(actor.door.failures == 3 and hub.tabletop.can_undo_defense(actor), "A fallen character must be able to undo the hit")
 	hub.tabletop.undo_defense(actor)
 	actor = book.hero()
 	expect(actor.door.failures == 2 and actor.hp == 0, "Undo must restore the pre-hit state")
-	hub.tabletop.take_hit(actor, "None")
+	await hub.tabletop.take_hit(actor, "None")
 	hub.tabletop.resume_fallen(actor)
 	expect(actor.hp == 1 and not actor.door.active and actor.door.failures == 0, "A fallen character must be able to resume play")
 

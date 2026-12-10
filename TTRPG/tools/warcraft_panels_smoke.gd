@@ -70,8 +70,8 @@ func run() -> void:
 	for job: Array in book.origins.classes:
 		if job[0] == "Mage":
 			mage = job
-	book.create_hero("Tala", "Alliance", book.origins.Alliance[0], mage,
-		{"Strength": 1, "Intellect": 2, "Spirit": 1, "Agility": 0}, "9")
+	(await book.create_hero("Tala", "Alliance", book.origins.Alliance[0], mage,
+		{"Strength": 1, "Intellect": 2, "Spirit": 1, "Agility": 0}, "9"))
 	var actor: Dictionary = book.hero()
 	hub.go("Pack")
 	await settle()
@@ -152,15 +152,15 @@ func run() -> void:
 	book.receive(actor.bag, "3012", 2)
 	var scroll_index: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "3012")
 	var agility: int = book.effective_stat(actor, "Agility")
-	verify(book.use_consumable(scroll_index) and book.effective_stat(actor, "Agility") == agility + 1, "Scrolls must give a temporary stat bonus")
-	verify(not book.use_consumable(scroll_index) and int(actor.bag[scroll_index].qty) == 1, "A duplicate buff must not consume an item")
+	verify((await book.use_consumable(scroll_index)) and book.effective_stat(actor, "Agility") == agility + 1, "Scrolls must give a temporary stat bonus")
+	verify(not (await book.use_consumable(scroll_index)) and int(actor.bag[scroll_index].qty) == 1, "A duplicate buff must not consume an item")
 	book.expire_supplies(actor)
 	verify(book.effective_stat(actor, "Agility") == agility, "Rest must clear temporary item buffs")
 	var maximum: int = book.max_health(actor)
 	actor.hp = maximum - 5
 	book.receive(actor.bag, "117", 1)
 	var food: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "117")
-	verify(book.use_consumable(food) and int(actor.hp) > maximum - 5 and int(actor.hp) <= maximum, "Food must restore bounded health")
+	verify((await book.use_consumable(food)) and int(actor.hp) > maximum - 5 and int(actor.hp) <= maximum, "Food must restore bounded health")
 	verify(equipment.supply(book.items["4358"]).kind == "explosive", "Engineering explosives must have a defined effect")
 	var advanced: Dictionary = actor.duplicate(true)
 	advanced.stats = {"Strength": 8, "Intellect": 5, "Spirit": 4, "Agility": 3}
@@ -204,8 +204,8 @@ func run() -> void:
 	verify(book.marked_regions.has("12") and book.quest_state("7") == "Active", "Marked regions and quests must survive reloading")
 	verify(not book.quests.has("172") and not book.quests.has("7905") and book.quests.has("7"), "Holiday quests must be removed and the Northshire quest must remain")
 	verify(book.abandon_quest("7") and book.quest_state("7").is_empty() and book.quest_state("11613") == "Active", "Abandon should remove only the selected quest")
-	book.create_hero("Graka", "Horde", book.origins.Horde[0], book.origins.classes[0],
-		{"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 2}, "363")
+	(await book.create_hero("Graka", "Horde", book.origins.Horde[0], book.origins.classes[0],
+		{"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 2}, "363"))
 	hub.select_hero(book.active)
 	await settle()
 	verify(hub.find_child("DockWorld", true, false).get_meta("faction") == "Horde", "Horde selection should switch the dock to red")

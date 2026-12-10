@@ -2,30 +2,24 @@ extends Control
 
 const Models := preload("res://scripts/dice_models.gd")
 const PAGE_SIZE := 6
-const PHYSICS_TIME := 0.53
-const SETTLE_TIME := 0.62
+const QUIET_SECONDS := 0.30
+const MIN_ROLL_SECONDS := 0.85
+const COCKED_SECONDS := 2.7
 
 var models := Models.new()
 var visual_random := RandomNumberGenerator.new()
 var ui: Control
-var incoming: Array[Dictionary] = []
-var rolls: Array
-var dice: Array[Vector2i] = []
-var page := 0
+var rolling := false
 var shell := Color("#284eae")
 var ink := Color("#ffd76d")
 var finish := 1
 var motion := true
-var animation: Tween
 var linger: Timer
 var stage: Node3D
 var camera: Camera3D
 var viewport_ui: SubViewportContainer
 var caption: Label
 var readouts: ScrollContainer
-var navigation: Label
-var previous: Button
-var next: Button
 var close_button: Button
 var card: Control
 var readout_anchor: CenterContainer
@@ -39,37 +33,41 @@ func _ready() -> void:
 	z_index = 40
 	resized.connect(fit)
 
-func record(sides: int, faces: Array, result: Dictionary) -> void:
-	incoming.append({"die": sides, "faces": faces.duplicate(), "result": result.duplicate()})
-	if incoming.size() == 1:
-		flush.call_deferred()
-
-func flush() -> void:
-	if incoming.is_empty():
-		return
-	var batch := incoming.duplicate()
-	incoming.clear()
-	open(batch)
-
 func show_preview() -> void:
-	var sample: Array[Dictionary] = []
-	for sides: int in Models.SIDES:
-		var value := visual_random.randi_range(1, sides)
-		sample.append({"die": sides, "faces": [value], "result": {"total": value}})
-	open(sample)
+	if rolling:
+		return
+	var summary := PackedStringArray()
+	for i in range(0, Models.SIDES.size(), PAGE_SIZE):
+		var sides: Array = Models.SIDES.slice(i, i + PAGE_SIZE)
+		var values := await throw_batch(sides)
+		for index in range(sides.size()):
+			summary.append("d%d = %d" % [sides[index], values[index]])
+	caption.text = "   •   ".join(summary)
+	linger.start(5.0)
 
-func open(batch: Array) -> void:
-	rolls = batch
-	dice.clear()
-	for throw: Dictionary in rolls:
-		for value: int in throw.faces:
-			dice.append(Vector2i(throw.die, value))
-	page = 0
-	if not is_instance_valid(card):
-		build()
-	show()
-	fit()
-	render_page(motion)
+func throw_faces(sides: int, count: int) -> Array:
+	var faces: Array = []
+	for first in range(0, count, PAGE_SIZE):
+		var batch: Array = []
+		batch.resize(mini(PAGE_SIZE, count - first))
+		batch.fill(sides)
+		faces.append_array(await throw_batch(batch))
+	return faces
+
+func record(sides: int, faces: Array, result: Dictionary) -> void:
+	if not is_instance_valid(caption) or not visible:
+		return
+	var numbers := PackedStringArray()
+	for value: int in faces:
+		numbers.append(str(value))
+	var detail := "d%d  [%s]" % [sides, ", ".join(numbers)]
+	if result.has("raw") and faces.size() > 1:
+		detail += "  kept %d" % result.raw
+	if faces.size() > 1 or (result.has("raw") and result.raw != result.total):
+		detail += "  →  %d" % result.total
+	caption.text = detail
+	readouts.scroll_vertical = 0
+	linger.start(5.0)
 
 func fit() -> void:
 	if is_instance_valid(card):
@@ -112,8 +110,8 @@ func build() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	camera.position = Vector3(0, 8, 3.7)
-	camera.rotation_degrees.x = -65.2
+	camera.position = Vector3(0, 9, 0)
+	camera.rotation_degrees.x = -90.0
 	viewport.add_child(camera)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-56, -34, 0)
@@ -141,12 +139,6 @@ func build() -> void:
 	caption.name = "DiceResults"
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
 	var controls: HBoxContainer = ui.row(panel, 6)
-	previous = ui.action(controls, "‹", change_page.bind(-1))
-	previous.accessibility_name = "Previous dice"
-	navigation = ui.text(controls, "", 15, ui.SOFT)
-	navigation.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	next = ui.action(controls, "›", change_page.bind(1))
-	next.accessibility_name = "Next dice"
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	controls.add_child(spacer)
@@ -159,10 +151,15 @@ func build() -> void:
 	linger.timeout.connect(dismiss)
 	add_child(linger)
 
-func render_page(animated: bool) -> void:
+func throw_batch(sides: Array) -> Array:
+	if not is_instance_valid(card):
+		build()
+	show()
+	fit()
+	rolling = true
+	close_button.disabled = true
 	linger.stop()
-	if animation and animation.is_valid():
-		animation.kill()
+	caption.text = "Rolling…"
 	for child in stage.get_children():
 		stage.remove_child(child)
 		child.queue_free()
@@ -179,34 +176,20 @@ func render_page(animated: bool) -> void:
 	shadow_mesh.bottom_radius = 0.60
 	shadow_mesh.height = 0.01
 	shadow_mesh.radial_segments = 32
-	var shown := dice.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-	var rows := ceili(float(shown.size()) / 3.0)
-	for index in range(shown.size()):
-		var record: Vector2i = shown[index]
-		var row_index := floori(index / 3.0)
-		var columns := mini(3, shown.size() - row_index * 3)
-		var spot := Vector3((index % 3 - (columns - 1) * 0.5) * 1.66, 0.0,
-			(row_index - (rows - 1) * 0.5) * 1.83)
-		if not models.shapes.has(record.x):
-			var readout := Label3D.new()
-			readout.text = "%d\nd%d" % [record.y, record.x]
-			readout.font_size = 56
-			readout.pixel_size = 0.011
-			readout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			readout.modulate = ink
-			readout.position = spot + Vector3.UP * 0.65
-			stage.add_child(readout)
-			continue
+	var rows := ceili(float(sides.size()) / 3.0)
+	for index in range(sides.size()):
+		var die_sides: int = sides[index]
+		var row_index := index / 3
+		var columns := mini(3, sides.size() - row_index * 3)
+		var spacing := minf(1.67, world_width / 3.2)
+		var spot := Vector3((index % 3 - (columns - 1) * 0.5) * spacing, 0.0,
+			(row_index - (rows - 1) * 0.5) * 1.9)
 		var shadow := MeshInstance3D.new()
 		shadow.mesh = shadow_mesh
 		shadow.material_override = shadow_material
-		shadow.position = spot
 		stage.add_child(shadow)
-		var shape: Dictionary = models.shapes[record.x]
-		var pose: Quaternion = shape.poses[record.y - 1]
-		var landing_spot := spot + Vector3.UP * models.rest_height(shape, pose)
+		var shape: Dictionary = models.shapes[die_sides]
 		var die := RigidBody3D.new()
-		die.freeze = not animated
 		var hull := ConvexPolygonShape3D.new()
 		var points := PackedVector3Array()
 		for point: Vector3 in shape.points:
@@ -215,101 +198,90 @@ func render_page(animated: bool) -> void:
 		var collision := CollisionShape3D.new()
 		collision.shape = hull
 		die.add_child(collision)
-		die.add_child(models.die(record.x, body, numbers))
+		die.add_child(models.die(die_sides, body, numbers))
 		var surface := PhysicsMaterial.new()
-		surface.bounce = 0.48
-		surface.friction = 0.78
+		surface.bounce = 0.42
+		surface.friction = 0.83
 		die.physics_material_override = surface
-		die.linear_damp = 1.0
-		die.angular_damp = 1.65
+		# Independent dice roll on the same floor without changing each other's outcomes.
+		die.collision_layer = 2
+		die.collision_mask = 1
+		die.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+		die.center_of_mass = Vector3.ZERO
+		die.inertia = Vector3.ONE * 0.16
+		die.linear_damp = 1.35
+		die.angular_damp = 1.45
 		die.gravity_scale = 1.8
+		die.continuous_cd = true
 		stage.add_child(die)
-		if animated:
-			var launch := Vector3(-world_width * 0.46 + 0.46 * (index % 3), 2.75 + row_index * 0.72, spot.z - 1.85)
-			var travel := landing_spot - launch
-			die.position = launch
-			die.rotation = Vector3(visual_random.randf_range(-PI, PI), visual_random.randf_range(-PI, PI), visual_random.randf_range(-PI, PI))
-			die.linear_velocity = Vector3(travel.x * 1.9, -2.4, travel.z * 1.6)
-			die.angular_velocity = Vector3(visual_random.randf_range(9.0, 18.0), visual_random.randf_range(-12.0, 12.0), visual_random.randf_range(-18.0, -8.0))
-		else:
-			die.position = landing_spot
-			die.quaternion = pose
-		movers.append({"die": die, "shadow": shadow, "spot": landing_spot, "pose": pose, "sides": record.x})
-	var pages := ceili(float(dice.size()) / PAGE_SIZE)
-	navigation.text = "%d / %d" % [page + 1, pages]
-	previous.visible = pages > 1
-	next.visible = pages > 1
-	navigation.visible = pages > 1
-	previous.disabled = page == 0
-	next.disabled = page + 1 >= pages
-	if animated and not movers.is_empty():
-		caption.text = "Rolling…"
-		animation = create_tween()
-		animation.tween_method(update_shadows, 0.0, 1.0, PHYSICS_TIME)
-		animation.tween_callback(begin_settle)
-		animation.tween_method(settle, 0.0, 1.0, SETTLE_TIME)
-		animation.tween_callback(reveal)
-	else:
-		update_shadows(1.0)
-		reveal()
+		launch(die, spot)
+		movers.append({"die": die, "shadow": shadow, "sides": die_sides, "spot": spot,
+			"quiet": 0.0, "age": 0.0, "value": 0})
+	var values: Array = []
+	while values.size() != movers.size():
+		await get_tree().physics_frame
+		step_roll(1.0 / Engine.physics_ticks_per_second)
+		values.clear()
+		for move: Dictionary in movers:
+			if int(move.value) > 0:
+				values.append(move.value)
+	rolling = false
+	close_button.disabled = false
+	if not motion:
+		viewport_ui.hide()
+	linger.start(5.0)
+	return values
 
-func update_shadows(_progress: float) -> void:
+func launch(die: RigidBody3D, spot: Vector3) -> void:
+	# A uniform starting orientation avoids favoring a face before the first bounce.
+	var u := visual_random.randf()
+	var a := visual_random.randf_range(0.0, TAU)
+	var b := visual_random.randf_range(0.0, TAU)
+	var first := sqrt(1.0 - u)
+	var second := sqrt(u)
+	var pose := Quaternion(first * sin(a), first * cos(a), second * sin(b), second * cos(b))
+	var origin := spot + Vector3(-0.82, visual_random.randf_range(2.2, 2.95), -1.0)
+	die.transform = Transform3D(Basis(pose), origin)
+	var axis := Vector3(visual_random.randfn(), visual_random.randfn(), visual_random.randfn()).normalized()
+	die.sleeping = false
+	die.linear_velocity = Vector3(2.2, -1.0, 2.7)
+	die.angular_velocity = axis * visual_random.randf_range(12.0, 22.0)
+
+func step_roll(delta: float) -> void:
+	var reduced_motion := not motion
+	viewport_ui.visible = not reduced_motion
 	for move: Dictionary in movers:
 		var die: RigidBody3D = move.die
 		var shadow: MeshInstance3D = move.shadow
-		var lift := maxf(0.0, die.position.y - float(move.spot.y))
+		var lift := maxf(0.0, die.position.y - 0.65)
 		shadow.position = Vector3(die.position.x + lift * 0.18, 0.0, die.position.z + lift * 0.08)
 		shadow.scale = Vector3.ONE * (1.0 + lift * 0.16)
-
-func begin_settle() -> void:
-	for move: Dictionary in movers:
-		var die: RigidBody3D = move.die
-		move.exit_spin = die.angular_velocity.limit_length(16.0)
-		move.from_position = die.position
-		move.from_pose = die.quaternion.normalized()
-		die.freeze = true
-
-func settle(progress: float) -> void:
-	for move: Dictionary in movers:
-		var die: RigidBody3D = move.die
-		var fall := smoothstep(0.0, 1.0, progress)
-		var steer := smoothstep(0.04, 0.84, progress)
-		var spin: Vector3 = move.exit_spin
-		var carried: Quaternion = move.from_pose
-		if spin.length_squared() > 0.001:
-			carried = Quaternion(spin.normalized(), spin.length() * progress * 0.28) * carried
-		die.quaternion = carried.slerp(move.pose, steer)
-		var position: Vector3 = move.from_position.lerp(move.spot, fall)
-		var shape: Dictionary = models.shapes[move.sides]
-		var floor := models.rest_height(shape, die.quaternion)
-		position.y = maxf(position.y, floor) + 0.55 * sin(PI * progress)
-		die.position = position
-	update_shadows(progress)
-
-func reveal() -> void:
-	var summary := PackedStringArray()
-	for throw: Dictionary in rolls:
-		var numbers := PackedStringArray()
-		for value: int in throw.faces:
-			numbers.append(str(value))
-		var result: Dictionary = throw.result
-		var detail := "d%d  [%s]" % [throw.die, ", ".join(numbers)]
-		if result.has("raw") and throw.faces.size() > 1:
-			detail += "  kept %d" % result.raw
-		if throw.faces.size() > 1 or (result.has("raw") and result.raw != result.total):
-			detail += "  →  %d" % result.total
-		summary.append(detail)
-	caption.text = "     •     ".join(summary)
-	readouts.scroll_vertical = 0
-	linger.start(9.0 if dice.size() > PAGE_SIZE else 4.5)
-
-func change_page(direction: int) -> void:
-	page += direction
-	render_page(false)
+		if int(move.value) > 0:
+			continue
+		move.age += delta
+		var quiet := die.linear_velocity.length_squared() < 0.0225 and die.angular_velocity.length_squared() < 0.1225
+		move.quiet = float(move.quiet) + delta if quiet else 0.0
+		if move.age >= MIN_ROLL_SECONDS and move.quiet >= QUIET_SECONDS:
+			var value := models.upward_face(int(move.sides), die.basis)
+			if value > 0:
+				move.value = value
+				die.sleeping = true
+				continue
+		if die.position.y < -2.0:
+			move.age = 0.0
+			move.quiet = 0.0
+			launch(die, move.spot)
+		elif (move.age >= COCKED_SECONDS and (die.sleeping or move.quiet >= 0.55)) or move.age >= 5.0:
+			# A cocked die gets a new bounce without changing its orientation.
+			move.age = 0.0
+			move.quiet = 0.0
+			die.sleeping = false
+			die.apply_central_impulse(Vector3.UP * 2.9)
+			die.apply_torque_impulse(Vector3(visual_random.randfn(), visual_random.randfn(), visual_random.randfn()).normalized() * 1.7)
 
 func dismiss() -> void:
-	if animation and animation.is_valid():
-		animation.kill()
+	if rolling:
+		return
 	linger.stop()
 	hide()
 
