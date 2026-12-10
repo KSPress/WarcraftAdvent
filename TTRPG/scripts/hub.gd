@@ -197,6 +197,8 @@ func allow_content_drag(node: Node) -> void:
 		return
 	if node is Control and not node is ScrollContainer and node.get_script() == null and node.mouse_filter == MOUSE_FILTER_STOP:
 		node.mouse_filter = MOUSE_FILTER_PASS
+	if node is OptionButton:
+		node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	for child in node.get_children():
 		allow_content_drag(child)
 
