@@ -1135,6 +1135,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	story.text = draft_backstory
 	card.add_child(story)
 	story.text_changed.connect(func() -> void: draft_backstory = story.text)
+	story.focus_exited.connect(func() -> void: draft_backstory = story.text)
 	text(card, "Starting location", 15, SOFT)
 	var names := []
 	for id in options:
@@ -1169,14 +1170,19 @@ func creation_departure(parent: VBoxContainer) -> void:
 	signature.name = "CharacterSignature"
 	signature.accessibility_name = "Signature skill"
 	signature.text_changed.connect(func(value: String) -> void: draft_signature = value)
-	var finish := action(card, "Create character", create_from_draft, true)
+	var submit := func() -> void:
+		draft_name = entry.text
+		draft_backstory = story.text
+		draft_signature = signature.text
+		create_from_draft()
+	var finish := action(card, "Create character", submit, true)
 	finish.disabled = draft_name.strip_edges().is_empty()
 	entry.text_changed.connect(func(value: String) -> void:
 		draft_name = value
 		finish.disabled = value.strip_edges().is_empty())
 	entry.text_submitted.connect(func(_value: String) -> void:
 		if not finish.disabled:
-			create_from_draft())
+			submit.call())
 
 func starter_gear_text(ids: Array) -> String:
 	var names := PackedStringArray()
