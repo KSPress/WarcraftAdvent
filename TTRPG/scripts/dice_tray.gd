@@ -253,12 +253,12 @@ func play_critical(index: int, value: int) -> void:
 	caption.text = critical_label(value)
 	var burst := CriticalBurst.new()
 	burst.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(burst)
-	move_child(burst, readout_anchor.get_index())
 	burst.camera = camera
 	burst.die = move.die
 	burst.failure = value == 1
 	burst.horde = horde
+	add_child(burst)
+	move_child(burst, viewport_ui.get_index())
 	var sequence := create_tween()
 	sequence.tween_method(burst.update_progress, 0.0, 1.0, 0.95)
 	sequence.tween_interval(0.10)
