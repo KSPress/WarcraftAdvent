@@ -393,7 +393,7 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 func preview_dodge(actor: Dictionary) -> void:
 	var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
 	var roll: Dictionary = (await book.rules.check(0, roll_mode))
-	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker))
+	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker), false)
 	var verdict := "critical bypass" if incoming_critical else "would dodge" if raw >= band.x and raw <= band.y else "would be hit"
 	book.notice = "Dodge preview · %d vs %d–%d · %s" % [raw, band.x, band.y, verdict]
 	refresh()

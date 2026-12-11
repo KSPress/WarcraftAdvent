@@ -167,7 +167,36 @@ func ink_material(ink: Color, atlas: Texture2D = NUMBERS) -> StandardMaterial3D:
 	surface.cull_mode = BaseMaterial3D.CULL_BACK
 	return surface
 
-func die(sides: int, shell: Material, ink: Material) -> Node3D:
+static func face_label(sides: int, face: int, offset: int) -> int:
+	if face == 0:
+		return 0
+	if sides == 4:
+		return posmod(face - 1 + offset, sides) + 1
+	# Shift opposite pairs together so the two sides still sum to sides + 1.
+	var lower := mini(face, sides + 1 - face)
+	var shifted := posmod(lower - 1 + offset, sides / 2) + 1
+	var upper := (face > sides / 2) != (offset >= sides / 2)
+	return sides + 1 - shifted if upper else shifted
+
+func shifted_markings(sides: int, offset: int) -> ArrayMesh:
+	var original: ArrayMesh = shapes[sides].markings
+	if offset == 0:
+		return original
+	var arrays := original.surface_get_arrays(0)
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var grid := Vector2(8.0, 4.0)
+	for start in range(0, uv.size(), 6):
+		var cell := Vector2i(uv[start] * grid)
+		var label := face_label(sides, cell.y * 8 + cell.x + 1, offset) - 1
+		var shift := (Vector2(label % 8, label / 8) - Vector2(cell)) / grid
+		for vertex in range(start, start + 6):
+			uv[vertex] += shift
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var shifted := ArrayMesh.new()
+	shifted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return shifted
+
+func die(sides: int, shell: Material, ink: Material, offset: int = 0) -> Node3D:
 	var shape: Dictionary = shapes[sides]
 	var pivot := Node3D.new()
 	var colored := MeshInstance3D.new()
@@ -175,7 +204,7 @@ func die(sides: int, shell: Material, ink: Material) -> Node3D:
 	colored.material_override = shell
 	pivot.add_child(colored)
 	var number_layer := MeshInstance3D.new()
-	number_layer.mesh = shape.markings
+	number_layer.mesh = shifted_markings(sides, offset)
 	number_layer.material_override = ink
 	pivot.add_child(number_layer)
 	if shape.outline:

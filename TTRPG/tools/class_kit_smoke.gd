@@ -16,7 +16,13 @@ func recruit(book: Chronicle, job: String) -> Dictionary:
 	var role: Array = roles.filter(func(entry): return entry[0] == job)[0]
 	(await book.create_hero(job, "Alliance", book.origins.Alliance[0], role,
 		{"Strength": 6, "Spirit": 5, "Intellect": 1, "Agility": 5}, "9"))
-	return book.hero()
+	var actor := book.hero()
+	actor.starter_class_points = 0
+	for group: Array in book.class_kits[job].values():
+		for ability: Dictionary in group:
+			if not book.ability_known(actor, ability.id):
+				actor.known_abilities.append(ability.id)
+	return actor
 
 func spell(book: Chronicle, actor: Dictionary, id: String) -> Dictionary:
 	for group: Array in book.class_kits[actor["class"]].values():

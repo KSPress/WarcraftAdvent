@@ -15,12 +15,20 @@ func recruit(book: Chronicle, job: String) -> Dictionary:
 	var role: Array = book.origins.classes.filter(func(entry): return entry[0] == job)[0]
 	(await book.create_hero(job, "Alliance", book.origins.Alliance[0], role,
 		{"Strength": 6, "Spirit": 5, "Intellect": 5, "Agility": 5}, "9"))
-	return book.hero()
+	var actor := book.hero()
+	actor.starter_class_points = 0
+	for group: Array in book.class_kits[job].values():
+		for ability: Dictionary in group:
+			if not book.ability_known(actor, ability.id):
+				actor.known_abilities.append(ability.id)
+	return actor
 
 func use(book: Chronicle, actor: Dictionary, id: String, targets: Array = [], option: String = "", points: int = 1) -> String:
-	for group: Array in book.class_kits[actor["class"]].values():
-		for spell: Dictionary in group:
+	for group: String in book.class_kits[actor["class"]]:
+		for spell: Dictionary in book.class_kits[actor["class"]][group]:
 			if spell.id == id:
+				if group != "Shared":
+					Kit.state(actor).spec = group
 				return (await Kit.cast(book, actor, spell, targets, option, points))
 	return "Ability missing"
 

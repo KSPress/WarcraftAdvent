@@ -21,12 +21,13 @@ static func slots_for(item: Dictionary, titan_grip: bool = false) -> Array:
 	match int(item.get("type", 0)):
 		0: return []
 		13: return ["main", "off"]
+		14: return ["off"]
 		15, 25, 26: return ["ranged"]
 		17: return ["main", "off"] if titan_grip else ["main"]
 		21: return ["main"]
 		22: return ["off"]
 		18, 27: return BAG_SLOTS
-		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 19, 20, 23, 28: return FLEX_SLOTS
+		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 19, 20, 23, 28: return FLEX_SLOTS
 	return []
 
 static func is_weapon(item: Dictionary) -> bool:
@@ -119,66 +120,49 @@ static func reduction_text(profile: Vector3i) -> String:
 
 static func supply(item: Dictionary) -> Dictionary:
 	if item.has("effect"):
-		return item.effect
+		var ap := 3 if int(item.get("subclass", -1)) == 5 else 1 if int(item.get("subclass", -1)) in [1, 2, 3] else 0
+		return item.effect.merged({"ap": ap})
 	var name := str(item.get("name", "")).to_lower()
 	var icon := str(item.get("icon", ""))
 	var group := int(item.get("class", -1))
 	var subtype := int(item.get("subclass", -1))
 	var tier := clampi(int(item.get("item_level", 1)) / 20, 0, 3)
-	if group == 0 and subtype in [2, 3, 4]:
-		for stat in ["Strength", "Intellect", "Spirit", "Agility"]:
-			if stat.to_lower() in name:
-				return {"kind": "stat", "stat": stat}
-		if "protection" in name:
-			return {"kind": "guard"}
-		if "stamina" in name or "fortitude" in name:
-			return {"kind": "stamina"}
 	if not name.begins_with("schematic:") and (group == 7 and subtype in [2, 3] or group == 0):
 		if "target dummy" in name:
 			return {"kind": "decoy"}
 		if "bomb" in name or "grenade" in name or "dynamite" in name or subtype == 2 and icon.begins_with("inv_misc_bomb"):
 			return {"kind": "explosive", "die": 6 if tier < 2 else 8}
-	if group == 0:
-		if subtype == 5 and (icon.begins_with("inv_drink") or "water" in name or "milk" in name or "juice" in name):
-			return {"kind": "restore", "amount": 2 + tier}
-		if subtype in [5, 7] or "healing potion" in name or "draught" in name and "healing" in name:
-			return {"kind": "heal", "amount": 4 + tier * 2}
-		if subtype == 1:
-			if "mana" in name or "restorative" in name or "rejuvenation" in name:
-				return {"kind": "restore", "amount": 2 + tier}
-			if "swiftness" in name or "speed" in name:
-				return {"kind": "speed"}
-			if "rage" in name:
-				return {"kind": "rage", "amount": 2 + tier}
-			if "resistance" in name or "stoneshield" in name:
-				return {"kind": "guard"}
-			if "cleansing" in name or "purification" in name or "curing" in name:
-				return {"kind": "cleanse"}
-			if "healing" in name:
-				return {"kind": "heal", "amount": 4 + tier * 2}
-			if "deprecated" not in name and not item.get("description", "").is_empty():
-				return {"kind": "table", "text": item.description}
 	return {}
 
 static func supply_description(effect: Dictionary) -> String:
+	var description := supply_effect_text(effect)
+	var ap := int(effect.get("ap", 0))
+	return "%s %d AP in combat." % [description, ap] if ap > 0 else description
+
+static func supply_effect_text(effect: Dictionary) -> String:
 	if int(effect.get("radius", 0)) > 0:
 		var personal := effect.duplicate()
 		personal.erase("radius")
-		return "Splash · %d ft. %s" % [effect.radius, supply_description(personal)]
+		return "Splash · %d ft. %s" % [effect.radius, supply_effect_text(personal)]
 	match effect.get("kind", ""):
 		"heal": return "Recover up to %d health." % effect.amount
-		"restore": return "Recover up to %d health and refresh your signature skill." % effect.amount
-		"stat": return "+1 %s until you rest. Scroll bonuses of the same type do not stack." % effect.stat
-		"guard": return "+2 flat damage reduction until you rest."
-		"stamina": return "+3 maximum health until you rest."
+		"mana": return "Restore up to %d Mana." % effect.amount
+		"rejuvenate": return "Recover up to %d health and %d Mana." % [effect.amount, effect.mana]
+		"stat": return "+%d to the next %s d20 check. Bonuses of the same type do not stack." % [effect.get("amount", 1), effect.stat]
+		"guard": return "+%d damage reduction on the next armor defense." % effect.get("amount", 2)
+		"stamina": return "+%d maximum health until the next rest." % effect.get("amount", 3)
 		"decoy": return "+4 flat damage reduction against the next hit you defend with armor."
 		"explosive": return "Roll 1d%d damage against one nearby target." % effect.die
 		"spell_damage": return "Deal 1d%d %s damage to one nearby enemy." % [effect.die, effect.school]
-		"snare": return "Reduce movement by 10 ft for two rounds."
-		"speed": return "Gain 10 ft of movement for two rounds."
+		"snare": return "Halve movement on the target’s next turn."
+		"speed": return "Gain %d ft of movement until the end of the next turn." % effect.get("amount", 10)
 		"rage": return "Restore up to %d Rage." % effect.amount
 		"cleanse": return "Remove Poison or Curse from the drinker."
-		"table": return str(effect.text)
+		"freedom": return "Remove a root, stun, or movement slow."
+		"recall": return "Return to your hearth outside an encounter."
+		"conceal": return "Advantage on the next Stealth d20 check."
+		"attack": return "+%d to the next d20 attack check." % effect.get("amount", 1)
+		"narrative": return str(effect.text)
 	return ""
 
 const ITEM_GROUPS := ["Consumables", "Bags", "Weapons", "Gems", "Gear", "Reagents", "Ammunition",

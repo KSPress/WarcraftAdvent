@@ -49,9 +49,9 @@ func run() -> void:
 	hero.equip.off = "fr-custom-shield-test"
 	book.migrate_loadout(hero)
 	var reduction: Dictionary = hub.tabletop.roll_armor(hero)
-	expect(hero.equip.has("gear1") and hero.equip.has("gear2") and not hero.equip.has("off"), "Armor and shields must migrate into flexible slots")
+	expect(hero.equip.has("gear1") and hero.equip.get("off") == "fr-custom-shield-test", "Armor must migrate to gear and keep a shield in the off hand")
 	expect(book.armor_pool(hero).formula == "d6 + 2d4" and int(reduction.total) in range(3, 15), "Imported armor must keep all of its reduction dice")
-	hero.equip = {"gear1": "1201", "gear2": "285", "gear3": "718", "gear6": "40680"}
+	hero.equip = {"off": "1201", "gear2": "285", "gear3": "718", "gear6": "40680"}
 	expect(book.armor_pool(hero).formula == "d6 + d4 + 1", "A shield, mail vest and gloves must combine as d6 + d4 + 1")
 	for index in range(20):
 		var stacked: Dictionary = hub.tabletop.roll_armor(hero)

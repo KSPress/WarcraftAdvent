@@ -9,6 +9,7 @@ const COCKED_SECONDS := 2.7
 
 var models := Models.new()
 var visual_random := RandomNumberGenerator.new()
+var label_random := FourRules.new()
 var ui: Control
 var rolling := false
 var shell := Color("#284eae")
@@ -204,7 +205,10 @@ func throw_batch(sides: Array) -> Array:
 		var collision := CollisionShape3D.new()
 		collision.shape = hull
 		die.add_child(collision)
-		die.add_child(models.die(die_sides, body, d20_marks if die_sides == 20 else numbers))
+		# Each physical resting face gets each label with the same probability.
+		# Draw independently of the launch and bind the labels before the first frame.
+		var offset := label_random.uniform_face(die_sides) - 1
+		die.add_child(models.die(die_sides, body, d20_marks if die_sides == 20 else numbers, offset))
 		var surface := PhysicsMaterial.new()
 		surface.bounce = 0.42
 		surface.friction = 0.83
@@ -222,7 +226,7 @@ func throw_batch(sides: Array) -> Array:
 		stage.add_child(die)
 		launch(die, spot)
 		movers.append({"die": die, "shadow": shadow, "sides": die_sides, "spot": spot,
-			"quiet": 0.0, "age": 0.0, "value": 0})
+			"quiet": 0.0, "age": 0.0, "value": 0, "label_offset": offset})
 	var values: Array = []
 	while values.size() != movers.size():
 		await get_tree().physics_frame
@@ -300,7 +304,7 @@ func step_roll(delta: float) -> void:
 		var quiet := die.linear_velocity.length_squared() < 0.0225 and die.angular_velocity.length_squared() < 0.1225
 		move.quiet = float(move.quiet) + delta if quiet else 0.0
 		if move.age >= MIN_ROLL_SECONDS and move.quiet >= QUIET_SECONDS:
-			var value := models.upward_face(int(move.sides), die.basis)
+			var value := models.face_label(int(move.sides), models.upward_face(int(move.sides), die.basis), move.label_offset)
 			if value > 0:
 				move.value = value
 				die.sleeping = true

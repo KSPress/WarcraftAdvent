@@ -12,7 +12,7 @@ const ELEMENTALS := {
 static func resource_max(actor: Dictionary) -> int:
 	match actor.get("class", ""):
 		"Bard", "Rogue": return 5
-		"Paladin", "Primalist", "Mage", "Druid", "Warrior": return 10
+		"Paladin", "Primalist", "Mage", "Druid", "Warrior", "Hunter", "Priest", "Psion": return 10
 	return 0
 
 static func resource(actor: Dictionary) -> String:
@@ -60,7 +60,11 @@ static func movement(actor: Dictionary) -> int:
 	if base == 0 or disabled(actor) or active(actor).has("rooted"):
 		return 0
 	for entry: Dictionary in active(actor).values():
-		speed += int(entry.get("move", 0))
+		if not entry.get("supply_pending", false):
+			speed += int(entry.get("move", 0))
+	var snare: Dictionary = active(actor).get("supply_snare", {})
+	if not snare.is_empty() and not snare.get("supply_pending", false):
+		return maxi(0, speed / 2)
 	return maxi(5, speed)
 
 static func attribute(actor: Dictionary, stat: String) -> int:
@@ -101,7 +105,7 @@ static func armor_terms(book, actor: Dictionary, attacker: Dictionary = {}) -> A
 	return terms
 
 static func consume_defense(actor: Dictionary, armor: bool) -> void:
-	for id in (["earth_shield", "sanctuary", "twirl", "morale", "frost_armor"] if armor else ["morale"]):
+	for id in (["earth_shield", "sanctuary", "twirl", "morale", "frost_armor", "supply_guard"] if armor else ["morale"]):
 		consume_charge(actor, id)
 
 static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: bool, amount: int) -> void:
@@ -151,26 +155,37 @@ static func heal(book, target: Dictionary, amount: int) -> int:
 	return int(target.hp) - before
 
 static func d20_bonus(actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false) -> int:
-	var sum := 0
+	var sum := supply_check_bonus(actor, stat)
 	var effects := active(actor)
 	for id in ["inspire", "morale", "might" if stat == "Strength" else "kings" if stat == "Spirit" else "arcane_intellect" if stat == "Intellect" else "", "battle_shout" if weapon else ""]:
 		if effects.has(id):
 			sum += int(effects[id].amount)
 			consume_charge(actor, id)
 	if attack:
+		if effects.has("supply_attack"):
+			sum += int(effects.supply_attack.amount)
+			consume_charge(actor, "supply_attack")
 		sum -= int(effects.get("withering", {}).get("amount", 0))
 		if melee:
 			sum += int(effects.get("dance", {}).get("amount", 0))
 	return sum
 
-static func dodge_bonus(actor: Dictionary, attacker: Dictionary = {}) -> int:
+static func supply_check_bonus(actor: Dictionary, stat: String, consume: bool = true) -> int:
+	var id := "supply_check_" + str(Rules.SKILL_STATS.get(stat, stat))
+	var bonus := int(active(actor).get(id, {}).get("amount", 0))
+	if consume and bonus > 0:
+		consume_charge(actor, id)
+	return bonus
+
+static func dodge_bonus(actor: Dictionary, attacker: Dictionary = {}, consume: bool = true) -> int:
 	var effects := active(actor)
 	var total := int(effects.get("dance", {}).get("amount", 0)) + int(effects.get("morale", {}).get("amount", 0))
 	if effects.get("mock", {}).get("enemy", "") == attacker.get("identity", ""):
 		total += int(effects.get("mock", {}).get("amount", 0))
 	total += int(effects.get("inspire", {}).get("amount", 0))
-	consume_charge(actor, "inspire")
-	return total
+	if consume:
+		consume_charge(actor, "inspire")
+	return total + supply_check_bonus(actor, "Agility", consume)
 
 static func rest(book, actor: Dictionary) -> int:
 	var count := 2 if active(actor).has("respite") else 1
@@ -204,6 +219,8 @@ static func tick(book, rounds: int) -> void:
 			for id in effects.keys():
 				var entry: Dictionary = effects[id]
 				if not entry.has("rounds") or id == "tranquility_channel":
+					continue
+				if entry.get("supply_turn", false) and not book.encounter.is_empty():
 					continue
 				if entry.has("damage_tick"):
 					var damage := int(entry.damage_tick)
@@ -258,7 +275,7 @@ static func action_limit(actor: Dictionary) -> int:
 		return 1
 	if pet_active(actor):
 		return 4
-	return 3 if resource_max(actor) > 0 else 2
+	return 3 if actor.get("kind", "") == "Hero" or resource_max(actor) > 0 else 2
 
 static func ap_error(book, actor: Dictionary, ap: int, companion: bool = false) -> String:
 	if book.encounter.is_empty() or ap <= 0:
@@ -288,6 +305,16 @@ static func begin_turn(book, actor: Dictionary) -> void:
 	book.encounter.class_ap_loss = int(effects.get("ap_loss", {}).get("amount", 0)) - int(effects.get("ap_gain", {}).get("amount", 0))
 	for id in ["ap_loss", "ap_gain", "ice_block", "riposte_ready"]:
 		effects.erase(id)
+	for entry: Dictionary in effects.values():
+		if entry.get("supply_turn", false):
+			entry.supply_active = true
+			entry.supply_pending = false
+
+static func end_supply_turn(actor: Dictionary) -> void:
+	var effects := active(actor)
+	for id in effects.keys():
+		if effects[id].get("supply_active", false):
+			effects.erase(id)
 
 static func check(book, actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false, mode: int = 0) -> Dictionary:
 	return (await book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon), mode))
@@ -326,6 +353,9 @@ static func apply_melee_hit(book, actor: Dictionary, target: Dictionary, damage:
 		effect(target, "frostbrand", "Frostbrand", {"move": -5, "rounds": 1})
 
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
+	var group: String = book.ability_group(actor, str(spell.id))
+	if not group.is_empty() and (not book.ability_known(actor, spell.id) or group != "Shared" and state(actor).spec != group):
+		return "Learn this ability from a class trainer first."
 	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
 		return (await cast_expanded(book, actor, spell, chosen, choice, investment))
 	var data := state(actor)
@@ -592,6 +622,9 @@ static func defend_pet(book, owner: Dictionary, incoming: int, defend: bool) -> 
 
 static func change_specialization(book, actor: Dictionary, spec: String) -> bool:
 	var data := state(actor)
+	if not spec.is_empty() and (spec == "Shared" or not book.class_kits.get(actor.get("class", ""), {}).has(spec) or book.class_points_earned(actor) < book.SPECIALIZATION_POINTS):
+		book.notice = "Earn five stat points in your starting class stats to unlock specialization."
+		return false
 	if data.spec == spec:
 		return true
 	if titan_grip(actor) and not book.reconcile_grip(actor):
@@ -640,7 +673,7 @@ static func disabled(actor: Dictionary) -> bool:
 	return active(actor).keys().any(func(id): return id in ["sleep", "ice_block", "incapacitated"])
 
 static func titan_grip(actor: Dictionary) -> bool:
-	return actor.get("class") == "Warrior" and actor.get("kit", {}).get("spec") == "Fury"
+	return actor.get("class") == "Warrior" and actor.get("kit", {}).get("spec") == "Fury" and "titans_grip" in actor.get("known_abilities", [])
 
 static func combat_reset(actor: Dictionary, ending: bool = false) -> void:
 	if actor.get("class") in ["Warrior", "Rogue"]:
@@ -659,7 +692,10 @@ static func roll_mode_for(actor: Dictionary, label: String, mode: int) -> int:
 	if not label.to_lower().contains("stealth"):
 		return mode
 	var effects := active(actor)
-	return 1 if mode == 0 and (effects.has("cloak") or effects.has("distract")) else mode
+	var hidden := effects.has("supply_conceal")
+	if hidden:
+		consume_charge(actor, "supply_conceal")
+	return 1 if mode == 0 and (hidden or effects.has("cloak") or effects.has("distract")) else mode
 
 static func travel_choices(book, actor: Dictionary) -> Array:
 	var score := maxi(int(book.effective_stat(actor, "Spirit")), int(book.effective_stat(actor, "Agility")))
@@ -675,7 +711,8 @@ static func combo_roll(book, actor: Dictionary, points: int) -> int:
 	return points if die == 1 else int((await book.rules.dice_roll(die, points)).total)
 
 static func weapon_at(book, actor: Dictionary, slot: String) -> Dictionary:
-	return book.items.get(actor.equip.get(slot, ""), {})
+	var item: Dictionary = book.items.get(actor.equip.get(slot, ""), {})
+	return {} if int(item.get("type", 0)) == 14 else item
 
 static func active_form(actor: Dictionary) -> String:
 	return active(actor).get("form", {}).get("kind", "")

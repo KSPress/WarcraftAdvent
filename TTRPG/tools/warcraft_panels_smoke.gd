@@ -152,10 +152,9 @@ func run() -> void:
 	book.receive(actor.bag, "3012", 2)
 	var scroll_index: int = actor.bag.find_custom(func(stack: Dictionary) -> bool: return stack.id == "3012")
 	var agility: int = book.effective_stat(actor, "Agility")
-	verify((await book.use_consumable(scroll_index)) and book.effective_stat(actor, "Agility") == agility + 1, "Scrolls must give a temporary stat bonus")
+	verify((await book.use_consumable(scroll_index)) and book.effective_stat(actor, "Agility") == agility, "Scrolls must leave the underlying stat unchanged")
 	verify(not (await book.use_consumable(scroll_index)) and int(actor.bag[scroll_index].qty) == 1, "A duplicate buff must not consume an item")
-	book.expire_supplies(actor)
-	verify(book.effective_stat(actor, "Agility") == agility, "Rest must clear temporary item buffs")
+	verify(book.ClassKit.d20_bonus(actor, "Stealth") == 1 and book.ClassKit.d20_bonus(actor, "Agility") == 0, "The matching d20 check must spend the scroll bonus")
 	var maximum: int = book.max_health(actor)
 	actor.hp = maximum - 5
 	book.receive(actor.bag, "117", 1)

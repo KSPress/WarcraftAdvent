@@ -1638,6 +1638,8 @@ func contact_screen(parent: VBoxContainer) -> void:
 		text(board, "No quests available from this contact.", 15, SOFT)
 	if str(contact.role).contains("Trainer") and not book.hero().is_empty():
 		action(conversation, "Train with this expert", tabletop.open_training, true).disabled = book.location != zone_id
+	if book.trainer_for(book.hero(), contact):
+		class_trainer_stock(parent, book.hero())
 	if not contact.shop.is_empty():
 		var shop := wood(parent)
 		text(shop, "Vendor stock", 26, GOLD, true)
@@ -1653,6 +1655,33 @@ func contact_screen(parent: VBoxContainer) -> void:
 			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.coin_text(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
 			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
 			button.tooltip_text = item_tooltip(info)
+
+func class_trainer_stock(parent: VBoxContainer, actor: Dictionary) -> void:
+	var stock := wood(parent)
+	heading(stock, actor["class"] + " training", ChronicleScript.coin_text(actor.coin))
+	var training: Dictionary = book.class_kits.get(actor["class"], {"Shared": book.spellbook.get(actor["class"], [])})
+	var count := 0
+	for group: String in training:
+		if group != "Shared" and Kit.state(actor).spec != group:
+			continue
+		for spell: Dictionary in training[group]:
+			var id := book.reward_item_key(spell.id)
+			if book.ability_known(actor, id):
+				continue
+			var copper := book.ability_cost(actor, id)
+			var price := "Learn" if copper == 0 else ChronicleScript.coin_text(copper)
+			var button := action(stock, "%s · %s" % [spell.name, price], learn_class_ability.bind(id, spell.name, contact, zone_id))
+			var problem := book.training_problem(actor, id, contact, zone_id)
+			button.disabled = not problem.is_empty()
+			button.tooltip_text = spell.description if problem.is_empty() else problem
+			count += 1
+	if count == 0:
+		text(stock, "You know every ability this trainer can teach at your current specialization.", 15, SOFT)
+
+func learn_class_ability(id: String, label: String, trainer: Dictionary, region: String) -> void:
+	if book.learn_ability(id, trainer, region):
+		book.notice = "Learned " + label + "."
+	refresh(true)
 
 func buy_item(key: String) -> void:
 	if book.buy(key):
@@ -2214,16 +2243,7 @@ func item_tooltip(item: Dictionary) -> String:
 		lines.append("Learn to add this companion to Collections.")
 	if int(item.get("stack", 1)) > 1:
 		lines.append("Stack limit %d" % item.stack)
-	var source_stats := PackedStringArray()
-	for stat: Array in item.get("stats", []):
-		source_stats.append("%+d %s" % [stat[1], stat[0]])
-	if not source_stats.is_empty():
-		lines.append("WoW stats · " + "  /  ".join(source_stats))
 	var requirements := Equipment.requirement_text(item)
-	var source_requirements: Array = item.get("requirements", [])
-	for source_requirement: String in source_requirements:
-		if not source_requirement.begins_with("WoW level "):
-			requirements.append(source_requirement)
 	var reputation: Array = item.get("reputation", [])
 	if not reputation.is_empty():
 		requirements.append("%s with %s to purchase" % [reputation[1], reputation[0]])
@@ -2233,9 +2253,11 @@ func item_tooltip(item: Dictionary) -> String:
 		lines.append("Drops in " + ", ".join(item.locations))
 	if not item.get("vendors", []).is_empty():
 		lines.append("Sold by " + ", ".join(item.vendors))
-	if not str(item.description).is_empty():
+	if not str(item.description).is_empty() and not (item.has("item_level") and int(item.get("class", -1)) == 0):
 		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
 		lines.append(Rules.formula(item.description, score))
+	if int(item.get("buy", 0)) > 0:
+		lines.append("Purchase price " + ChronicleScript.coin_text(item.buy))
 	if int(item.get("sell", 0)) > 0:
 		lines.append("Vendor value " + ChronicleScript.coin_text(item.sell))
 	return "\n".join(lines)
@@ -2945,7 +2967,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	parent.add_child(grid)
 	for source: Dictionary in book.spellbook.get(character_class, []):
-		var known := score >= int(source.statReq)
+		var known := book.ability_known(actor, source.id)
 		if not known and not show_future_spells:
 			continue
 		var spell := source.duplicate(true)
@@ -2958,7 +2980,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 		picture(line, art_path, Vector2(44, 44))
 		var title := column(line, 3)
 		text(title, spell.name, 23, GOLD, true)
-		text(title, "%s  ·  %s" % [spell.school, "Known" if known else "Requires %s %d" % [stat, spell.statReq]], 13, SOFT)
+		text(title, "%s  ·  %s" % [spell.school, "Known" if known else training_label(actor, spell.id)], 13, SOFT)
 		text(card, Rules.formula(spell.description, book.effective_stat(actor, stat)), 15)
 		if known:
 			if spell.school == "Passive":
@@ -2976,6 +2998,10 @@ func spells_screen(parent: VBoxContainer) -> void:
 func change_spell_filter(future: bool) -> void:
 	show_future_spells = future
 	refresh()
+
+func training_label(actor: Dictionary, id: Variant) -> String:
+	var price := book.ability_cost(actor, id)
+	return "Class trainer · " + ChronicleScript.coin_text(price) if price > 0 else "Learn from a class trainer"
 
 func class_status(parent: VBoxContainer, actor: Dictionary) -> void:
 	var maximum := Kit.resource_max(actor)
@@ -3075,13 +3101,16 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 	var specializations := groups.keys()
 	specializations.erase("Shared")
 	var choices := ["Choose specialization"] + specializations
-	select_option(header, choices, maxi(0, choices.find(data.spec)), func(index: int) -> void:
-		if not book.encounter.is_empty():
-			book.notice = "Change specialization outside an encounter."
-		else:
-			if Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index])):
+	var earned := book.class_points_earned(actor)
+	if earned < ChronicleScript.SPECIALIZATION_POINTS:
+		text(header, "Specializations unlock after five earned points in %s or %s · %d/5" % [actor.primary, actor.secondary, earned], 15, SOFT)
+	else:
+		select_option(header, choices, maxi(0, choices.find(data.spec)), func(index: int) -> void:
+			if not book.encounter.is_empty():
+				book.notice = "Change specialization outside an encounter."
+			elif Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index])):
 				book.save()
-		refresh(true))
+			refresh(true))
 	if book.encounter.is_empty():
 		dice_action(header, "Advance 1 minute", func() -> void:
 			await Kit.tick(book, 10)
@@ -3101,8 +3130,11 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
 	action(switch, "All specializations", change_spell_filter.bind(true), show_future_spells)
 	for group: String in groups:
-		var unlocked: bool = group == "Shared" or group == data.spec
+		var unlocked: bool = group == "Shared" or group == data.spec and earned >= ChronicleScript.SPECIALIZATION_POINTS
 		if not unlocked and not show_future_spells:
+			continue
+		var spells: Array = groups[group] if show_future_spells else groups[group].filter(func(spell: Dictionary) -> bool: return book.ability_known(actor, spell.id))
+		if spells.is_empty():
 			continue
 		text(parent, group, 24, GOLD, true)
 		var grid := GridContainer.new()
@@ -3110,7 +3142,8 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		grid.add_theme_constant_override("h_separation", 12)
 		grid.add_theme_constant_override("v_separation", 10)
 		parent.add_child(grid)
-		for spell: Dictionary in groups[group]:
+		for spell: Dictionary in spells:
+			var known := book.ability_known(actor, spell.id)
 			var card := wood(grid, 11)
 			var line := row(card, 7)
 			picture(line, "res://assets/class-kits/%s.webp" % spell.icon, Vector2(44, 44))
@@ -3121,10 +3154,12 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 				cost = "Choose Combo Points"
 			text(labels, "Passive" if spell.school == "Passive" else "%s · %s · %d AP" % [spell.school, cost, int(spell.ap)], 13, SOFT)
 			text(card, spell.description, 15)
+			if not unlocked or not known:
+				text(card, "Requires " + group if not unlocked else training_label(actor, spell.id), 14, SOFT)
+				continue
 			if spell.school == "Passive":
 				continue
-			var button := dice_action(card, "Use ability" if unlocked else "Requires " + group, class_target_picker.bind(actor, spell), true)
-			button.disabled = not unlocked
+			dice_action(card, "Use ability", class_target_picker.bind(actor, spell), true)
 	if not show_future_spells:
 		for stack: Dictionary in actor.bag:
 			var learned: Dictionary = book.items.get(stack.id, {})
@@ -3221,7 +3256,7 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 		book.notice = "This character cannot cast right now."
 		refresh(true)
 		return
-	if int(actor.stats.get(spell.stat, 0)) < int(spell.statReq):
+	if not book.ability_known(actor, spell.id):
 		return
 	if int(spell.id) == 78:
 		var weapon: Dictionary = book.items.get(actor.equip.get("main", ""), {})
