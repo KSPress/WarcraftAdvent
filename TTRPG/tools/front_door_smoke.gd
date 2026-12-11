@@ -59,6 +59,14 @@ func run() -> void:
 		for gender in ["male", "female"]:
 			verify(hub.portrait_path(race, gender) == "res://assets/races/%s-%s.webp" % [race, gender],
 				"Missing client portrait for %s %s" % [race, gender])
+	verify(str(book.racial_lore.Taunka).contains("Windermore Clan") and str(book.racial_lore.Taunka).contains("Alliance protection"),
+		"Taunka lore must use the Windermore Clan's Alliance story")
+	verify(str(book.racial_lore.Vrykul).contains("Saurfang") and str(book.racial_lore.Vrykul).contains("sacrifice their kin"),
+		"Vrykul lore must use the exiles' rescue story")
+	for id: String in ["17-1", "17-3", "17-4", "17-5", "18-1", "18-2", "18-3", "18-4"]:
+		var cutout := load("res://assets/race-portraits/%s-cutout.webp" % id) as Texture2D
+		verify(cutout != null and cutout.get_image().detect_alpha() != Image.ALPHA_NONE,
+			"The reference cutout must have transparency for " + id)
 	world.pressed.emit()
 	await create_timer(0.30).timeout
 	await settle()

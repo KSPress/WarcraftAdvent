@@ -828,10 +828,13 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	rule(preview, INK)
 	var lore: String = book.racial_lore.get(race_key, "") if stage == 1 else book.class_lore.get(selected[0], "")
 	if not lore.is_empty():
-		text(preview, "Warcraft lore · Shaman" if selected[0] == "Primalist" else "Warcraft client lore", 16, INK, true)
+		var lore_heading := "Warcraft client lore"
+		if race_key in ["Taunka", "Vrykul"]:
+			lore_heading = "Warcraft Adventures lore"
+		elif selected[0] == "Primalist":
+			lore_heading = "Warcraft lore · Shaman"
+		text(preview, lore_heading, 16, INK, true)
 	text(preview, (lore if not lore.is_empty() else str(selected[3])).replace("|n", "\n"), 15, INK)
-	if race_key == "Taunka":
-		text(preview, "In this chronicle, Taunka adventurers are available to the Alliance.", 14, INK)
 	if stage == 2 and not draft_race.is_empty():
 		rule(preview, INK)
 		var kit: Dictionary = book.class_kits.get(selected[0], {})
@@ -951,7 +954,8 @@ func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 		var extension := "webp" if int(sheet[0]) in [17, 18] else "png"
 		var path := "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
 		while ResourceLoader.exists(path):
-			references.append([path, sheet[1]])
+			var cutout := "res://assets/race-portraits/%d-%d-cutout.webp" % [sheet[0], index]
+			references.append([cutout if ResourceLoader.exists(cutout) else path, sheet[1]])
 			index += 1
 			path = "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
 	if references.is_empty():
