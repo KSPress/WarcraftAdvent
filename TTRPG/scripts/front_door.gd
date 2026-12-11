@@ -38,20 +38,29 @@ func menu(parent: Control) -> void:
 		menu_button(parent, "Settings", "MenuSettings", "settings", ui.go.bind("Settings")),
 		menu_button(parent, "Exit", "MenuExit", "exit", exit_game),
 	]
+	var title_ratio := float(title.texture.get_height()) / title.texture.get_width()
+	var button_ratios: Array[Vector2] = []
+	var composition_height := title_ratio
+	for index in range(buttons.size()):
+		var art := buttons[index].get_child(0) as TextureRect
+		var width_ratio := 0.98 if index == 0 else 0.80
+		var height_ratio := width_ratio * art.texture.get_height() / art.texture.get_width()
+		button_ratios.append(Vector2(width_ratio, height_ratio))
+		composition_height += height_ratio
 	var layout := func() -> void:
-		var width := minf(810.0, minf(parent.size.x * 0.90, parent.size.y * 0.88))
+		var inset := maxf(8.0, parent.size.y * 0.025)
+		var fit_height := maxf(1.0, (parent.size.y - inset * 2.0 - 45.0) / composition_height)
+		var width := minf(810.0, minf(parent.size.x * 0.90, fit_height))
 		var gap := clampf(width * 0.018, 6.0, 15.0)
-		title.size = Vector2(width, width * title.texture.get_height() / title.texture.get_width())
-		title.position = Vector2((parent.size.x - width) * 0.5, maxf(8.0, parent.size.y * 0.025))
+		title.size = Vector2(width, width * title_ratio)
+		title.position = Vector2((parent.size.x - width) * 0.5, inset)
 		var stack_height := gap * 2.0
 		for index in range(buttons.size()):
 			var button := buttons[index]
-			var art := button.get_child(0) as TextureRect
-			var button_width := width * (0.98 if index == 0 else 0.80)
-			button.size = Vector2(button_width, button_width * art.texture.get_height() / art.texture.get_width())
+			button.size = button_ratios[index] * width
 			stack_height += button.size.y
 		var below_title := title.position.y + title.size.y + gap
-		var top := below_title + maxf(0.0, (parent.size.y - below_title - stack_height) * 0.39)
+		var top := below_title + maxf(0.0, (parent.size.y - inset - below_title - stack_height) * 0.39)
 		for button in buttons:
 			button.position = Vector2((parent.size.x - button.size.x) * 0.5, top)
 			top += button.size.y + gap

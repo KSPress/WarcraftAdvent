@@ -45,6 +45,9 @@ func run() -> void:
 		"The title must be above the independently animated menu buttons")
 	verify(world.get_theme_stylebox("hover") is StyleBoxEmpty,
 		"Menu artwork must have no hover rectangle")
+	var leave: Button = hub.find_child("MenuExit", true, false)
+	verify(leave.get_rect().end.y < hub.size.y,
+		"The last menu button must fit on screen")
 	verify(book.origins.classes[2][3] == "Spirit", "Death Knights must use Spirit as their secondary stat")
 	var death_knight := {"class": "Death Knight", "secondary": "Intellect", "hp": 10, "stats": {}, "bag": [], "equip": {}}
 	book.setup_actor(death_knight)
