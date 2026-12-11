@@ -156,6 +156,7 @@ func _ready() -> void:
 	load_dice_preferences()
 	if DisplayServer.get_name() != "headless":
 		book.rules.throw_faces = dice_tray.throw_faces
+		book.rules.play_d20_critical = dice_tray.play_critical
 		book.rules.rolled.connect(dice_tray.record)
 	tabletop = RunnerPanel.new(self, book)
 	front = FrontDoor.new(self)
@@ -520,12 +521,11 @@ func change_dice_color(color: Color, shell: bool) -> void:
 	apply_dice_palette()
 
 func apply_dice_palette() -> void:
-	var palette := dice_palette
-	if palette == "Faction colors":
-		var player := book.hero()
-		if not str(player.get("owner", "")).is_empty():
-			player = book.actor_by_id(str(player.owner))
-		palette = str(player.get("faction", "Alliance"))
+	var player := book.hero()
+	if not str(player.get("owner", "")).is_empty():
+		player = book.actor_by_id(str(player.owner))
+	dice_tray.horde = str(player.get("faction", "Alliance")) == "Horde"
+	var palette := str(player.get("faction", "Alliance")) if dice_palette == "Faction colors" else dice_palette
 	var colors: Array = custom_dice_colors if palette == "Custom" else DICE_PALETTES.get(palette, DICE_PALETTES.Alliance)
 	dice_tray.shell = colors[0]
 	dice_tray.ink = colors[1]

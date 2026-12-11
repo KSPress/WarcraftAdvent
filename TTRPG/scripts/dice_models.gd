@@ -3,6 +3,8 @@ extends RefCounted
 const SET := preload("res://assets/dice/dice_set.glb")
 const PATTERNS := preload("res://assets/dice/dice_patterns.png")
 const NUMBERS := preload("res://assets/dice/numbers.png")
+const ALLIANCE_D20 := preload("res://assets/dice/d20_alliance.png")
+const HORDE_D20 := preload("res://assets/dice/d20_horde.png")
 const SIDES := [4, 6, 8, 10, 12, 20]
 
 var shapes := {}
@@ -154,10 +156,10 @@ func material(shell: Color, finish: int) -> StandardMaterial3D:
 	surface.roughness = [0.93, 0.48, 0.22][finish]
 	return surface
 
-func ink_material(ink: Color) -> StandardMaterial3D:
+func ink_material(ink: Color, atlas: Texture2D = NUMBERS) -> StandardMaterial3D:
 	var surface := StandardMaterial3D.new()
 	surface.albedo_color = ink
-	surface.albedo_texture = NUMBERS
+	surface.albedo_texture = atlas
 	surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	surface.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR

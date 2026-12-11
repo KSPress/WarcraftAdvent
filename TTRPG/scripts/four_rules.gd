@@ -55,6 +55,7 @@ const BACKGROUNDS = [
 ]
 var random := RandomNumberGenerator.new()
 var throw_faces: Callable
+var play_d20_critical: Callable
 var mode_override := -1
 
 func uniform_face(sides: int) -> int:
@@ -117,6 +118,8 @@ func check(stat: int, mode: int = 0, die: int = 20) -> Dictionary:
 	var kept := kept_face(faces, mode)
 	var result := {"raw": kept, "rolls": faces,
 		"total": kept + stat, "crit": kept == die, "fumble": kept == 1}
+	if die == 20 and (result.crit or result.fumble) and play_d20_critical.is_valid():
+		await play_d20_critical.call(faces.find(kept), kept)
 	rolled.emit(die, result.rolls, result)
 	return result
 

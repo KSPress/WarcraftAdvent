@@ -1,6 +1,7 @@
 extends Control
 
 const Models := preload("res://scripts/dice_models.gd")
+const CriticalBurst := preload("res://scripts/dice_critical_burst.gd")
 const PAGE_SIZE := 6
 const QUIET_SECONDS := 0.30
 const MIN_ROLL_SECONDS := 0.85
@@ -14,6 +15,7 @@ var shell := Color("#284eae")
 var ink := Color("#ffd76d")
 var finish := 1
 var motion := true
+var horde := false
 var linger: Timer
 var stage: Node3D
 var camera: Camera3D
@@ -61,6 +63,8 @@ func record(sides: int, faces: Array, result: Dictionary) -> void:
 	for value: int in faces:
 		numbers.append(str(value))
 	var detail := "d%d  [%s]" % [sides, ", ".join(numbers)]
+	if sides == 20 and result.has("raw") and result.raw in [1, 20]:
+		detail = critical_label(result.raw) + "\n" + detail
 	if result.has("raw") and faces.size() > 1:
 		detail += "  kept %d" % result.raw
 	if faces.size() > 1 or (result.has("raw") and result.raw != result.total):
@@ -155,6 +159,7 @@ func throw_batch(sides: Array) -> Array:
 	if not is_instance_valid(card):
 		build()
 	show()
+	viewport_ui.modulate.a = 1.0
 	fit()
 	rolling = true
 	close_button.disabled = true
@@ -167,6 +172,7 @@ func throw_batch(sides: Array) -> Array:
 	models.load_shapes()
 	var body := models.material(shell, finish)
 	var numbers := models.ink_material(ink)
+	var d20_marks := models.ink_material(ink, Models.HORDE_D20 if horde else Models.ALLIANCE_D20)
 	var shadow_material := StandardMaterial3D.new()
 	shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -198,7 +204,7 @@ func throw_batch(sides: Array) -> Array:
 		var collision := CollisionShape3D.new()
 		collision.shape = hull
 		die.add_child(collision)
-		die.add_child(models.die(die_sides, body, numbers))
+		die.add_child(models.die(die_sides, body, d20_marks if die_sides == 20 else numbers))
 		var surface := PhysicsMaterial.new()
 		surface.bounce = 0.42
 		surface.friction = 0.83
@@ -231,6 +237,38 @@ func throw_batch(sides: Array) -> Array:
 		viewport_ui.hide()
 	linger.start(5.0)
 	return values
+
+func critical_label(value: int) -> String:
+	return "Critical success · Natural 20" if value == 20 else "Critical failure · Natural 1"
+
+func play_critical(index: int, value: int) -> void:
+	if not motion or not visible or index < 0 or index >= movers.size():
+		return
+	var move := movers[index]
+	if move.sides != 20 or move.value != value:
+		return
+	rolling = true
+	close_button.disabled = true
+	linger.stop()
+	caption.text = critical_label(value)
+	var burst := CriticalBurst.new()
+	burst.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(burst)
+	move_child(burst, readout_anchor.get_index())
+	burst.camera = camera
+	burst.die = move.die
+	burst.failure = value == 1
+	burst.horde = horde
+	var sequence := create_tween()
+	sequence.tween_method(burst.update_progress, 0.0, 1.0, 0.95)
+	sequence.tween_interval(0.10)
+	sequence.tween_property(viewport_ui, "modulate:a", 0.0, 0.34).set_trans(Tween.TRANS_SINE)
+	await sequence.finished
+	burst.queue_free()
+	viewport_ui.hide()
+	close_button.disabled = false
+	rolling = false
+	linger.start(5.0)
 
 func launch(die: RigidBody3D, spot: Vector3) -> void:
 	# A uniform starting orientation avoids favoring a face before the first bounce.
