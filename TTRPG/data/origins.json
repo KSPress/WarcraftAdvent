@@ -22,7 +22,7 @@
   "classes": [
     ["Warrior","warrior","Strength","Agility","A veteran of the front line who favors decisive strikes, sweeping attacks, and unshakable defense.",2361],
     ["Paladin","paladin","Strength","Spirit","A sworn defender who carries the Light into danger and shields companions from harm.",36],
-    ["Death Knight","death_knight","Strength","Intellect","A runeblade wielder who has wrested a second purpose from the power of undeath.",2361],
+    ["Death Knight","death_knight","Strength","Spirit","A runeblade wielder who has wrested a second purpose from the power of undeath.",2361],
     ["Hunter","hunter","Agility","Strength","A tracker and marksman who reads the wilds and fights beside a faithful beast.",2504],
     ["Rogue","rogue","Agility","Intellect","A precise infiltrator who works with shadows, opportunity, and a well-placed dagger.",2092],
     ["Priest","priest","Spirit","Intellect","A healer or shadow adept who channels conviction into miracles and dangerous insight.",35],

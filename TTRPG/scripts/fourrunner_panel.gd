@@ -683,7 +683,7 @@ func turn_tracker(parent: VBoxContainer) -> void:
 		var member: Dictionary = book.actor_by_id(token.id)
 		if not member.is_empty():
 			order.append(member.name + (" (%d)" % token.initiative if token.initiative >= 0 else ""))
-	ui.text(parent, " → ".join(order), 14, ui.SOFT)
+	ui.text(parent, "  /  ".join(order), 14, ui.SOFT)
 
 func start_combat(groups: bool) -> void:
 	var actor: Dictionary = book.hero()

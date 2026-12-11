@@ -34,6 +34,7 @@ const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#
 
 var origins := {}
 var racial_lore := {}
+var class_lore := {}
 var spellbook := {}
 var class_kits := {}
 var mount_factions: Array = []
@@ -73,6 +74,7 @@ static func load_json(path: String) -> Dictionary:
 func load_catalog() -> void:
 	origins = load_json("res://data/origins.json")
 	racial_lore = load_json("res://data/racial_lore.json")
+	class_lore = load_json("res://data/class_lore.json")
 	spellbook = load_json("res://data/class_spellbook.json")
 	class_kits = load_json("res://data/class_kits.json")
 	zones = load_json("res://data/zones.json")
@@ -837,6 +839,8 @@ func archive_retired_skills(actor: Dictionary) -> void:
 func setup_actor(actor: Dictionary) -> void:
 	if actor.get("class", "") == "Scion":
 		actor["class"] = "Psion"
+	if actor.get("class", "") == "Death Knight":
+		actor.secondary = "Spirit"
 	var saved_race := str(actor.get("race", ""))
 	if SAVED_RACE_NAMES.has(saved_race):
 		actor.race = SAVED_RACE_NAMES[saved_race]

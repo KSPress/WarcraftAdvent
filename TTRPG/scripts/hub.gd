@@ -46,6 +46,8 @@ const RACE_REFERENCES := {
 	"Forsaken": [[13, "Forsaken"]],
 	"Tauren": [[14, "Tauren"]],
 	"Goblin": [[16, "Goblin"]],
+	"Taunka": [[17, "Taunka"]],
+	"Vrykul": [[18, "Vrykul"]],
 }
 const HOME_ZONES = {"Alliance": ["9", "12", "132", "141", "1519"], "Horde": ["363", "14", "154", "215", "3430", "1637"]}
 const FACTION_LORE := {
@@ -562,6 +564,7 @@ func credits_settings(parent: VBoxContainer) -> void:
 	var links := flow(panel, 6)
 	action(links, "Dice Set on Sketchfab", func() -> void: OS.shell_open("https://skfb.ly/pOuAC"))
 	action(links, "CC BY 4.0 license", func() -> void: OS.shell_open("https://creativecommons.org/licenses/by/4.0/"))
+	text(panel, "Noto Sans Symbols 2 · SIL Open Font License 1.1", 14, SOFT)
 	text(panel, "Game design inspirations", 20, GOLD, true)
 	text(panel, "Mausritter, Knave 2e, D&D 5.5e, and World of Warcraft.", 16, CREAM)
 
@@ -820,8 +823,15 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	if stage == 1:
 		var jobs: Array = book.race_classes(available[index]).map(func(job: Array): return job[0])
 		text(preview, "Classes · " + ", ".join(jobs), 14, INK)
+	if stage == 2:
+		action(flow(preview, 6), "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 	rule(preview, INK)
-	text(preview, selected[3], 15, INK)
+	var lore: String = book.racial_lore.get(race_key, "") if stage == 1 else book.class_lore.get(selected[0], "")
+	if not lore.is_empty():
+		text(preview, "Warcraft lore · Shaman" if selected[0] == "Primalist" else "Warcraft client lore", 16, INK, true)
+	text(preview, (lore if not lore.is_empty() else str(selected[3])).replace("|n", "\n"), 15, INK)
+	if race_key == "Taunka":
+		text(preview, "In this chronicle, Taunka adventurers are available to the Alliance.", 14, INK)
 	if stage == 2 and not draft_race.is_empty():
 		rule(preview, INK)
 		var kit: Dictionary = book.class_kits.get(selected[0], {})
@@ -835,15 +845,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		var lineage := creation_race_preview(draft_race)
 		text(preview, draft_race[0], 19, INK, true)
 		text(preview, lineage[2] + "\n" + lineage[4], 14, INK)
-	var controls := flow(preview, 6)
-	match stage:
-		1:
-			action(controls, "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
-			var lore: String = book.racial_lore.get(race_key, "")
-			if not lore.is_empty():
-				action(controls, "Read backstory", read_backstory.bind(selected[0], lore.replace("|n", "\n")))
-		2:
-			action(controls, "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
+	if stage == 1:
+		action(flow(preview, 6), "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
 
 func preview_origin(index: int) -> void:
 	if index != preview_index:
@@ -920,7 +923,7 @@ func screen_race() -> String:
 func add_race_backdrop(parent: Control, race: String, layer_name: String) -> TextureRect:
 	if race.is_empty():
 		return null
-	var art_name: String = {"Troll": "darkspear", "Taunka": "tauren", "Vrykul": "human"}.get(race, race.to_snake_case())
+	var art_name: String = {"Troll": "darkspear"}.get(race, race.to_snake_case())
 	var path := "res://assets/race-backgrounds/%s.webp" % art_name
 	if texture(path) == null:
 		return null
@@ -945,11 +948,12 @@ func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 	var references: Array = []
 	for sheet: Array in RACE_REFERENCES.get(race, []):
 		var index := 1
-		var path := "res://assets/race-portraits/%d-%d.png" % [sheet[0], index]
+		var extension := "webp" if int(sheet[0]) in [17, 18] else "png"
+		var path := "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
 		while ResourceLoader.exists(path):
 			references.append([path, sheet[1]])
 			index += 1
-			path = "res://assets/race-portraits/%d-%d.png" % [sheet[0], index]
+			path = "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
 	if references.is_empty():
 		return
 	var gallery_frame := wood(parent, 8)
@@ -1064,16 +1068,6 @@ func crest_art(path: String) -> Dictionary:
 		cropped.filter_clip = true
 		medallion_art[path] = {"texture": cropped, "radius": sqrt(radius_squared), "bounds": Vector2(bounds.size)}
 	return medallion_art[path]
-
-func read_backstory(race: String, story: String) -> void:
-	var dialogue := AcceptDialog.new()
-	dialogue.title = race + " · Backstory"
-	dialogue.dialog_text = story
-	dialogue.dialog_autowrap = true
-	dialogue.confirmed.connect(dialogue.queue_free)
-	dialogue.canceled.connect(dialogue.queue_free)
-	add_child(dialogue)
-	dialogue.popup_centered(Vector2i(mini(int(size.x) - 36, 545), 160))
 
 func creation_step(destination: int) -> void:
 	preview_index = -1

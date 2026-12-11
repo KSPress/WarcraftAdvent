@@ -19,6 +19,9 @@ var atlas_regions := {}
 func init_style() -> void:
 	display_font = load("res://assets/display.ttf")
 	reading_font = load("res://assets/reading.ttf")
+	var symbols: Font = load("res://assets/ui/ui-symbols.ttf")
+	display_font.fallbacks = [symbols]
+	reading_font.fallbacks = [symbols]
 	parchment = load("res://assets/paper.webp")
 	var skin := Theme.new()
 	skin.default_font = reading_font
@@ -233,7 +236,6 @@ func icon_path(name: String) -> String:
 
 func portrait_path(name: String, gender: String = "male") -> String:
 	var variant := "female" if gender == "female" else "male"
-	name = {"taunka": "tauren", "vrykul": "human"}.get(name, name)
 	var key := "kultiran" if name == "kul-tiran" else name
 	var extension := "tres" if key == "forgotten" else "webp"
 	var supplied := "res://assets/races/%s-%s.%s" % [key, variant, extension]

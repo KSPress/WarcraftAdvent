@@ -64,7 +64,7 @@ func record(sides: int, faces: Array, result: Dictionary) -> void:
 	if result.has("raw") and faces.size() > 1:
 		detail += "  kept %d" % result.raw
 	if faces.size() > 1 or (result.has("raw") and result.raw != result.total):
-		detail += "  →  %d" % result.total
+		detail += "   Total %d" % result.total
 	caption.text = detail
 	readouts.scroll_vertical = 0
 	linger.start(5.0)

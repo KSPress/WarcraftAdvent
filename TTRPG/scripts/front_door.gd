@@ -2,7 +2,6 @@ extends RefCounted
 
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const Depth = preload("res://scripts/faction_depth.gdshader")
-const MENU_ART := "res://assets/ui/adventure-menu.png"
 const CARD_ART := "res://assets/ui/faction-cards.jpg"
 const FACTIONS := ["Alliance", "Horde"]
 const CAPITALS := ["Stormwind City", "Orgrimmar"]
@@ -28,35 +27,70 @@ func menu(parent: Control) -> void:
 			exited = false
 			ui.refresh(), true)
 		return
-	var backdrop: TextureRect = ui.picture(parent, "res://assets/ui/planks.jpg", Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+	var backdrop: TextureRect = ui.picture(parent, "res://assets/ui/main-menu-backdrop.webp", Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
+	backdrop.name = "MenuBackdrop"
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.modulate = Color("#9a7654")
-	var aspect := AspectRatioContainer.new()
-	aspect.ratio = 1.0
-	parent.add_child(aspect)
-	aspect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var face := Control.new()
-	aspect.add_child(face)
-	var art: TextureRect = ui.picture(face, MENU_ART, Vector2.ZERO, TextureRect.STRETCH_SCALE)
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.accessibility_name = "Warcraft Adventures"
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_button(face, "The World", "MenuWorld", Rect2(0.084, 0.404, 0.824, 0.175), open_roster)
-	menu_button(face, "Settings", "MenuSettings", Rect2(0.163, 0.598, 0.653, 0.139), ui.go.bind("Settings"))
-	menu_button(face, "Exit", "MenuExit", Rect2(0.171, 0.750, 0.639, 0.138), exit_game)
+	var title: TextureRect = ui.picture(parent, "res://assets/title.png", Vector2.ZERO)
+	title.name = "MenuTitle"
+	title.accessibility_name = "Warcraft Adventures"
+	var buttons: Array[Button] = [
+		menu_button(parent, "The World", "MenuWorld", "world", open_roster),
+		menu_button(parent, "Settings", "MenuSettings", "settings", ui.go.bind("Settings")),
+		menu_button(parent, "Exit", "MenuExit", "exit", exit_game),
+	]
+	var layout := func() -> void:
+		var width := minf(810.0, minf(parent.size.x * 0.90, parent.size.y * 0.88))
+		var gap := clampf(width * 0.018, 6.0, 15.0)
+		title.size = Vector2(width, width * title.texture.get_height() / title.texture.get_width())
+		title.position = Vector2((parent.size.x - width) * 0.5, maxf(8.0, parent.size.y * 0.025))
+		var stack_height := gap * 2.0
+		for index in range(buttons.size()):
+			var button := buttons[index]
+			var art := button.get_child(0) as TextureRect
+			var button_width := width * (0.98 if index == 0 else 0.80)
+			button.size = Vector2(button_width, button_width * art.texture.get_height() / art.texture.get_width())
+			stack_height += button.size.y
+		var below_title := title.position.y + title.size.y + gap
+		var top := below_title + maxf(0.0, (parent.size.y - below_title - stack_height) * 0.39)
+		for button in buttons:
+			button.position = Vector2((parent.size.x - button.size.x) * 0.5, top)
+			top += button.size.y + gap
+	parent.resized.connect(layout)
+	layout.call()
 
-func menu_button(parent: Control, label: String, node_name: String, bounds: Rect2, callback: Callable) -> void:
+func menu_button(parent: Control, label: String, node_name: String, art_name: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.accessibility_name = label
-	button.tooltip_text = label
-	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", ui.box(Color("#fff9df22"), Color("#f9ca68"), 12, 2, 0))
-	button.add_theme_stylebox_override("pressed", ui.box(Color("#28170c35"), Color("#ffe193"), 12, 2, 0))
-	button.add_theme_stylebox_override("focus", ui.box(Color.TRANSPARENT, Color("#ffe193"), 12, 2, 0))
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	parent.add_child(button)
-	position_card(button, bounds)
-	button.pressed.connect(callback)
+	var art: TextureRect = ui.picture(button, "res://assets/ui/main-menu-%s.webp" % art_name, Vector2.ZERO)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.resized.connect(func() -> void: art.pivot_offset = art.size * 0.5)
+	button.focus_entered.connect(func() -> void: art.modulate = Color(1.09, 1.09, 1.09))
+	button.focus_exited.connect(func() -> void: art.modulate = Color.WHITE)
+	var motion: Array[Tween] = [null]
+	var resize_art := func(target: Vector2, duration: float) -> void:
+		if motion[0] and motion[0].is_valid():
+			motion[0].kill()
+		motion[0] = button.create_tween()
+		motion[0].tween_property(art, "scale", target, duration).set_trans(Tween.TRANS_QUAD)
+	button.button_down.connect(func() -> void:
+		if not parent.has_meta("menu_transition"):
+			resize_art.call(Vector2.ONE * 0.945, 0.08))
+	button.button_up.connect(func() -> void:
+		if not parent.has_meta("menu_transition"):
+			resize_art.call(Vector2.ONE, 0.10))
+	button.pressed.connect(func() -> void:
+		if parent.has_meta("menu_transition"):
+			return
+		parent.set_meta("menu_transition", true)
+		resize_art.call(Vector2.ONE * 0.945, 0.045)
+		motion[0].tween_property(art, "scale", Vector2.ONE * 1.045, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		motion[0].tween_property(art, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_SINE)
+		motion[0].tween_callback(callback))
+	return button
 
 func position_card(control: Control, bounds: Rect2) -> void:
 	control.anchor_left = bounds.position.x
@@ -211,7 +245,7 @@ func faction(parent: VBoxContainer) -> void:
 	ui.text(details, "Leader · " + LEADERS[index], 16, ui.INK)
 	ui.rule(details, ui.INK)
 	ui.text(details, ui.FACTION_LORE[FACTIONS[index]], 16, ui.INK)
-	var next: Button = ui.action(details, "Continue  →", ui.choose_faction.bind(FACTIONS[index]), true)
+	var next: Button = ui.action(details, "Continue", ui.choose_faction.bind(FACTIONS[index]), true)
 	next.name = "ConfirmFaction"
 	next.accessibility_name = "Continue with " + FACTIONS[index]
 

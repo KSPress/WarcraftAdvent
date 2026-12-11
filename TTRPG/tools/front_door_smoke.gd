@@ -40,7 +40,24 @@ func run() -> void:
 	var world = hub.find_child("MenuWorld", true, false)
 	verify(world != null and hub.find_child("MenuSettings", true, false) != null
 		and hub.find_child("MenuExit", true, false) != null, "The menu artwork must expose all three actions")
+	var title: TextureRect = hub.find_child("MenuTitle", true, false)
+	verify(title.position.y < 40 and title.get_rect().end.y < world.position.y,
+		"The title must be above the independently animated menu buttons")
+	verify(world.get_theme_stylebox("hover") is StyleBoxEmpty,
+		"Menu artwork must have no hover rectangle")
+	verify(book.origins.classes[2][3] == "Spirit", "Death Knights must use Spirit as their secondary stat")
+	var death_knight := {"class": "Death Knight", "secondary": "Intellect", "hp": 10, "stats": {}, "bag": [], "equip": {}}
+	book.setup_actor(death_knight)
+	verify(death_knight.secondary == "Spirit", "Existing Death Knight sheets must use Spirit")
+	for faction in ["Alliance", "Horde"]:
+		for race: Array in book.origins[faction]:
+			verify(not str(book.racial_lore.get(race[0], "")).is_empty(), "Missing client lore for " + str(race[0]))
+	for race in ["taunka", "vrykul"]:
+		for gender in ["male", "female"]:
+			verify(hub.portrait_path(race, gender) == "res://assets/races/%s-%s.webp" % [race, gender],
+				"Missing client portrait for %s %s" % [race, gender])
 	world.pressed.emit()
+	await create_timer(0.30).timeout
 	await settle()
 	verify(hub.tab == "Characters" and hub.find_child("EnterSelectedCharacter", true, false).disabled,
 		"The World opens the empty roster and disables Enter")
