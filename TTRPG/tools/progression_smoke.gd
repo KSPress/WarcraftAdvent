@@ -49,6 +49,10 @@ func run() -> void:
 	verify((await book.use_consumable(pack_index(actor, "117"))) and actor.hp == 4 and book.encounter.spent == 3, "Food restores converted HP for three AP")
 	book.encounter.spent = 0
 	verify((await book.use_consumable(pack_index(actor, "159"))) and Kit.state(actor).pool == 3 and book.encounter.spent == 3, "Drink restores converted Mana for three AP")
+	var feast := book.Equipment.supply(book.items["43015"])
+	verify(feast.get("kind") == "rejuvenate" and feast.get("ap") == 3 and feast.get("amount", 0) > 0 and feast.get("mana", 0) > 0,
+		"Scripted Fish Feast must restore health and mana for three AP")
+	verify(book.Equipment.supply(book.items["22826"]).get("kind") == "conceal", "Sneaking Potion must grant its next-check effect")
 	book.receive(actor.bag, "wa-scroll-frost", 1)
 	var normal := Kit.movement(enemy)
 	verify(await book.use_consumable(pack_index(actor, "wa-scroll-frost"), [enemy]), "Frost Snare must be usable without a damage roll")

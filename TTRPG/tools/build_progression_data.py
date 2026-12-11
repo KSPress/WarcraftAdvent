@@ -21,12 +21,17 @@ NAME_ALIASES = {
     "conjure_refreshment": "Conjure Food",
 }
 SPECIAL_SUPPLIES = {
+    "6522": {"kind": "narrative", "text": "The GM describes a harmless, fleeting change in mood or appearance."},
+    "6657": {"kind": "narrative", "text": "Take on a pirate or ninja appearance for the scene."},
+    "8543": {"kind": "heal", "amount": 2},
     "3387": {"kind": "guard", "amount": 3},  # Limited Invulnerability Potion
     "5634": {"kind": "freedom"},             # Free Action Potion
     "5816": {"kind": "guard", "amount": 3},  # Light of Elune
     "20008": {"kind": "freedom"},            # Living Action Potion
     "22839": {"kind": "attack", "amount": 2},
     "22871": {"kind": "conceal"},
+    "33924": {"kind": "heal", "amount": 3},
+    "36770": {"kind": "narrative", "text": "Resist one attempt to swallow you during this scene."},
     "38351": {"kind": "mana", "amount": 1},
     "6372": {"kind": "narrative", "text": "Swim at your walking speed for your next turn or one short swim."},
     "5996": {"kind": "narrative", "text": "Breathe underwater for one short crossing or one encounter."},
@@ -35,6 +40,11 @@ SPECIAL_SUPPLIES = {
     "37118": {"kind": "recall"},
     "44314": {"kind": "recall"},
     "44315": {"kind": "recall"},
+    "43490": {"kind": "narrative", "text": "A brief burst of cheer. No roll is required."},
+    "43491": {"kind": "narrative", "text": "Briefly feel irritable. No roll is required."},
+    "43492": {"kind": "narrative", "text": "A harmless shiver of fright. No roll is required."},
+    "44114": {"kind": "narrative", "text": "Give your target a spicy scent for the scene."},
+    "44228": {"kind": "narrative", "text": "Appear smaller until the end of the scene."},
     "49632": {"kind": "stamina", "amount": 3},
 }
 
@@ -61,13 +71,23 @@ def consumable(item, records, spells, durations):
             return
         seen.add(spell_id)
         spell = spells[spell_id]
+        if spell_id in {57301, 57426, 58465, 58474}:  # Feasts serve these food and drink spells.
+            collect(45548)
+            collect(57073)
+        elif spell_id == 66476:  # Bountiful Feast restores 4% per second over a full meal.
+            hp += 3749
+            mana += 6000
         duration = durations.get(spell[40], 0)
         for index in range(3):
             effect, aura, interval, misc, trigger = (spell[n + index] for n in (71, 95, 98, 110, 116))
             base = max(0, signed(spell[80 + index]) + 1)
             average = base + max(0, signed(spell[74 + index]) - 1) / 2
-            if effect == 10 or aura in {20, 84}:
+            if effect == 100 and subtype == 5:  # Drink with a scripted alcohol effect
+                mana += 75
+            elif effect == 10 or aura in {20, 84}:
                 hp += average
+                if aura == 84 and base == 0 and subtype == 5:
+                    hp += 500
             elif aura == 8:
                 hp += average * max(1, duration // max(1, interval))
             elif effect == 30 or aura in {21, 24, 226}:
@@ -85,7 +105,7 @@ def consumable(item, records, spells, durations):
                 buffs.append({"kind": "stamina", "amount": 3})
             elif aura == 31 and base:
                 buffs.append({"kind": "speed", "amount": 10 if base < 75 else 15})
-            elif aura in {16, 18}:
+            elif aura in {16, 18, 154}:
                 buffs.append({"kind": "conceal"})
             elif aura in {13, 99, 167, 180} and base:
                 buffs.append({"kind": "attack", "amount": 1 if base < 100 else 2})
