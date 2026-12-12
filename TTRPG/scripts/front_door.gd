@@ -159,9 +159,11 @@ func roster(parent: VBoxContainer) -> void:
 	else:
 		var faction: String = member.faction
 		var height := clampi(int(ui.size.y) - 295, 195, 475) if ui.wide else clampi(int(ui.size.y * 0.38), 175, 390)
-		ui.character_reference(stage, member.get("references", []), ui.portrait_path(member.portrait, member.get("gender", "male")),
-			ui.faction_accent(faction), height, member.race)
-		var references: int = member.get("references", []).size()
+		var guise: Dictionary = ui.Racials.appearance(member)
+		var images: Array = guise.get("references", member.get("references", []))
+		ui.character_reference(stage, images, ui.portrait_path(guise.get("portrait", member.portrait), guise.get("gender", member.get("gender", "male"))),
+			ui.faction_accent(faction), height, guise.get("race", member.race))
+		var references := images.size()
 		if references > 1:
 			var photos: HFlowContainer = ui.flow(stage, 4)
 			ui.action(photos, "‹", ui.change_reference.bind(-1, references)).accessibility_name = "Previous reference photo"

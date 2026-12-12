@@ -5,6 +5,7 @@ const ChronicleScript = preload("res://scripts/chronicle.gd")
 const MapView = preload("res://scripts/map_view.gd")
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
 const Kit = preload("res://scripts/class_kit.gd")
+const Racials = preload("res://scripts/racial_abilities.gd")
 const OnlineChronicle = preload("res://scripts/online_chronicle.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const RunnerPanel = preload("res://scripts/fourrunner_panel.gd")
@@ -823,6 +824,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	if stage == 1:
 		var jobs: Array = book.race_classes(available[index]).map(func(job: Array): return job[0])
 		text(preview, "Classes · " + ", ".join(jobs), 14, INK)
+		creation_racials(preview, race_key)
 	if stage == 2:
 		action(flow(preview, 6), "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 	rule(preview, INK)
@@ -847,7 +849,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			text(preview, "Specializations · " + ", ".join(specs), 14, INK)
 		var lineage := creation_race_preview(draft_race)
 		text(preview, draft_race[0], 19, INK, true)
-		text(preview, lineage[2] + "\n" + lineage[4], 14, INK)
+		text(preview, str(lineage[2]), 14, INK)
+		creation_racials(preview, draft_race[0])
 	if stage == 1:
 		action(flow(preview, 6), "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
 
@@ -856,6 +859,22 @@ func preview_origin(index: int) -> void:
 		race_reference_page = 0
 	preview_index = index
 	refresh(true)
+
+func creation_racials(parent: VBoxContainer, race: String) -> void:
+	var abilities := Racials.entries(book, race)
+	if abilities.is_empty():
+		return
+	text(parent, "Racial abilities", 19, INK, true)
+	for ability: Array in abilities:
+		racial_ability_card(parent, ability, INK)
+
+func racial_ability_card(parent: VBoxContainer, ability: Array, tint: Color) -> void:
+	var line := row(parent, 7)
+	picture(line, icon_path(ability[2]), Vector2(32, 32))
+	var title := column(line, 2)
+	text(title, ability[1], 17, tint, true)
+	text(title, Racials.schedule(ability), 13, tint)
+	text(parent, ability[5], 14, tint)
 
 func select_draft_gender(gender: String) -> void:
 	draft_gender = gender
@@ -885,7 +904,8 @@ func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
 	var choices := "+1 to any skill" if race[5] == "Any" else "+1 to a %s skill" % race[5]
-	return [race[0], portrait_path(race[1], draft_gender), "d%d Health  ·  %s\n%s  ·  %d ft" % [ancestry[1], bonus, choices, ancestry[2]], race[4], ancestry[3]]
+	var feature: String = str(ancestry[3]) if Racials.entries(book, race[0]).is_empty() else ""
+	return [race[0], portrait_path(race[1], draft_gender), "d%d Health  ·  %s\n%s  ·  %d ft" % [ancestry[1], bonus, choices, ancestry[2]], race[4], feature]
 
 func origin_tile(parent: Container, label: String, path: String, selected: bool, callback: Callable) -> Button:
 	var tile := action(parent, "", callback, selected)
@@ -2498,7 +2518,9 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 	for slot: String in Equipment.FLEX_SLOTS.slice(3):
 		equipment_tile(right, member, slot)
 	var references: Array = member.get("references", [])
-	character_reference(middle_panel, references, portrait_path(member.portrait, member.get("gender", "male")), faction_accent(member.faction), 300 if wide else 210, member.race)
+	var guise := Racials.appearance(member)
+	character_reference(middle_panel, guise.get("references", references), portrait_path(guise.get("portrait", member.portrait), guise.get("gender", member.get("gender", "male"))),
+		faction_accent(member.faction), 300 if wide else 210, guise.get("race", member.race))
 	var weapons := row(parent, 6)
 	weapons.alignment = BoxContainer.ALIGNMENT_CENTER
 	for slot: String in Equipment.WEAPON_SLOTS:
@@ -3265,4 +3287,6 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			var dice := book.item_dice(weapon, actor)
 			spell.die = dice.x
 			spell.diceCount = dice.y
+	Kit.begin_spell(book, actor, spell)
 	await tabletop.roll_item(actor, spell, str(int(spell.id)))
+	Kit.finish_spell(book)

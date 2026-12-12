@@ -4,6 +4,7 @@ extends RefCounted
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const ClassKit = preload("res://scripts/class_kit.gd")
+const Racials = preload("res://scripts/racial_abilities.gd")
 
 const Rules = preload("res://scripts/four_rules.gd")
 const STARTER_ABILITIES := {
@@ -44,6 +45,8 @@ const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#
 
 var origins := {}
 var racial_lore := {}
+var racial_abilities := {}
+var racial_spell: Dictionary = {}
 var class_lore := {}
 var spellbook := {}
 var class_kits := {}
@@ -85,6 +88,7 @@ static func load_json(path: String) -> Dictionary:
 func load_catalog() -> void:
 	origins = load_json("res://data/origins.json")
 	racial_lore = load_json("res://data/racial_lore.json")
+	racial_abilities = load_json("res://data/racial_abilities.json")
 	class_lore = load_json("res://data/class_lore.json")
 	spellbook = load_json("res://data/class_spellbook.json")
 	class_kits = load_json("res://data/class_kits.json")
@@ -1034,7 +1038,7 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 			targets.resize(1)
 	var outcomes := PackedStringArray()
 	for target: Dictionary in targets:
-		var outcome := (await apply_supply(target, effect))
+		var outcome := (await apply_supply(target, effect, actor))
 		if not outcome.is_empty():
 			outcomes.append(target.name + " · " + outcome)
 	if outcomes.is_empty():
@@ -1047,7 +1051,7 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 	save()
 	return true
 
-func apply_supply(target: Dictionary, effect: Dictionary) -> String:
+func apply_supply(target: Dictionary, effect: Dictionary, source: Dictionary = {}) -> String:
 	var temporary: Dictionary = target.temporary
 	match effect.get("kind", ""):
 		"heal", "mana", "rejuvenate":
@@ -1081,10 +1085,10 @@ func apply_supply(target: Dictionary, effect: Dictionary) -> String:
 				temporary[effect.kind] = amount
 				return Equipment.supply_effect_text(effect)
 		"explosive":
-			return "%d damage to one nearby target" % int((await rules.dice_roll(effect.die)).total)
+			return "%d damage to one nearby target" % Racials.outgoing(self, source, int((await rules.dice_roll(effect.die)).total))
 		"spell_damage":
 			var roll := int((await rules.dice_roll(effect.die)).total)
-			return "%d %s damage" % [ClassKit.deal(self, target, roll), effect.school]
+			return "%d %s damage" % [ClassKit.deal(self, target, roll, source, true), effect.school]
 		"snare", "speed":
 			ClassKit.effect(target, "supply_" + effect.kind, "Chilled" if effect.kind == "snare" else "Swiftness",
 				{"move": 0 if effect.kind == "snare" else int(effect.get("amount", 10)), "supply_turn": true,
@@ -1312,6 +1316,8 @@ func erase_item(id: String) -> bool:
 func start_encounter(side: String, opener: String, groups: bool) -> void:
 	var queue: Array = []
 	for actor: Dictionary in party:
+		Racials.reset(self, actor, "combat")
+		Racials.provoke(actor)
 		ClassKit.combat_reset(actor)
 		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
 			continue

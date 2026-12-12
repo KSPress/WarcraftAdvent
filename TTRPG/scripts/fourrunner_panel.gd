@@ -2,6 +2,7 @@ extends RefCounted
 
 const Rules = preload("res://scripts/four_rules.gd")
 const Kit = preload("res://scripts/class_kit.gd")
+const Racials = preload("res://scripts/racial_abilities.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const Exchange = preload("res://scripts/four_exchange.gd")
 const CATEGORIES = ["All"] + Rules.CATEGORIES
@@ -184,7 +185,8 @@ func sheet(parent: VBoxContainer) -> void:
 	var sides: Array = ui.half(parent)
 	var character: VBoxContainer = ui.wood(sides[0])
 	var title: HBoxContainer = ui.row(character)
-	ui.picture(title, "", Vector2(52, 52)).texture = ui.race_badge(ui.portrait_path(actor.portrait, actor.get("gender", "male")))
+	var guise := Racials.appearance(actor)
+	ui.picture(title, "", Vector2(52, 52)).texture = ui.race_badge(ui.portrait_path(guise.get("portrait", actor.portrait), guise.get("gender", actor.get("gender", "male"))))
 	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
 	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], Kit.movement(actor)])
 	ui.class_status(character, actor)
@@ -200,13 +202,15 @@ func sheet(parent: VBoxContainer) -> void:
 	ui.select_option(character, names, book.active, select_actor)
 	health(character, actor)
 	checks(character, actor)
+	racial_actions(character, actor)
 	defenses(character, actor)
 	var equipped: VBoxContainer = ui.wood(sides[0])
 	equipped_actions(equipped, actor)
 	var details: VBoxContainer = ui.wood(sides[1])
 	ui.text(details, "Identity & signature", 25, ui.GOLD, true)
 	entry(details, "Name", actor, "name")
-	ui.text(details, actor.feature, 14, ui.SOFT)
+	if Racials.entries(book, actor.race).is_empty():
+		ui.text(details, actor.feature, 14, ui.SOFT)
 	entry(details, "Signature skill", actor, "signature")
 	entry(details, "Signature notes", actor, "signature_notes")
 	ui.dice_action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
@@ -232,7 +236,8 @@ func health(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(line, "%d / %d health" % [actor.hp, max_health], 20, ui.GOLD, true)
 	ui.action(line, "− HP", adjust_actor.bind(actor, -1))
 	ui.action(line, "+ HP", adjust_actor.bind(actor, 1))
-	ui.dice_action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3
+	ui.dice_action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3 or not book.encounter.is_empty()
+	ui.dice_action(line, "Long rest", rest.bind(actor, true)).disabled = actor.healing_die < 2 or actor.door.failures >= 3 or not book.encounter.is_empty()
 	ui.action(line, "Full treatment", adjust_actor.bind(actor, max_health)).disabled = actor.door.failures >= 3
 	var hp := ProgressBar.new()
 	hp.max_value = maxi(1, max_health)
@@ -265,13 +270,19 @@ func adjust_actor(actor: Dictionary, amount: int) -> void:
 	book.save()
 	refresh()
 
-func rest(actor: Dictionary) -> void:
+func rest(actor: Dictionary, long_rest: bool = false) -> void:
+	if not book.encounter.is_empty():
+		return
 	var result := (await Kit.rest(book, actor))
+	Racials.reset(book, actor, "long" if long_rest else "rest")
+	Racials.state(actor).erase("last_check")
+	for id in ["racial_stone", "racial_darkflight", "racial_fury"]:
+		Kit.active(actor).erase(id)
 	book.expire_supplies(actor)
 	var before := int(actor.hp)
 	Rules.adjust_hp(actor, result, book.max_health(actor))
 	actor.signature_used = false
-	report("%s rests · Health Dice %d, restores %d health" % [actor.name, result, int(actor.hp) - before])
+	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Long rest" if long_rest else "Rest", result, int(actor.hp) - before])
 
 func death_roll(actor: Dictionary) -> void:
 	if actor.door.failures >= 3:
@@ -314,9 +325,108 @@ func roll_text(result: Dictionary) -> String:
 		values.append(str(die))
 	return " / ".join(values)
 
+func racial_actions(parent: VBoxContainer, actor: Dictionary) -> void:
+	var abilities := Racials.entries(book, actor.race)
+	if abilities.is_empty():
+		return
+	ui.text(parent, "Racial abilities", 23, ui.GOLD, true)
+	var appearance := Racials.appearance(actor)
+	if not appearance.is_empty():
+		ui.text(parent, "Appearance · " + str(appearance.get("name", "Human visage")), 14, ui.SOFT)
+	if actor.race == "Blood Elf" and (Kit.resource(actor) != "Mana" or Kit.resource_max(actor) == 0):
+		ui.text(parent, "Racial Mana · %d / 10" % int(Racials.state(actor).get("mana", 0)), 14, ui.SOFT)
+	for ability: Array in abilities:
+		var card: VBoxContainer = ui.wood(parent, 8)
+		ui.racial_ability_card(card, ability, ui.CREAM)
+		var error := Racials.problem(book, actor, ability)
+		var button: Button = ui.action(card, "Use " + str(ability[1]) if error.is_empty() else error, racial_picker.bind(actor, ability), true)
+		button.disabled = not error.is_empty()
+	if book.encounter.is_empty() and Kit.active(actor).keys().any(func(id: String) -> bool: return id in ["racial_stone", "racial_darkflight", "racial_fury"]):
+		ui.dice_action(parent, "Advance 30 seconds", advance_racial_time)
+
+func advance_racial_time() -> void:
+	await Kit.tick(book, 5)
+	book.save()
+	refresh()
+
+func racial_picker(actor: Dictionary, ability: Array) -> void:
+	var id: String = ability[0]
+	var choices: Array = {
+		"escape_artist": ["Dodge Window", "Escape restraint"],
+		"green_swindle": ["Deception", "Sleight of Hand"],
+		"giants_blood": ["Grapple", "Shove", "Lift", "Break an object"],
+		"shadow_meld": ["Stationary"],
+		"calm_wolf": ["Change visage", "Provoked"],
+	}.get(id, [])
+	var candidates: Array = []
+	if id in ["haymaker", "war_stomp"]:
+		candidates = book.party.filter(func(target: Dictionary) -> bool: return Kit.is_enemy(actor, target) and int(target.hp) > 0)
+	elif id == "mana_thirst":
+		candidates = book.party.filter(func(target: Dictionary) -> bool: return not is_same(actor, target) and int(target.hp) > 0 and Kit.resource(target) == "Mana" and Kit.resource_max(target) > 0)
+	elif id in ["forsaken_will", "skinwalker"]:
+		candidates = book.party.filter(func(target: Dictionary) -> bool: return not is_same(actor, target) and Racials.corpse(target, id == "skinwalker"))
+	var needs_target := id in ["haymaker", "mana_thirst", "war_stomp", "forsaken_will", "skinwalker"]
+	if needs_target and candidates.is_empty():
+		book.notice = "Add an eligible corpse to the roster." if id in ["forsaken_will", "skinwalker"] else "Add an eligible living target to the roster."
+		refresh()
+		return
+	var confirms := id in ["endurance", "dead_endurance", "shadow_meld", "skinwalker", "war_stomp"]
+	if not needs_target and choices.is_empty() and not confirms:
+		await ui.run_dice_action(resolve_racial.bind(actor, ability, "", []))
+		return
+	var popup := ConfirmationDialog.new()
+	popup.title = ability[1]
+	popup.ok_button_text = "Use ability"
+	var panel: VBoxContainer = ui.column(popup, 6)
+	var selected: Array = []
+	var option := [""]
+	if id in ["endurance", "dead_endurance"]:
+		var last: Dictionary = Racials.state(actor).last_check
+		ui.text(panel, "Confirm that your last check failed. %s · total %d" % [last.label, last.total], 15)
+	if id == "shadow_meld":
+		ui.text(panel, "Confirm that you are completely stationary.", 15)
+	if id == "skinwalker":
+		ui.text(panel, "Confirm 12 hours of downtime and the destruction of your previous body.", 15)
+	if not choices.is_empty():
+		option[0] = choices[0]
+		if choices.size() > 1:
+			ui.select_option(panel, choices, 0, func(index: int) -> void: option[0] = choices[index])
+	if id == "war_stomp":
+		ui.text(panel, "Select every opponent within %d ft." % (5 * Racials.score(book, actor)), 15)
+		var list := ScrollContainer.new()
+		list.custom_minimum_size.y = mini(210, candidates.size() * 36)
+		panel.add_child(list)
+		var targets: VBoxContainer = ui.column(list, 3)
+		for foe: Dictionary in candidates:
+			var choice := CheckBox.new()
+			choice.text = foe.name
+			targets.add_child(choice)
+			choice.toggled.connect(func(on: bool) -> void:
+				if on:
+					selected.append(foe)
+				else:
+					selected.erase(foe))
+	elif needs_target:
+		selected.append(candidates[0])
+		ui.select_option(panel, candidates.map(func(target: Dictionary) -> String: return target.name), 0,
+			func(index: int) -> void: selected[0] = candidates[index])
+	popup.confirmed.connect(func() -> void:
+		popup.queue_free()
+		ui.run_dice_action(resolve_racial.bind(actor, ability, option[0], selected)))
+	popup.canceled.connect(popup.queue_free)
+	ui.add_child(popup)
+	popup.popup_centered(Vector2i(mini(int(ui.size.x) - 26, 430), 130))
+
+func resolve_racial(actor: Dictionary, ability: Array, choice: String, targets: Array) -> void:
+	book.notice = await Racials.use_ability(book, actor, ability, choice, targets)
+	refresh()
+
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
 	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, Rules.SKILL_STATS.get(stat, stat))
-	var result: Dictionary = (await book.rules.check(modifier, Kit.roll_mode_for(actor, label, roll_mode if mode < 0 else mode)))
+	var selected := Kit.roll_mode_for(actor, stat if label.is_empty() else label, roll_mode if mode < 0 else mode)
+	var actual_mode: int = book.rules.mode_override if book.rules.mode_override >= 0 else selected
+	var result: Dictionary = await book.rules.check(modifier, selected)
+	Racials.remember_check(actor, stat if label.is_empty() else label, modifier, actual_mode, result)
 	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
 
 func signature_roll(actor: Dictionary) -> void:
@@ -350,7 +460,7 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 	strip.tooltip_text = "The 20 faces of the dodge die, with successful faces highlighted."
 	parent.add_child(strip)
 	strip.draw.connect(func() -> void:
-		var limits := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		var limits := Racials.dodge_window(actor, book.effective_stat(actor, "Agility"), incoming)
 		var step := strip.size.x / 20.0
 		for index in range(20):
 			var within := index + 1 >= limits.x and index + 1 <= limits.y
@@ -358,7 +468,7 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 			strip.draw_circle(at, minf(6.5, step * 0.39), ui.GOLD if within else Color("#684624"))
 			strip.draw_circle(at, minf(4.5, step * 0.28), ui.GREEN if within else Color("#27180f")))
 	var set_band := func() -> void:
-		var limits := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		var limits := Racials.dodge_window(actor, book.effective_stat(actor, "Agility"), incoming)
 		band.text = "Dodge %d–%d" % [limits.x, limits.y]
 		strip.queue_redraw()
 	band.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -391,7 +501,7 @@ func defenses(parent: VBoxContainer, actor: Dictionary) -> void:
 		ui.action(actions, "Undo last hit", undo_defense.bind(actor))
 
 func preview_dodge(actor: Dictionary) -> void:
-	var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+	var band := Racials.dodge_window(actor, book.effective_stat(actor, "Agility"), incoming)
 	var roll: Dictionary = (await book.rules.check(0, roll_mode))
 	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker), false)
 	var verdict := "critical bypass" if incoming_critical else "would dodge" if raw >= band.x and raw <= band.y else "would be hit"
@@ -426,6 +536,7 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		return
 	var before: Array = book.party.duplicate(true)
 	var previous_log: Array = book.roll_log.duplicate(true)
+	Racials.provoke(actor)
 	var applied := incoming
 	var attacker: Dictionary = book.actor_by_id(incoming_attacker)
 	var result_text := "unmitigated"
@@ -433,8 +544,9 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 	if incoming_critical:
 		result_text = "critical bypass"
 	elif defense == "Dodge":
-		var band := Rules.dodge_band(incoming, book.effective_stat(actor, "Agility"))
+		var band := Racials.dodge_window(actor, book.effective_stat(actor, "Agility"), incoming)
 		var raw: int = (await book.rules.check(0, roll_mode)).raw + Kit.dodge_bonus(actor, attacker)
+		Kit.active(actor).erase("racial_dodge")
 		Kit.consume_defense(actor, false)
 		if raw >= band.x and raw <= band.y:
 			dodged = true
@@ -450,8 +562,8 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		Kit.effect(actor, "riposte_ready", "Riposte ready", {"enemy": attacker.identity})
 	if actor.get("class") == "Bard" and applied < incoming:
 		Kit.state(actor).react = true
-	if applied > 0:
-		var resolved := Kit.deal(book, actor, applied)
+	if not dodged:
+		var resolved := Kit.deal(book, actor, applied, attacker, true)
 		if defense != "Armor" or incoming_critical:
 			Kit.consume_charge(actor, "twirl")
 		applied = resolved
@@ -527,14 +639,16 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	var die: Vector2i = book.item_dice(item, actor)
 	if die.x < 2:
 		var level: int = book.effective_stat(actor, stat)
-		report("%s · %s. %s" % [actor.name, item.name, Rules.formula(item.get("description", ""), level)])
+		report("%s · %s. %s%s" % [actor.name, item.name, Rules.formula(item.get("description", ""), level + Kit.spell_outcome(book, actor)), Kit.finish_spell(book)])
 		return
 	var reduction := int(item.get("armor", 0)) > 0
 	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")
 	var explosive: bool = not reduction and not healing and not book.Equipment.is_weapon(item)
 	var result: Dictionary = (await book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false)))
-	report("%s · %s · %dd%d (%s) = %d%s" % [actor.name, item.name, die.y, die.x, Rules.dice_text(result.groups), result.total,
-		" reduction" if reduction else " healing" if healing else " " + str(item.get("damageType", "Physical"))], result)
+	var base := int(result.total) + Kit.spell_outcome(book, actor)
+	result.total = base if reduction or healing else Racials.outgoing(book, actor, base)
+	report("%s · %s · %dd%d (%s) = %d%s%s" % [actor.name, item.name, die.y, die.x, Rules.dice_text(result.groups), result.total,
+		" reduction" if reduction else " healing" if healing else " " + str(item.get("damageType", "Physical")), Kit.finish_spell(book)], result)
 
 func throw_weapon(actor: Dictionary, weapon: Dictionary, slot: String) -> void:
 	var mode: int = book.rules.mode_override
@@ -705,6 +819,7 @@ func spend_action() -> void:
 func finish_combat() -> void:
 	for actor: Dictionary in book.party:
 		Kit.combat_reset(actor, true)
+		Racials.reset(book, actor, "combat")
 	book.encounter = {}
 	book.save()
 	refresh()

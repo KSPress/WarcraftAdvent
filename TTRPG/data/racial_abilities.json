@@ -1,0 +1,19 @@
+{
+  "Human": [["endurance", "Endurance", "spell_shadow_charm", "long", 0, "Reroll one failed check."]],
+  "Dwarf": [["stone_form", "Stone Form", "spell_shadow_unholystrength", "long", 1, "Subtract your highest stat from all incoming damage for 1 minute."]],
+  "Kul Tiran": [["haymaker", "Haymaker", "inv_gauntlets_04", "combat", 1, "Make a melee attack using your highest stat. On a hit, push the target 5 ft per point in that stat."]],
+  "Worgen": [["calm_wolf", "Calm the Wolf", "ability_rogue_disguise", "will", 0, "Assume your human visage outside combat. Entering combat or being provoked restores your Worgen form."], ["darkflight", "Darkflight", "ability_racial_darkflight", "rest", 1, "Gain 5 ft of movement per point in your highest stat for 1 minute."]],
+  "Gnome": [["escape_artist", "Escape Artist", "ability_rogue_trip", "combat", 1, "Add half your highest stat, rounded up, to your next Dodge Window or an Agility check to escape a restraint."]],
+  "Night Elf": [["shadow_meld", "Shadow Meld", "ability_ambush", "rest", 1, "While completely stationary, roll a Stealth check with double advantage."]],
+  "High Elf": [["arcane_affinity", "Arcane Affinity", "spell_arcane_arcanepotency", "rest", 1, "Add your highest stat to your next spell."]],
+  "Taunka": [["wintermoore_grit", "Wintermoore’s Grit", "spell_nature_spiritarmor", "rest", 1, "Subtract your highest stat from the next attack made against you."]],
+  "Orc": [["blood_fury", "Blood Fury", "racial_orc_berserkerstrength", "rest", 1, "Add your highest stat to all damage you deal for 30 seconds."]],
+  "Troll": [["regeneration", "Regeneration", "spell_nature_regenerate", "rest", 1, "Restore health equal to your highest stat."]],
+  "Forsaken": [["forsaken_will", "Will of the Forsaken", "ability_racial_cannibalize", "rest", 3, "Consume the corpse of a humanoid or beast to restore health equal to your highest stat."]],
+  "Forgotten": [["skinwalker", "Skinwalker", "interface_icons_spell_shadow_ritualofsacrifice", "will", 0, "Spend 12 hours abandoning and destroying your old body to inhabit a dead Human. Keep the new body’s appearance until you do so again."], ["dead_endurance", "Dead Endurance", "spell_shadow_raisedead", "long", 0, "Reroll one failed check."]],
+  "Blood Elf": [["mana_thirst", "Mana Thirst", "spell_arcane_manatap", "combat", 1, "Transfer Mana from a target into your pool, up to your highest stat."]],
+  "Tauren": [["war_stomp", "War Stomp", "ability_warstomp", "combat", 1, "Opponents within 5 ft per point in your highest stat lose 1 AP on their next turn."]],
+  "Goblin": [["green_swindle", "The Green Swindle", "inv_misc_coin_01", "rest", 1, "Add your highest stat to a Deception or Sleight of Hand check."]],
+  "Vrykul": [["giants_blood", "Giant’s Blood", "inv_misc_stonedragonpurple", "rest", 1, "Add your highest stat to a Strength check to grapple, shove, lift, or break an object."]]
+}
+

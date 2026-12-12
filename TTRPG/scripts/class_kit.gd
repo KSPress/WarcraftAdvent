@@ -2,6 +2,7 @@ extends RefCounted
 
 const Rules = preload("res://scripts/four_rules.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
+const Racials = preload("res://scripts/racial_abilities.gd")
 const SEALS := {"righteousness": "Righteousness", "wisdom": "Wisdom", "justice": "Justice", "command": "Command"}
 const ELEMENTALS := {
 	"fire_elemental": ["Fire Elemental", "Spirit", 30, "Firebolt", "Immolation"],
@@ -111,7 +112,7 @@ static func consume_defense(actor: Dictionary, armor: bool) -> void:
 static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: bool, amount: int) -> void:
 	var effects := active(target)
 	if not attacker.is_empty() and melee and effects.has("thorns"):
-		deal(book, attacker, int(effects.thorns.amount))
+		deal(book, attacker, int(effects.thorns.amount), target)
 	if amount <= 0:
 		return
 	effects.erase("sleep")
@@ -123,10 +124,14 @@ static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: 
 	if melee and effects.has("lightning_shield"):
 		var recoil := int(effects.lightning_shield.amount)
 		if not attacker.is_empty():
-			deal(book, attacker, recoil)
+			deal(book, attacker, recoil, target)
 		consume_charge(target, "lightning_shield")
 
-static func deal(book, target: Dictionary, amount: int) -> int:
+static func deal(book, target: Dictionary, amount: int, source: Dictionary = {}, attack: bool = false, prepared: bool = false) -> int:
+	Racials.provoke(target)
+	if not prepared:
+		amount = Racials.outgoing(book, source, amount) + spell_outcome(book, source)
+	amount = Racials.incoming(book, target, amount, attack)
 	if amount <= 0:
 		return 0
 	var effects := active(target)
@@ -150,6 +155,8 @@ static func deal(book, target: Dictionary, amount: int) -> int:
 	return before - int(target.hp)
 
 static func heal(book, target: Dictionary, amount: int) -> int:
+	if not book.racial_spell.is_empty():
+		amount += spell_outcome(book, book.racial_spell.actor)
 	var before := int(target.hp)
 	Rules.adjust_hp(target, amount / 2 if active(target).has("mortal_strike") else amount, book.max_health(target))
 	return int(target.hp) - before
@@ -228,7 +235,7 @@ static func tick(book, rounds: int) -> void:
 						damage += int(effects.get("mangle", {}).get("amount", 0))
 					var source: Dictionary = book.actor_by_id(entry.get("source", ""))
 					var previous := int(actor.hp)
-					deal(book, actor, damage)
+					deal(book, actor, damage, source)
 					mark_victory(source, actor, previous)
 				if entry.has("heal_tick"):
 					var healer: Dictionary = book.actor_by_id(entry.get("source", ""))
@@ -241,7 +248,7 @@ static func tick(book, rounds: int) -> void:
 				if id == "invigorate" and int(actor.healing_die) >= 2:
 					heal(book, actor, int((await book.rules.dice_roll(int(actor.healing_die))).total))
 				if id == "consecration":
-					deal(book, actor, int(entry.amount))
+					deal(book, actor, int(entry.amount), book.actor_by_id(entry.get("source", "")))
 				entry.rounds = int(entry.rounds) - 1
 				if int(entry.rounds) <= 0:
 					effects.erase(id)
@@ -317,7 +324,35 @@ static func end_supply_turn(actor: Dictionary) -> void:
 			effects.erase(id)
 
 static func check(book, actor: Dictionary, stat: String, attack: bool = false, melee: bool = false, weapon: bool = false, mode: int = 0) -> Dictionary:
-	return (await book.rules.check(book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon), mode))
+	var modifier: int = book.effective_stat(actor, stat) + d20_bonus(actor, stat, attack, melee, weapon)
+	if book.racial_spell.get("actor", {}).get("identity", "") == actor.get("identity", "") and not book.racial_spell.is_empty():
+		modifier += int(book.racial_spell.amount)
+		book.racial_spell.checked = true
+	var actual_mode: int = book.rules.mode_override if book.rules.mode_override >= 0 else mode
+	var result: Dictionary = await book.rules.check(modifier, mode)
+	Racials.remember_check(actor, stat, modifier, actual_mode, result, 10 if attack else 0)
+	return result
+
+static func begin_spell(book, actor: Dictionary, spell: Dictionary) -> void:
+	if spell.get("school", "") in ["Weapon", "Physical", "Passive", "Form"]:
+		return
+	var effects := active(actor)
+	if not effects.has("racial_arcane"):
+		return
+	book.racial_spell = {"actor": actor, "amount": int(effects.racial_arcane.amount), "checked": false}
+	effects.erase("racial_arcane")
+
+static func spell_outcome(book, source: Dictionary) -> int:
+	if source.is_empty() or book.racial_spell.is_empty() or book.racial_spell.checked or source.get("identity") != book.racial_spell.actor.get("identity"):
+		return 0
+	return int(book.racial_spell.amount)
+
+static func finish_spell(book) -> String:
+	if book.racial_spell.is_empty():
+		return ""
+	var note := " · Arcane Affinity +%d" % int(book.racial_spell.amount)
+	book.racial_spell = {}
+	return note
 
 static func opposed(book, actor: Dictionary, target: Dictionary) -> bool:
 	return int((await check(book, actor, "Spirit")).total) > int((await check(book, target, "Spirit")).total)
@@ -334,7 +369,7 @@ static func strike(book, actor: Dictionary, target: Dictionary, stat: String, am
 
 static func hurt(book, actor: Dictionary, target: Dictionary, amount: int, melee: bool) -> void:
 	var extra := int(active(target).get("widow", {}).get("amount", 0))
-	var total := deal(book, target, amount + extra)
+	var total := deal(book, target, amount + extra, actor, true)
 	hit_received(book, target, actor, melee, total)
 
 static func melee_extra(book, actor: Dictionary, seal_roll: int = -1) -> int:
@@ -388,6 +423,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 		return "Stormstrike requires an off-hand weapon."
 	adjust_resource(actor, -cost)
 	spend_ap(book, ap)
+	begin_spell(book, actor, spell)
 	var spirit: int = book.effective_stat(actor, "Spirit")
 	var strength: int = book.effective_stat(actor, "Strength")
 	var first: Dictionary = actor if chosen.is_empty() else chosen[0]
@@ -552,7 +588,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 						continue
 					successes += 1
 					if id == "widow":
-						deal(book, target, scale)
+						deal(book, target, scale, actor, true)
 					effect(target, key, name, {"amount": scale, "move": -5 * scale if id == "torpor" else 0,
 						"rounds": scale * (50 if id == "enthrall" else 10 if id == "lullaby" else 1),
 						"focus": actor.name if id == "enthrall" else ""})
@@ -569,7 +605,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 					"Recovery d%d" % int(first.healing_die),
 				]
 				result = "%s · %s" % [first.name, ", ".join(traits.slice(0, scale))]
-	var message := "%s · %s%s" % [actor.name, name, " · " + result if not result.is_empty() else " · " + str(first.name)]
+	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else " · " + str(first.name), finish_spell(book)]
 	book.log_roll(message)
 	return message
 
@@ -725,13 +761,14 @@ static func natural_profile(actor: Dictionary) -> Dictionary:
 		"stat": "Agility", "type": 13, "natural": true}
 
 static func hit_armor(book, target: Dictionary, actor: Dictionary, amount: int, melee: bool) -> int:
+	amount = Racials.outgoing(book, actor, amount) + spell_outcome(book, actor)
 	var pool: Dictionary = book.armor_pool(target, actor)
 	var reduction: int = pool.flat
 	for die in pool.dice:
 		reduction += int((await book.rules.dice_roll(int(die), int(pool.dice[die]))).total)
 	consume_defense(target, true)
 	var before := int(target.hp)
-	var damage := deal(book, target, maxi(0, amount - maxi(0, reduction)))
+	var damage := deal(book, target, maxi(0, amount - maxi(0, reduction)), actor, true, true)
 	if target.get("class") == "Bard" and damage < amount:
 		state(target).react = true
 	hit_received(book, target, actor, melee, damage)
@@ -791,6 +828,7 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 			return "The weapon requirement is unmet."
 	adjust_resource(actor, -int(spell.cost))
 	spend_ap(book, ap)
+	begin_spell(book, actor, spell)
 	if id != "tranquility":
 		effects.erase("tranquility_channel")
 	var result := ""
@@ -803,7 +841,7 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 			result = (await cast_druid(book, actor, spell, chosen, first, choice))
 		"Rogue":
 			result = (await cast_rogue(book, actor, spell, chosen, first, points, bones))
-	var message := "%s · %s%s" % [actor.name, name, " · " + result if not result.is_empty() else ""]
+	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else "", finish_spell(book)]
 	book.log_roll(message)
 	return message
 
@@ -817,19 +855,20 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 	var id: String = spell.id
 	var name: String = spell.name
 	var intellect := maxi(1, int(book.effective_stat(actor, "Intellect")))
+	var affinity := spell_outcome(book, actor)
 	match id:
 		"ordinary_weapon":
 			return (await weapon_hit(book, actor, first, spell.weapon, 0))
 		"arcane_intellect":
-			effect(first, id, name, {"amount": intellect, "charges": 1})
+			effect(first, id, name, {"amount": intellect + affinity, "charges": 1})
 		"frost_armor":
-			effect(first, id, name, {"armor": intellect, "charges": 1})
+			effect(first, id, name, {"armor": intellect + affinity, "charges": 1})
 		"conjure_refreshment":
 			state(actor).conjured = true
 			for ally: Dictionary in targets:
 				effect(ally, "refreshment", name, {"notice": "Add one Health Die at your next rest"})
 		"blink":
-			return "Teleport up to %d ft" % (intellect * 5)
+			return "Teleport up to %d ft" % ((intellect + affinity) * 5)
 		"counterspell":
 			effect(first, "silenced", name, {"rounds": 2})
 			return "%s’s declared cast is interrupted" % first.name
@@ -840,7 +879,7 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 		"evocation":
 			state(actor).evoked = true
 			var before: int = state(actor).pool
-			adjust_resource(actor, 3)
+			adjust_resource(actor, 3 + affinity)
 			return "%d Mana restored" % (int(state(actor).pool) - before)
 		"slow_time":
 			for target: Dictionary in targets:
@@ -852,7 +891,8 @@ static func cast_mage(book, actor: Dictionary, spell: Dictionary, targets: Array
 			for target: Dictionary in targets:
 				effect(target, "rooted", name, {"rounds": 1})
 		"ice_barrier":
-			effect(actor, id, name, {"rounds": 2, "absorb": 3 + intellect, "notice": "%d damage absorption on cast" % (3 + intellect)})
+			var absorption := 3 + intellect + affinity
+			effect(actor, id, name, {"rounds": 2, "absorb": absorption, "notice": "%d damage absorption on cast" % absorption})
 		"ice_block":
 			effect(actor, id, name, {} if not book.encounter.is_empty() else {"rounds": 1})
 		"ignite", "living_bomb", "flamestrike", "blizzard":
