@@ -11,11 +11,14 @@ func run() -> void:
 	var hub := (load("res://hub.tscn") as PackedScene).instantiate()
 	root.add_child(hub)
 	var book: Chronicle = hub.book
+	var supplied := ["forsaken_will", "mana_thirst", "war_stomp", "wintermoore_grit", "calm_wolf", "giants_blood", "green_swindle", "skinwalker"]
 	var count := 0
 	for roster: String in ["Alliance", "Horde"]:
 		for race: Array in book.origins[roster]:
 			for ability: Array in Racial.entries(book, race[0]):
 				expect(ResourceLoader.exists(hub.icon_path(ability[2])), "Missing icon for " + str(ability[1]))
+				if ability[0] in supplied:
+					expect(ability[2] == "wa_racial_" + str(ability[0]), "Incorrect supplied icon for " + str(ability[1]))
 				count += 1
 	expect(count == 18, "Expected all 18 racial abilities")
 	expect(str(hub.creation_race_preview(book.origins.Alliance[0])[4]).is_empty(), "The preview must use the new racial cards without legacy traits")
