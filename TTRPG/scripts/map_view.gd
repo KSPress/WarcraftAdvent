@@ -89,7 +89,7 @@ func _draw() -> void:
 		draw_circle(point + Vector2(0, 3), 17, Color("#180d08b0"))
 		draw_circle(point, 16, Color("#f0cc76"))
 		draw_circle(point, 13.5, Color("#643716"))
-		draw_string(pin_font, point + Vector2(-3, 6), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff1be"))
+		draw_string(pin_font, point + Vector2(-5, 7), "?" if pin.get("marker","") in ["?","silver"] else "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#bcbcc2") if pin.get("marker","") == "silver" else Color("#ffdf48"))
 
 func _get_tooltip(at_position: Vector2) -> String:
 	var target := _destination_at(at_position)

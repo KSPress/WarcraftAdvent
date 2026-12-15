@@ -24,7 +24,7 @@ const DICE_PALETTES := {
 	"Horde": [Color("#b22f41"), Color("#d3dce4")],
 }
 const DICE_PALETTE_OPTIONS := ["Faction colors", "Alliance", "Horde", "Custom"]
-const TABS = [["Menu", "Menu"], ["Journal", "Map & Log"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
+const TABS = [["Menu", "Menu"], ["Journal", "Map & Log"], ["Party", "Character"], ["Pack", "Pack"], ["Spells", "Spellbook"]]
 const BANNER_REGIONS = {
 	"Alliance": [Rect2(23, 3, 460, 634), Rect2(522, 29, 368, 602), Rect2(927, 50, 371, 581), Rect2(1313, 13, 450, 621), Rect2(1758, 62, 386, 570)],
 	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
@@ -268,7 +268,14 @@ func game_menu() -> void:
 	popup.popup_hide.connect(popup.queue_free)
 	popup.popup_centered(Vector2i(mini(330, int(size.x) - 28), mini(480, int(size.y) - 24)))
 
+var panes = preload("res://scripts/panes.gd").new()
+
 func go(destination: String) -> void:
+	panes.reset()
+	if destination == "Pack":
+		inventory_mode = "Backpack"
+		selected_slot = ""
+		selected_stack = -1
 	if destination == "Menu":
 		game_menu()
 		return
@@ -319,6 +326,10 @@ func _build() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not foyer and quest_id.is_empty() and panes.build(self,background):
+		scroll = null
+		zone_scroll = 0
+		return
 	var safe := margin(background, 16 if middle else 8)
 	safe.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var layout: Container = row(safe, 10) if short_window and not foyer else safe
@@ -327,6 +338,8 @@ func _build() -> void:
 	root = column(layout, 7)
 	if not foyer:
 		make_header()
+		if panes.detailed and tab in ["Party","Spells","Atlas","Pack"]:
+			action(root,"Return to "+str({"Party":"character","Pack":"inventory","Atlas":"map","Spells":"spellbook"}[tab]),go.bind("Journal" if tab=="Atlas" else tab))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -409,8 +422,8 @@ func make_navigation(parent: Container, sideways: bool) -> void:
 	buttons.add_theme_constant_override("separation", 2 if sideways else 4)
 	var member := book.hero()
 	var faction: String = member.get("faction", "Alliance")
-	var keyed := ShaderMaterial.new()
-	keyed.shader = DockKey
+	panes.ui = self
+	panes.load_art()
 	for index in range(TABS.size()):
 		var destination: String = TABS[index][0]
 		var label_name: String = TABS[index][1]
@@ -431,13 +444,13 @@ func make_navigation(parent: Container, sideways: bool) -> void:
 		stack.add_theme_constant_override("separation", 1)
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		var image := TextureRect.new()
-		image.texture = texture("res://assets/emblem.png") if index == 0 else crest_art("res://assets/crests/%s.webp" % member.crest).get("texture", dock_banner(faction, 2)) if index == 2 and member.has("crest") else dock_banner(faction, 0 if index == 1 else index)
+		var job: String = member.get("class","")
+		var badge := ("Rouge" if job == "Rogue" else job)+" Icon"
+		image.texture = panes.art(["Menu Icon","World Map Icon",badge,"Inventory Icon","Spellbook Icon"][index])
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.custom_minimum_size = Vector2(52, 51) if sideways and index == 2 else Vector2(38, 35) if sideways else Vector2(56, 70) if index == 2 else Vector2(44, 52)
 		image.mouse_filter = MOUSE_FILTER_IGNORE
-		if index not in [0, 2]:
-			image.material = keyed
 		stack.add_child(image)
 		var label := text(stack, label_name, 10 if sideways or not middle else 13, GOLD if current else CREAM)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -969,6 +982,8 @@ func screen_race() -> String:
 			return str(races[clampi(index, 0, races.size() - 1)][0])
 	elif stage >= 2 and not draft_race.is_empty():
 		return str(draft_race[0])
+	elif stage < 0 and tab in ["Party","Pack","Spells","Atlas","World","Log"]:
+		return str(book.hero().get("race",""))
 	elif stage < 0 and tab == "Characters":
 		return str(front.selected_member().get("race", ""))
 	return ""
@@ -1367,6 +1382,7 @@ func open_gallery(which: String) -> void:
 func open_zone(id: String, return_to: String = "Atlas") -> void:
 	if not book.zones.has(id):
 		return
+	panes.reset()
 	tab = "Atlas"
 	zone_return = return_to
 	stage = -1
@@ -1621,11 +1637,16 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 		if int(npc.id) == 197 and map_name == "northshire":
 			coordinates = [0.33, 0.55]
 		if coordinates.size() == 2:
-			view.pins.append({"uv": Vector2(coordinates[0], coordinates[1]), "contact": npc})
+			view.pins.append({"uv": Vector2(coordinates[0], coordinates[1]), "contact": npc, "marker": contact_quest_marker(npc)})
 	parent.add_child(view)
 	view.pin_selected.connect(open_contact)
 	if pick.is_valid():
 		view.destination_selected.connect(pick)
+	if parent.has_meta("pane_map"):
+		view.custom_minimum_size = Vector2.ZERO
+		view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		view.view_changed.connect(func(factor: float, center: Vector2): map_positions[key] = [factor,center])
+		return
 	var tools := row(parent, 5)
 	if short_window:
 		parent.move_child(tools, view.get_index())
