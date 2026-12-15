@@ -446,7 +446,7 @@ func make_navigation(parent: Container, sideways: bool) -> void:
 		var image := TextureRect.new()
 		var job: String = member.get("class","")
 		var badge := ("Rouge" if job == "Rogue" else job)+" Icon"
-		image.texture = panes.art(["Menu Icon","World Map Icon",badge,"Inventory Icon","Spellbook Icon"][index])
+		image.texture = panes.class_badge(badge) if index == 2 else panes.art(["Menu Icon","World Map Icon",badge,"Inventory Icon","Spellbook Icon"][index])
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.custom_minimum_size = Vector2(52, 51) if sideways and index == 2 else Vector2(38, 35) if sideways else Vector2(56, 70) if index == 2 else Vector2(44, 52)
@@ -2442,11 +2442,21 @@ func bag_cell(parent: Node, member: Dictionary, index: int, address: int) -> voi
 	var stack: Dictionary = {} if index < 0 else member.bag[index]
 	var item: Dictionary = book.items.get(stack.get("id", ""), {})
 	var label := str(stack.qty) if not stack.is_empty() and stack.qty > 1 else ""
-	var cell := action(parent, label, tap_bag_slot.bind(index, address), index == selected_stack and index >= 0, icon_path(item.icon) if not item.is_empty() else "")
+	var cell := action(parent, "", tap_bag_slot.bind(index, address), index == selected_stack and index >= 0)
+	if not item.is_empty():
+		var image := picture(cell, icon_path(item.icon), Vector2.ZERO)
+		image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+		image.mouse_filter = MOUSE_FILTER_IGNORE
+		if label != "":
+			var count := text(cell, label, 14, CREAM)
+			count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			count.add_theme_constant_override("outline_size", 4)
+			count.mouse_filter = MOUSE_FILTER_IGNORE
 	cell.name = "BagCell%d" % address if address >= 0 else "Overflow%d" % index
 	cell.accessibility_name = "Empty backpack slot" if item.is_empty() else item.name
 	cell.custom_minimum_size = Vector2(57, 57)
-	cell.add_theme_constant_override("icon_max_width", 37)
 	var border := Color("#876244") if item.is_empty() else item_color(item, true) if int(item.quality) > 1 else Color("#ac8051")
 	cell.add_theme_stylebox_override("normal", box(Color("#2d1b13"), GOLD if (index == moving_stack or index == selected_stack) and index >= 0 else border, 5, 2, 4))
 	bag_input.register_slot(cell, index, address)

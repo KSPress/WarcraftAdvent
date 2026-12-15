@@ -47,11 +47,27 @@ func art(key):
 		cache[key] = ImageTexture.create_from_image(img)
 	return cache[key]
 
+# Class files have different transparent margins. Align to their painted bounds.
+func class_badge(key):
+	var id = "badge:"+key
+	if not cache.has(id):
+		var source = art(key)
+		var img = source.get_image()
+		var bounds = img.get_used_rect()
+		if not bounds.has_area(): return source
+		var region = AtlasTexture.new()
+		region.atlas = source
+		region.region = Rect2(bounds)
+		region.filter_clip = true
+		cache[id] = region
+	return cache[id]
+
 func crop(key, columns, rows, index):
 	var t = AtlasTexture.new()
 	t.atlas = art(key)
 	var dim = t.atlas.get_size() / Vector2(columns, rows)
 	t.region = Rect2(Vector2(index % columns, floori(float(index)/columns))*dim,dim)
+	t.filter_clip = true
 	return t
 
 func place(p,c,x,y,w,h):
@@ -65,7 +81,31 @@ func pic(p,key,x,y,w,h):
 	var c = TextureRect.new()
 	c.texture = art(key)
 	c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	return place(p,c,x,y,w,h)
+
+# Work in source pixels so the sockets, hit regions and artwork scale together.
+func strip(p,key,center,width):
+	var native = art(key).get_size()
+	var factor = width/native.x
+	var origin = center - native*factor*0.5
+	var layer = place(p,Control.new(),origin.x,origin.y,native.x,native.y)
+	layer.scale = Vector2.ONE*factor
+	pic(layer,key,0,0,native.x,native.y).name = "StripArt"
+	return layer
+
+func square(p,key,cx,cy,side):
+	var image = pic(p,key,cx-side*0.5,cy-side*0.5,side,side)
+	image.set_meta("square_icon",true)
+	return image
+
+func socket(p,x,y,side,key="",inset=6):
+	var cell = frame(p,x,y,side,side,"slot",9,Color("#211713"))
+	cell.set_meta("icon_socket",true)
+	if key!="":
+		square(cell,key,side*0.5,side*0.5,side-2*inset).name = "SlotArt"
+		cell.move_child(cell.get_node("SlotArt"),0)
+	return cell
 
 func label(p,title,x,y,w,h,sz,color=Color.WHITE,fancy=false):
 	var c = Label.new()
@@ -162,21 +202,21 @@ func build(host,bg):
 	return true
 
 func dock():
-	var bar = place(panel,Control.new(),(panel.size.x-720)/2,panel.size.y-185,720,185)
-	pic(bar,"Main UI Bar",18,-65,684,303)
+	var bar = strip(panel,"Main UI Bar",Vector2(panel.size.x/2-5,panel.size.y-97),714.0)
 	var destinations = ["Menu","Journal","Party","Pack","Spells"]
 	for i in range(5):
 		var key = ["Menu Icon","World Map Icon",crest,"Inventory Icon","Spellbook Icon"][i]
-		var x = [103,229,360,491,617][i]
+		var x = [96,216,334,453,574][i]
 		var current = destinations[i] == ui.tab or (i==1 and ui.tab=="Atlas")
-		var w = (194 if current else 172) if i==2 else (118 if current else 102)
-		var icon = pic(bar,key,x-w/2,92-w/2,w,w)
-		if current: icon.modulate = Color(1.28,1.22,1.08)
-		var b = button(bar,["Menu","Map & log","Character","Inventory","Spellbook"][i],x-60,14,120,145,ui.go.bind(destinations[i]))
+		var icon = square(bar,class_badge(key) if i==2 else key,x,115,113 if i==2 else 76)
+		icon.name = "DockArt"+destinations[i]
+		if current: icon.modulate = Color(1.35,1.26,1.10)
+		else: icon.modulate = Color(.85,.85,.85)
+		var b = button(bar,["Menu","Map & log","Character","Inventory","Spellbook"][i],x-58,56,116,118,ui.go.bind(destinations[i]))
 		b.name = "Dock"+destinations[i]
 
 func header():
-	pic(left,"rail",118,58,484,40)
+	pic(left,"rail",101,52,518,55)
 	for x in [15,573]:
 		var wing = pic(left,"cap",x,0,132,201)
 		wing.flip_h = x>100
@@ -195,7 +235,7 @@ func portrait(p,x,y,w,h):
 	var guise = Racials.appearance(hero)
 	var refs = guise.get("references",hero.get("references",[]))
 	var tex = ui.texture(ui.portrait_path(guise.get("portrait",hero.portrait),guise.get("gender",hero.gender))) if refs.is_empty() else ui.reference_picker.preview(str(refs[clampi(ui.reference_page,0,refs.size()-1)]))
-	var photo = pic(p,tex,x+5,y,w-10,h-5)
+	var photo = pic(p,tex,x+w*.5-(h+25)*.265,y,(h+25)*.53,h-5)
 	photo.stretch_mode = TextureRect.STRETCH_SCALE
 	var shader = Shader.new()
 	shader.code = """shader_type canvas_item;
@@ -206,7 +246,7 @@ func portrait(p,x,y,w,h):
 	}"""
 	photo.material = ShaderMaterial.new()
 	photo.material.shader = shader
-	if tex and not refs.is_empty():
+	if tex:
 		var ratio = photo.size.aspect()/tex.get_size().aspect()
 		photo.material.set_shader_parameter("zoom",Vector2(minf(ratio,1),minf(1.0/ratio,1)))
 	else: photo.material.set_shader_parameter("zoom",Vector2.ONE)
@@ -218,7 +258,7 @@ func character():
 	var t = ui.tabletop
 	portrait(left,68,37,136,207)
 	pic(left,hero.faction+" Hex Icon",18,6,100,110)
-	pic(left,crop("Stat Total UI",6,1,0),24,145,88,185)
+	pic(left,crop("Stat Total UI",6,1,0),24,150,88,175)
 	label(left,Equipment.total_points(hero),24,193,88,90,40)
 	label(left,hero.name,217,4,374,81,60,PURPLE,true)
 	pic(left,crop(hero.faction+" Dice UI",3,2,0),598,2,104,104)
@@ -239,7 +279,7 @@ func character():
 				bar.gradient = Gradient.new()
 				bar.gradient.colors = PackedColorArray([ink.darkened(.65),ink,ink.darkened(.3)])
 				bar.fill_to = Vector2.DOWN
-				pic(cell,bar,3,4,27*fill,26)
+				pic(cell,bar,3,4,27*fill,26).stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		pic(left,key+" Icon" if raw.has(key.to_lower()+" icon") else crest,203,y-14,74,74)
 		label(left,"%d / %d"%[value,limit] if limit>0 else "-",592,y-3,124,56,37,ink,true)
 		button(left,key+" & conditions",206,y-8,505,59,details)
@@ -256,7 +296,7 @@ func character():
 	var band = Racials.dodge_window(hero,book.effective_stat(hero,"Agility"),t.incoming)
 	label(left,str(Kit.movement(hero))+" ft",8,451,117,73,38,Color.CYAN,true)
 	pic(left,"Dodge Icon",128,443,82,82)
-	pic(left,"Dodge Window UI 1",208,365,505,222)
+	pic(left,"Dodge Window UI 1",208,389,505,167)
 	for i in range(20):
 		var hot = i+1>=band.x and i+1<=band.y
 		label(left,i+1,225+i*23.5,493,25,37,22,Color.CYAN if hot else GOLD)
@@ -281,19 +321,22 @@ func character():
 	var sides = book.item_dice(item,hero).x if id!="" else 4
 	pic(right,"Attack Icon",75,120,91,91)
 	die(right,sides,181,125)
-	if id!="": pic(right,ui.icon_path(item.icon),276,128,74,74)
+	if id!="": socket(right,272,124,82,ui.icon_path(item.icon))
 	label(right,item.name+"  d"+str(sides),354,128,295,74,34,GOLD,true)
 	var attack = ui.class_weapon_picker.bind(hero,item) if hero["class"] in ["Mage","Warrior","Druid","Rogue"] or (Kit.resource_max(hero)>0 and int(item.get("type",0)) in [13,17,21,22]) else t.roll_item.bind(hero,item,id)
 	button(right,"Attack",70,117,578,100,attack,true)
 	tab(right,"Skills & details",150,246,420,65,details)
-	pic(right,hero.faction+" Hotbar UI",4,296,712,258)
+	var hotbar = strip(right,hero.faction+" Hotbar UI",Vector2(360,417),712.0)
+	var horde = hero.faction=="Horde"
+	var centers = [183,262,336,409,483] if horde else [179,256,332,409,484]
+	var cy = 120 if horde else 118
 	var actions = hero.shortcuts.duplicate()
 	for id2 in hero.prepared:
 		if not actions.has("spell:"+str(id2)): actions.append("spell:"+str(id2))
 	for entry in Racials.entries(book,hero.race):
 		if not actions.has("race:"+entry[0]): actions.append("race:"+entry[0])
 	for i in range(5):
-		var x = 155+83*i
+		var x = centers[i]
 		var key = str(actions[i]) if i < actions.size() else ""
 		var code = key.get_slice(":",1)
 		var call = ui.go.bind("Spells")
@@ -323,9 +366,9 @@ func character():
 						icon = ui.icon_path(entry[2])
 						title = entry[1]
 						call = t.racial_picker.bind(hero,entry) if Racials.problem(book,hero,entry)=="" else details
-		if icon!="": pic(right,icon,x+8,383,65,83)
-		else: label(right,"+",x,381,80,84,47,GOLD)
-		button(right,title,x,379,81,90,call,dice)
+		if icon!="": square(hotbar,icon,x,cy,60).name = "ShortcutArt"+str(i)
+		else: label(hotbar,"+",x-32,cy-32,64,64,43,GOLD)
+		button(hotbar,title,x-36,cy-40,72,80,call,dice).name = "Shortcut"+str(i)
 
 func roll_die():
 	var r = await book.rules.check(0,0)
@@ -366,9 +409,8 @@ func inventory():
 		var item = book.items.get(hero.equip.get(slot,""),{})
 		var x = positions[i][0]
 		var y = positions[i][1]
-		pic(left,"slot",x,y,98,93)
-		if not item.is_empty(): pic(left,ui.icon_path(item.icon),x+10,y+8,78,76)
-		else: label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
+		socket(left,x+2,y,94,ui.icon_path(item.icon) if not item.is_empty() else "",7)
+		if item.is_empty(): label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
 		button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot)).name = "Equipment"+slot
 	frame(right,43,0,634,460,"slot",11)
 	var bag = ui.backpack_index
@@ -376,32 +418,31 @@ func inventory():
 	for i in range(5):
 		var y = 64+i*73
 		var worn = {} if i==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[i-1],""),{})
-		pic(right,"slot",68,y,83,70)
-		var img = pic(right,"res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")),81,y+6,57,57)
+		var img = socket(right,76,y,70,"res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")))
 		if i!=bag: img.modulate = Color("#927f71")
 		var b = button(right,worn.get("name","Backpack" if i==0 else "Bag "+str(i)),68,y,83,70,ui.select_bag_container.bind(i))
 		b.name = "BagTab"+str(i)
 		ui.bag_input.register_container(b,i)
 	pic(right,"cog",596,58,53,50)
 	button(right,"Gear, library & collections",581,50,80,65,details)
-	var view = place(right,ScrollContainer.new(),182,119,467,282)
+	var view = place(right,ScrollContainer.new(),182,115,467,292)
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
 	view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var grid = place(view,Control.new(),0,0,440,280)
+	var grid = place(view,Control.new(),0,0,440,292)
 	var cells = []
 	var capacity = book.container_size(hero,bag)
-	grid.custom_minimum_size = Vector2(440,70*ceilf(capacity/4.0))
+	grid.custom_minimum_size = Vector2(440,73*ceilf(capacity/4.0))
 	for i in range(capacity):
 		var addr = book.container_address(bag,i)
 		var index = book.stack_at(hero,addr)
 		var stack = {} if index<0 else hero.bag[index]
 		var item = book.items.get(stack.get("id",""),{})
-		var cell = pic(grid,"slot",i%4*110,i/4*70,106,69)
+		var cell = socket(grid,44+i%4*94,1+i/4*73,70,ui.icon_path(item.icon) if index>=0 else "")
 		var title = item.get("name","Empty")
-		if index>=0:
-			pic(cell,ui.icon_path(item.icon),24,6,57,57)
-			if stack.qty>1: label(cell,stack.qty,61,32,40,33,23)
-		var b = button(cell,title,0,0,106,69,bag_tap.bind(index,addr))
+		if index>=0 and stack.qty>1:
+			var count = label(cell,stack.qty,4,35,60,29,22)
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var b = button(cell,title,-11,0,92,70,bag_tap.bind(index,addr))
 		b.name = "BagCell"+str(addr)
 		ui.bag_input.register_slot(b,index,addr)
 		cells.append([cell,title])
@@ -462,7 +503,7 @@ func spells():
 		var lane = lanes[i]
 		var selected = ui.spell_lane==lane
 		frame(left,x,y,138,173,"slot",10,Color("#a96616") if selected else Color("#2b0d34"))
-		pic(left,crop(spec_art,3,1,i-1) if i>0 and raw.has(spec_art.to_lower()) else crest,x+17,y+15,105,101)
+		square(left,crop(spec_art,3,1,i-1) if i>0 and raw.has(spec_art.to_lower()) else class_badge(crest),x+69,y+66,104)
 		label(left,"General" if i==0 else lane,x+5,y+117,128,44,24,GOLD if selected else Color.WHITE)
 		button(left,lane,x,y,138,173,choose_lane.bind(lane))
 	var p = right if wide else left
@@ -470,7 +511,9 @@ func spells():
 	var y = 73 if wide else 275
 	var height = 464 if wide else 772
 	var body = frame(p,21,y,w,height,"paper",21,Color("#ebaf62"))
-	pic(body,ui.parchment,20,20,w-40,height-40).modulate = Color("#ffc885")
+	var paper = pic(body,ui.parchment,20,20,w-40,height-40)
+	paper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	paper.modulate = Color("#ffc885")
 	var grid = place(body,Control.new(),34,111,w-68,height-210)
 	var listing = func(): fill_book(grid,groups[ui.spell_lane])
 	search(p,"Search abilities, keywords",29,y-65,w-83,listing)
@@ -510,14 +553,11 @@ func fill_book(grid,spells_in_lane):
 		var y = (i/3)*h
 		var known = book.ability_known(hero,spell.id)
 		var ready = book.ability_ready(hero,spell.id)
-		var icon = frame(grid,x,y+(h-66)/2,66,66,"frame",7)
-		pic(icon,ui.spell_art(hero,spell),7,7,52,52)
+		var icon = socket(grid,x if wide else x+w/2-35,y+(h-66)/2 if wide else y+1,66 if wide else 70,ui.spell_art(hero,spell))
 		if not known: icon.modulate = Color("#85818b")
 		if ready: icon.modulate = Color(1.32,1.22,1.1)
-		var name_label = label(grid,spell.name,x+72,y,w-75,h,21,INK)
-		name_label.add_theme_font_size_override("font_size",20 if spell.name.length()<20 else 17)
-		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var area = Rect2(x+73,y,w-77,h) if wide else Rect2(x+3,y+70,w-6,h-70)
+		spell_caption(grid,spell.name,area)
 		button(grid,spell.name,x,y,w,h,spell_info.bind(spell))
 	if pool.is_empty(): label(grid,"No matching abilities",0,0,grid.size.x,100,26,INK)
 	var y = grid.size.y+32
@@ -525,6 +565,28 @@ func fill_book(grid,spells_in_lane):
 	for i in range(2):
 		var b = tab(grid,"‹" if i==0 else "›",grid.size.x-142+i*72,y,64,55,change_page.bind(-1 if i==0 else 1,grid,spells_in_lane))
 		b.disabled = page==0 if i==0 else page==pages-1
+
+# Keep long names clear of the icon in this cell and the next row.
+func spell_caption(grid,title,area):
+	var words = title.split(" ")
+	var lines = [title]
+	var font = ui.reading_font
+	var best = font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+	if best > area.size.x-4:
+		for i in range(1,words.size()):
+			var a = " ".join(words.slice(0,i))
+			var b = " ".join(words.slice(i))
+			var width = maxf(font.get_string_size(a,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x,font.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x)
+			if width < best:
+				lines = [a,b]
+				best = width
+	var point = 21
+	var height = area.size.y/lines.size()
+	while point>12 and (font.get_height(point)>height-2 or best*point/21.0>area.size.x-4):
+		point -= 1
+	for i in range(lines.size()):
+		var caption = label(grid,lines[i],area.position.x,area.position.y+i*height,area.size.x,height,point,INK)
+		if wide: caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 func change_page(delta,grid,spells_in_lane):
 	page += delta
@@ -615,8 +677,7 @@ func fill_zone(rows,npcs):
 		label(row,"?" if status=="silver" else status,8,5,58,69,41,Color.SILVER if status=="silver" else GOLD)
 		var role = npc.role if npc.role!="" else ("Quest giver" if status!="" else "Contact")
 		var icon = "inv_misc_coin_01" if "Vendor" in role else "inv_misc_book_09" if "Trainer" in role else "inv_misc_note_01"
-		var badge = frame(row,67,5,69,69,"frame",7)
-		pic(badge,ui.icon_path(icon),7,7,55,55)
+		socket(row,67,5,69,ui.icon_path(icon))
 		label(row,npc.name,153,5,355,38,27).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,role,153,40,355,32,21,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,"›",510,5,39,66,42,GOLD)

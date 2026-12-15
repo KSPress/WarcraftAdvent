@@ -146,6 +146,7 @@ func action(parent: Node, title: String, call: Callable, primary: bool = false, 
 		button.add_theme_stylebox_override("normal", plaque(Color("#b47d37")))
 	if not icon_path.is_empty():
 		button.icon = texture(icon_path)
+		if title.is_empty(): button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if call.is_valid():
 		button.pressed.connect(call)
 	parent.add_child(button)

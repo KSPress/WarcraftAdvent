@@ -24,6 +24,25 @@ func press(key):
 	if target is Button: target.pressed.emit()
 	await settle()
 
+func verify_images():
+	var panel = control("AdventurePanes")
+	verify(panel != null and is_equal_approx(panel.scale.x,panel.scale.y),"Nonuniform pane")
+	if not panel: return
+	for node in panel.find_children("*","TextureRect",true,false):
+		if node.name == "StripArt":
+			verify(node.texture.get_size() == node.size,"Strip native dimensions")
+			verify(is_equal_approx(node.get_parent().scale.x,node.get_parent().scale.y),"Stretched bar")
+		if node.has_meta("square_icon"):
+			verify(node.texture != null and node.size.x==node.size.y,"Missing or nonsquare icon "+str(node.name))
+			verify(node.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED,"Stretched icon")
+			if node.get_parent().has_meta("icon_socket"):
+				var socket = node.get_parent()
+				verify(Rect2(Vector2.ZERO,socket.size).grow(-5).encloses(node.get_rect()),"Icon crosses frame")
+				verify(node.get_rect().get_center().is_equal_approx(socket.size/2),"Off-center icon")
+	for slot in ["Menu","Journal","Party","Pack","Spells"]:
+		var icon = control("DockArt"+slot)
+		verify(control("Dock"+slot).get_global_rect().encloses(icon.get_global_rect()),"Dock button fit "+slot)
+
 func run():
 	hub = load("res://hub.tscn").instantiate()
 	root.add_child(hub)
@@ -34,17 +53,20 @@ func run():
 	hub.go("Party")
 	await settle()
 	verify(control("AdventurePanes")!=null,"Missing sheet")
+	verify_images()
 	for job in book.origins.classes:
 		var name = "Rouge" if job[0]=="Rogue" else job[0]
 		verify(hub.panes.raw.has(name.to_lower()+" icon"),"Missing crest "+name)
 		verify(hub.panes.raw.has(name.to_lower()+" spec icons"),"Missing spec icons "+name)
 	await press("DockPack")
+	verify_images()
 	for slot in range(16): verify(control("BagCell"+str(slot))!=null,"Missing bag slot")
 	for slot in hub.Equipment.FLEX_SLOTS + hub.Equipment.WEAPON_SLOTS:
 		verify(control("Equipment"+slot)!=null,"Missing gear slot "+slot)
 	await press("Equipmentmain")
 	verify(hub.selected_slot=="main" and hub.panes.detailed,"Equipment drill down failed")
 	await press("DockSpells")
+	verify_images()
 	var field = hub.surface.find_children("*","LineEdit",true,false)[0]
 	field.text_changed.emit("nothingmatches")
 	await settle()
@@ -53,6 +75,7 @@ func run():
 	await settle()
 	verify(hub.spell_lane=="Fury" and hub.panes.query=="","Specialization did not open")
 	await press("DockJournal")
+	verify_images()
 	var map = control("InteractiveMap")
 	verify(map!=null,"Missing local map")
 	if map:
