@@ -24,7 +24,7 @@ const DICE_PALETTES := {
 	"Horde": [Color("#b22f41"), Color("#d3dce4")],
 }
 const DICE_PALETTE_OPTIONS := ["Faction colors", "Alliance", "Horde", "Custom"]
-const TABS = [["World", "World"], ["Journal", "Quest Maps"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
+const TABS = [["Menu", "Menu"], ["Journal", "Map & Log"], ["Party", "Character"], ["Spells", "Spellbook"], ["Pack", "Pack"]]
 const BANNER_REGIONS = {
 	"Alliance": [Rect2(23, 3, 460, 634), Rect2(522, 29, 368, 602), Rect2(927, 50, 371, 581), Rect2(1313, 13, 450, 621), Rect2(1758, 62, 386, 570)],
 	"Horde": [Rect2(10, 16, 487, 676), Rect2(518, 48, 380, 637), Rect2(898, 77, 454, 605), Rect2(1347, 39, 415, 650), Rect2(1767, 83, 359, 597)],
@@ -247,7 +247,36 @@ func refresh(keep_scroll: bool = false) -> void:
 	zone_scroll = scroll.scroll_vertical if keep_scroll and is_instance_valid(scroll) else 0
 	_build.call_deferred()
 
+func game_menu() -> void:
+	var popup := PopupPanel.new()
+	add_child(popup)
+	var viewport_scroll := ScrollContainer.new()
+	viewport_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	popup.add_child(viewport_scroll)
+	var panel := wood(viewport_scroll, 14)
+	panel.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
+	heading(panel, "Game Menu")
+	action(panel, "Return to game", popup.hide, true)
+	for entry in [["Settings", "Settings"], ["Game Rules", "Rules"], ["Party", "Roster"], ["Online", "Online"], ["Characters", "Characters"], ["Main Menu", "Tavern"]]:
+		action(panel, entry[0], func() -> void:
+			popup.hide()
+			if entry[1] in ["Rules", "Roster"]:
+				go("Party")
+				tabletop.select_page(entry[1])
+			else:
+				go(entry[1]))
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered(Vector2i(mini(330, int(size.x) - 28), mini(480, int(size.y) - 24)))
+
 func go(destination: String) -> void:
+	if destination == "Menu":
+		game_menu()
+		return
+	if destination == "Party":
+		tabletop.page = "Sheet"
+	if destination == "Journal" and book.zones.has(book.location):
+		open_zone(book.location, "Journal")
+		return
 	tab = destination
 	stage = -1
 	quest_id = ""
@@ -317,7 +346,7 @@ func _build() -> void:
 			"World": world_screen(content)
 			"Spells": spells_screen(content)
 			"Atlas": atlas(content)
-			"Journal": journal(content)
+			"Journal", "Log": journal(content)
 			"Pack": inventory(content)
 			"Settings": app_settings(content)
 			"Online": online_screen(content)
@@ -345,7 +374,7 @@ func make_header() -> void:
 	home_button.custom_minimum_size = Vector2(41, 37)
 	home_button.tooltip_text = "Return to the game menu"
 	home_button.accessibility_name = "Game menu"
-	home_button.pressed.connect(go.bind("Tavern"))
+	home_button.pressed.connect(game_menu)
 	brand.add_child(home_button)
 	var name := text(brand, "Warcraft Adventures", 22 if short_window or not middle else 26, GOLD, true)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -385,7 +414,7 @@ func make_navigation(parent: Container, sideways: bool) -> void:
 	for index in range(TABS.size()):
 		var destination: String = TABS[index][0]
 		var label_name: String = TABS[index][1]
-		var current := tab == destination or (tab == "Atlas" and destination == "Journal")
+		var current := tab == destination or (tab in ["Atlas", "World", "Log"] and destination == "Journal")
 		var button := action(buttons, "", go.bind(destination), current)
 		button.name = "Dock" + destination
 		button.set_meta("faction", "Horde" if faction == "Horde" else "Alliance")
@@ -402,12 +431,13 @@ func make_navigation(parent: Container, sideways: bool) -> void:
 		stack.add_theme_constant_override("separation", 1)
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		var image := TextureRect.new()
-		image.texture = dock_banner(faction, index)
+		image.texture = texture("res://assets/emblem.png") if index == 0 else crest_art("res://assets/crests/%s.webp" % member.crest).get("texture", dock_banner(faction, 2)) if index == 2 and member.has("crest") else dock_banner(faction, 0 if index == 1 else index)
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.custom_minimum_size = Vector2(38, 40) if sideways else Vector2(49, 64)
+		image.custom_minimum_size = Vector2(52, 51) if sideways and index == 2 else Vector2(38, 35) if sideways else Vector2(56, 70) if index == 2 else Vector2(44, 52)
 		image.mouse_filter = MOUSE_FILTER_IGNORE
-		image.material = keyed
+		if index not in [0, 2]:
+			image.material = keyed
 		stack.add_child(image)
 		var label := text(stack, label_name, 10 if sideways or not middle else 13, GOLD if current else CREAM)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -903,7 +933,7 @@ func creation_gender(parent: VBoxContainer) -> void:
 func creation_race_preview(race: Array) -> Array:
 	var bonus := "+1 to a chosen stat" if race[2] == "Any" else "+1 " + str(race[2])
 	var ancestry: Array = Rules.RACES.get(race[0], Rules.RACES.Custom)
-	var choices := "+1 to any skill" if race[5] == "Any" else "+1 to a %s skill" % race[5]
+	var choices := "Proficiency in any skill" if race[5] == "Any" else "Proficiency in a %s skill" % race[5]
 	var feature: String = str(ancestry[3]) if Racials.entries(book, race[0]).is_empty() else ""
 	return [race[0], portrait_path(race[1], draft_gender), "d%d Health  ·  %s\n%s  ·  %d ft" % [ancestry[1], bonus, choices, ancestry[2]], race[4], feature]
 
@@ -1124,7 +1154,7 @@ func choose_class(job: Array) -> void:
 	creation_step(3)
 
 func remaining_points() -> int:
-	var remaining := 3
+	var remaining := 4
 	for val in scores.values():
 		remaining -= int(val)
 	return remaining
@@ -1138,7 +1168,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 	var stat_card := wood(sides[0])
 	corner_trim(stat_card.get_parent())
 	var bonus: String = draft_bonus if draft_race[2] == "Any" else draft_race[2]
-	heading(stat_card, "Assign your points", "%d points remaining  ·  Spend three free points before the racial bonus" % remaining_points())
+	heading(stat_card, "Assign your points", "%d points remaining  ·  Four choices + one racial point" % remaining_points())
 	for stat in ChronicleScript.STATS:
 		var line := row(stat_card, 5)
 		picture(line, icon_path(STAT_ICONS[ChronicleScript.STATS.find(stat)]), Vector2(29, 29))
@@ -1157,7 +1187,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 		plus.disabled = remaining_points() == 0
 	var skills: Array = ["Choose a skill"]
 	skills.append_array(book.racial_skills(draft_race))
-	text(stat_card, "Ancestry training", 16, GOLD)
+	text(stat_card, "Skill proficiency · advantage", 16, GOLD)
 	var picker := select_option(stat_card, skills, maxi(0, skills.find(draft_racial_skill)), func(index: int) -> void:
 		draft_racial_skill = skills[index] if index > 0 else ""
 		refresh(true))
@@ -1173,6 +1203,8 @@ func creation_stats(parent: VBoxContainer) -> void:
 	rule(totals, INK)
 	var ancestry: Array = Rules.RACES.get(draft_race[0], Rules.RACES.Custom)
 	text(totals, "%d starting health · d%d recovery" % [book.starting_health(final_scores, int(ancestry[0])), ancestry[1]], 18, INK, true)
+	var investment := int(final_scores[draft_class[2]]) + int(final_scores[draft_class[3]])
+	text(totals, "%d / 5 class points  ·  %s" % [investment, "Choose a specialization in the Spellbook" if investment == 5 else "Specialize at five"], 16, INK)
 	text(totals, "Roll d20 and add the chosen stat for checks. Strength counts twice toward your starting health.", 15, INK)
 
 func creation_departure(parent: VBoxContainer) -> void:
@@ -1257,7 +1289,7 @@ func starter_gear_text(ids: Array) -> String:
 
 func create_from_draft() -> void:
 	var trimmed := draft_name.strip_edges()
-	if trimmed.is_empty() or stage != 4:
+	if trimmed.is_empty() or stage != 4 or remaining_points() != 0:
 		return
 	if not draft_class in book.race_classes(draft_race) or not draft_racial_skill in book.racial_skills(draft_race):
 		creation_step(3)
@@ -1267,7 +1299,7 @@ func create_from_draft() -> void:
 	(await book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
 		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill}))
 	stage = -1
-	open_zone(book.location)
+	go("Party")
 
 
 func atlas(parent: VBoxContainer) -> void:
@@ -1379,7 +1411,11 @@ func zone_screen(parent: VBoxContainer) -> void:
 		return
 	var header := wood(parent, 10)
 	var strip := row(header, 9)
-	action(strip, "‹ Quest maps" if zone_return == "Journal" else "‹ Atlas", back_to_atlas)
+	var views := flow(header, 4)
+	action(views, "Quest log", go.bind("Log"))
+	action(views, "World map", go.bind("World"))
+	if zone_return != "Journal":
+		action(views, "‹ Atlas", back_to_atlas)
 	var heading_box := column(strip, 2)
 	text(heading_box, zone.name, 29 if middle else 23, GOLD, true)
 	text(heading_box, WorldAtlas.continent_name(int(zone.continent)), 13, SOFT)
@@ -1399,7 +1435,7 @@ func zone_screen(parent: VBoxContainer) -> void:
 	if not available_map:
 		text(chart, "Visit this zone to unlock its map.", 16, SOFT)
 	elif not map_name.is_empty():
-		var pins := npcs if zone_return != "Journal" else npcs.filter(func(npc: Dictionary) -> bool: return not contact_quest_marker(npc).is_empty() or active_quest_contacts([npc]).size() > 0)
+		var pins := npcs
 		show_map(chart, map_name, pins)
 		
 	else:
@@ -1680,10 +1716,15 @@ func class_trainer_stock(parent: VBoxContainer, actor: Dictionary) -> void:
 	var stock := wood(parent)
 	heading(stock, actor["class"] + " training", ChronicleScript.coin_text(actor.coin))
 	var training: Dictionary = book.class_kits.get(actor["class"], {"Shared": book.spellbook.get(actor["class"], [])})
+	if not Kit.state(actor).spec.is_empty() and book.encounter.is_empty() and book.location == zone_id:
+		var change := flow(stock)
+		for lane in training:
+			if lane != "Shared" and lane != Kit.state(actor).spec:
+				action(change, "Switch to " + lane, set_specialty.bind(actor, lane))
 	var count := 0
 	for group: String in training:
-		if group != "Shared" and Kit.state(actor).spec != group:
-			continue
+		if group != "Shared":
+			text(stock, group, 20, GOLD, true)
 		for spell: Dictionary in training[group]:
 			var id := book.reward_item_key(spell.id)
 			if book.ability_known(actor, id):
@@ -1693,6 +1734,8 @@ func class_trainer_stock(parent: VBoxContainer, actor: Dictionary) -> void:
 			var button := action(stock, "%s · %s" % [spell.name, price], learn_class_ability.bind(id, spell.name, contact, zone_id))
 			var problem := book.training_problem(actor, id, contact, zone_id)
 			button.disabled = not problem.is_empty()
+			if not book.ability_lock(actor, id).is_empty():
+				button.text = spell.name + " · " + book.ability_lock(actor, id)
 			button.tooltip_text = spell.description if problem.is_empty() else problem
 			count += 1
 	if count == 0:
@@ -1768,7 +1811,8 @@ func quest_voice_button(parent: Node, quest: Dictionary, phase: String) -> bool:
 
 func journal(parent: VBoxContainer) -> void:
 	var header := wood(parent)
-	heading(header, "Quest maps")
+	heading(header, "Quest log")
+	action(header, "World map", go.bind("World"))
 	var filters := flow(header)
 	if book.zones.has(book.location):
 		action(filters, "Local map · " + zone_name(book.location), open_zone.bind(book.location, "Journal"), true)
@@ -1862,7 +1906,7 @@ func quest_page(parent: VBoxContainer) -> void:
 	var status: String = entry.get("state", "Available")
 	var title := wood(parent, 12)
 	var bar := flow(title)
-	action(bar, "‹  " + ("Journal" if tab == "Journal" else "Quest board" if contact.is_empty() else str(contact.name)), func() -> void:
+	action(bar, "‹  " + ("Journal" if tab in ["Log", "Journal"] else "Quest board" if contact.is_empty() else str(contact.name)), func() -> void:
 		quest_id = ""
 		refresh())
 	var display := quest_display_status(quest_id)
@@ -2141,8 +2185,8 @@ func inventory(parent: VBoxContainer) -> void:
 		action(header, "Create a hero", begin_creation, true)
 		return
 	var modes := row(header, 5)
-	for mode in ["Backpack", "Equipment", "Collections", "Library"]:
-		var tab_button := action(modes, mode, set_inventory_mode.bind(mode), inventory_mode == mode)
+	for mode in ["Backpack", "Collections", "Library"]:
+		var tab_button := action(modes, "Gear & bags" if mode == "Backpack" else mode, set_inventory_mode.bind(mode), inventory_mode == mode)
 		tab_button.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab_button.add_theme_font_size_override("font_size", 12 if not middle else 15)
 	text(header, "%s  ·  %d / %d slots" % [member.name, book.slot_use(member.bag), book.bag_capacity(member)], 15, SOFT)
@@ -2151,15 +2195,22 @@ func inventory(parent: VBoxContainer) -> void:
 		return
 	if book.slot_use(member.bag, member.equip) > book.bag_capacity(member):
 		text(header, "Over capacity. Transfer or drop gear to make room.", 14, Color("#ffc1a8"))
+	if inventory_mode == "Collections":
+		collections_panel(wood(parent), member)
+		return
 	var split := half(parent, true)
-	match inventory_mode:
-		"Equipment":
-			equipment_panel(wood(split[0]), member)
-		"Collections":
-			collections_panel(wood(split[0]), member)
-		_:
-			bag_panel(wood(split[0]), member)
+	var outfit := wood(split[0])
+	equipment_panel(outfit, member)
+	bag_panel(wood(split[0]), member)
+	if wide and selected_stack >= 0:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.y = outfit.get_parent().get_combined_minimum_size().y
+		split[1].add_child(spacer)
 	var info := paper(split[1])
+	if wide and selected_stack < 0 and selected_slot.is_empty():
+		text(info, "Equipment rules", 23, INK, true)
+		text(info, "Wear up to five pieces. Only rings can repeat. A shield occupies your off hand. A two-handed weapon uses both hands unless Titan’s Grip is prepared.", 16, INK)
+		rule(info, INK)
 	if selected_stack >= 0 and selected_stack < member.bag.size() and inventory_mode == "Backpack":
 		var stack: Dictionary = member.bag[selected_stack]
 		var item: Dictionary = book.items[stack.id]
@@ -2169,11 +2220,12 @@ func inventory(parent: VBoxContainer) -> void:
 		var restriction := Equipment.restriction(member, item)
 		for slot in book.gear_slots(member, item):
 			var verb := "Replace" if member.equip.has(slot) else "Equip"
-			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true).disabled = not restriction.is_empty()
+			action(buttons, "%s %s" % [verb, ChronicleScript.SLOT_NAMES[slot]], equip_item.bind(slot), true).disabled = not restriction.is_empty() or book.duplicate_category(member.equip, item, slot)
 		if stack.id == "6948":
 			action(buttons, "Hearth to camp", hearth_home, true)
 		if not Equipment.supply(item).is_empty():
 			dice_action(buttons, "Use one", use_supply, true)
+			pin_button(buttons, member, "item:" + str(stack.id))
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
 		if int(item.sell) > 0:
@@ -2182,16 +2234,16 @@ func inventory(parent: VBoxContainer) -> void:
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
 			dice_action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
 		tabletop.transfer_picker(info, member, selected_stack)
-	elif not selected_slot.is_empty() and member.equip.has(selected_slot) and inventory_mode == "Equipment":
+	elif not selected_slot.is_empty() and member.equip.has(selected_slot) and inventory_mode == "Backpack":
 		item_details(info, book.items[member.equip[selected_slot]], 1)
 		action(info, "Unequip " + ChronicleScript.SLOT_NAMES[selected_slot], unequip_item, true)
 		tabletop.transfer_picker(info, member, -1, selected_slot)
-	elif not selected_slot.is_empty() and inventory_mode == "Equipment":
+	elif not selected_slot.is_empty() and inventory_mode == "Backpack":
 		text(info, ChronicleScript.SLOT_NAMES[selected_slot], 24, INK, true)
 		var matches := 0
 		for index in range(member.bag.size()):
 			var item: Dictionary = book.items.get(member.bag[index].id, {})
-			if not book.gear_slots(member, item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
+			if book.duplicate_category(member.equip, item, selected_slot) or not book.gear_slots(member, item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
 				continue
 			var equip_button := action(info, "Equip " + item.name, equip_from_sheet.bind(index, selected_slot), true, icon_path(item.icon))
 			equip_button.tooltip_text = item_tooltip(item)
@@ -2229,7 +2281,7 @@ func item_tooltip(item: Dictionary) -> String:
 	lines.append(type_name + ("  ·  " + str(item.damageType) if item.has("damageType") and int(item.damage) else ""))
 	var slots := book.gear_slots(book.hero(), item)
 	if slots == Equipment.FLEX_SLOTS:
-		lines.append("Fits any of the six gear slots")
+		lines.append("Fits any of the five gear slots")
 	elif not slots.is_empty():
 		var names := PackedStringArray()
 		for slot: String in slots:
@@ -2557,6 +2609,14 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 var collection_mount_type := "All mounts"
 
 func collections_panel(parent: Node, member: Dictionary) -> void:
+	text(parent, "Discovered items · %d" % member.discoveries.size(), 21, GOLD, true)
+	var history := flow(parent)
+	for key in member.discoveries:
+		if book.items.has(key):
+			var found: Dictionary = book.items[key]
+			var art := picture(history, icon_path(found.icon), Vector2(38, 38))
+			art.mouse_filter = MOUSE_FILTER_PASS
+			art.tooltip_text = item_tooltip(found)
 	var filters: Array = ["All mounts"] + Equipment.MOUNT_TYPES
 	select_option(parent, filters, filters.find(collection_mount_type), func(index: int) -> void:
 		collection_mount_type = filters[index]
@@ -2642,6 +2702,7 @@ func give_loot(id: String) -> void:
 	refresh(true)
 
 func select_stack(index: int) -> void:
+	selected_slot = ""
 	selected_stack = index
 	refresh(true)
 
@@ -2745,6 +2806,7 @@ func trade_bag_item(index: int) -> void:
 	dialog.popup_centered()
 
 func select_equip(slot: String) -> void:
+	selected_stack = -1
 	selected_slot = slot
 	refresh(true)
 
@@ -2762,7 +2824,7 @@ func equip_item(slot: String) -> void:
 			book.notice = "Bag equipped · %d total slots." % book.bag_capacity(book.hero())
 		else:
 			selected_slot = slot
-			inventory_mode = "Equipment"
+			inventory_mode = "Backpack"
 			book.notice = "Equipment changed."
 	refresh(true)
 
@@ -2885,13 +2947,13 @@ func remove_supply(message: String) -> void:
 func select_hero(index: int, enter_world: bool = false) -> void:
 	backpack_index = 0
 	moving_stack = -1
-	show_future_spells = false
+	spell_lane = "Shared"
 	book.active = index
 	selected_stack = -1
 	selected_slot = ""
 	if enter_world:
 		book.travel(book.character_zone(book.hero()))
-		open_zone(book.location)
+		go("Party")
 	else:
 		book.save()
 		refresh(true)
@@ -2901,6 +2963,8 @@ func select_hero(index: int, enter_world: bool = false) -> void:
 func world_screen(parent: VBoxContainer) -> void:
 	var chart := wood(parent, 10)
 	var nav := flow(chart, 6)
+	action(nav, "Local map", go.bind("Journal"))
+	action(nav, "Quest log", go.bind("Log"))
 	if world_continent >= 0:
 		action(nav, "‹ Azeroth", open_world_continent.bind("-1"))
 	if not world_zone.is_empty():
@@ -2954,7 +3018,7 @@ func mark_world_zone() -> void:
 	book.mark_region(world_zone)
 	refresh(true)
 
-var show_future_spells := false
+
 
 func spells_screen(parent: VBoxContainer) -> void:
 	var header := wood(parent, 11)
@@ -2971,55 +3035,86 @@ func spells_screen(parent: VBoxContainer) -> void:
 	heading(column(header_title, 3), character_class + " spellbook", "%s  ·  %s %d" % [actor.name, stat, score])
 	class_status(header, actor)
 	companion_status(header, actor)
-	if book.class_kits.has(character_class):
-		class_spellbook(parent, header, actor, book.class_kits[character_class])
-		return
-	if not Kit.active_form(actor).is_empty():
-		action(header, "Leave form", class_target_picker.bind(actor, {"id": "end_form", "name": "Leave form", "school": "Form", "cost": 0, "ap": 0, "target": "self"}))
-	for member: Dictionary in book.party:
-		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
-			dice_action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
-			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
-	var switch := flow(header, 4)
-	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
-	action(switch, "Class progression", change_spell_filter.bind(true), show_future_spells)
-	var grid := GridContainer.new()
-	grid.columns = 2 if wide else 1
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	parent.add_child(grid)
-	for source: Dictionary in book.spellbook.get(character_class, []):
-		var known := book.ability_known(actor, source.id)
-		if not known and not show_future_spells:
-			continue
-		var spell := source.duplicate(true)
-		spell.stat = stat
-		var card := wood(grid, 12)
-		var line := row(card, 8)
-		var art_path := icon_path(spell.icon)
-		if texture(art_path) == null:
-			art_path = "res://assets/crests/%s.webp" % actor.get("crest", "mage")
-		picture(line, art_path, Vector2(44, 44))
-		var title := column(line, 3)
-		text(title, spell.name, 23, GOLD, true)
-		text(title, "%s  ·  %s" % [spell.school, "Known" if known else training_label(actor, spell.id)], 13, SOFT)
-		text(card, Rules.formula(spell.description, book.effective_stat(actor, stat)), 15)
-		if known:
-			if spell.school == "Passive":
-				continue
-			var button := dice_action(card, "Use ability" if int(spell.die) == 0 else "Roll d%d" % spell.die, use_class_spell.bind(actor, spell), true)
-			button.tooltip_text = spell.description
-	if not show_future_spells:
-		for stack: Dictionary in actor.bag:
-			var learned: Dictionary = book.items.get(stack.id, {})
-			if learned.get("category") == "Spell":
-				tabletop.power_row(wood(grid, 12), actor, learned, stack.id)
-	if grid.get_child_count() == 0:
-		text(header, "This character has no known spells.", 15, SOFT)
+	class_spellbook(parent, header, actor, book.class_kits.get(character_class, {"Shared": []}))
 
-func change_spell_filter(future: bool) -> void:
-	show_future_spells = future
-	refresh()
+var spell_lane := "Shared"
+
+func set_specialty(actor: Dictionary, lane: String) -> void:
+	if not Kit.state(actor).spec.is_empty() and (zone_id != book.location or not book.trainer_for(actor, contact)):
+		return
+	if book.encounter.is_empty() and Kit.change_specialization(book, actor, lane):
+		spell_lane = lane
+		book.save()
+	refresh(true)
+
+func pin_button(parent: Node, actor: Dictionary, key: String) -> void:
+	var pinned: bool = key in actor.shortcuts
+	var button := action(parent, "Unpin" if pinned else "Pin to character", func() -> void:
+		if key in actor.shortcuts:
+			actor.shortcuts.erase(key)
+		elif actor.shortcuts.size() < 4:
+			actor.shortcuts.append(key)
+		book.save()
+		refresh(true))
+	button.disabled = not pinned and actor.shortcuts.size() >= 4
+
+func spell_art(actor: Dictionary, spell: Dictionary) -> String:
+	if spell.has("profile"):
+		var icons := {"ward": "inv_shield_04", "strike": "ability_rogue_ambush", "snare": "spell_frost_frostnova", "dash": "ability_rogue_sprint", "heal": "spell_holy_holybolt"}
+		var art := icon_path(icons[spell.profile])
+		if ResourceLoader.exists(art):
+			return art
+	if spell.has("icon"):
+		var path := icon_path(spell.icon) if spell.has("legacy") else "res://assets/class-kits/%s.webp" % spell.icon
+		if ResourceLoader.exists(path):
+			return path
+	return "res://assets/crests/%s.webp" % actor.crest
+
+func use_prepared(actor: Dictionary, spell: Dictionary) -> void:
+	if not book.ability_ready(actor, spell.id) or actor.get("preparing", false):
+		book.notice = "Finish preparing your toolkit in the Spellbook."
+		refresh(true)
+		return
+	if spell.has("legacy"):
+		await use_class_spell(actor, spell)
+	else:
+		await class_target_picker(actor, spell)
+
+func shortcuts(parent: Node, actor: Dictionary) -> void:
+	var strip := flow(parent, 5)
+	for key: String in actor.shortcuts:
+		var id := key.get_slice(":", 1)
+		var button: Button
+		match key.get_slice(":", 0):
+			"spell":
+				var group := book.ability_group(actor, id)
+				if not group.is_empty():
+					var source: Array = book.class_kits[actor["class"]][group]
+					var spell: Dictionary = source.filter(func(v): return v.id == id)[0]
+					button = dice_action(strip, spell.name, use_prepared.bind(actor, spell), true, spell_art(actor, spell))
+					button.disabled = not book.ability_ready(actor, id) or actor.get("preparing", false)
+			"item":
+				if book.items.has(id):
+					var item: Dictionary = book.items[id]
+					var index: int = actor.bag.find_custom(func(stack): return stack.id == id)
+					button = dice_action(strip, item.name, use_supply_at.bind(index), true, icon_path(item.icon))
+					button.disabled = index < 0
+			"race":
+				for entry in Racials.entries(book, actor.race):
+					if entry[0] == id:
+						button = action(strip, entry[1], tabletop.racial_picker.bind(actor, entry), true, icon_path(entry[2]))
+						button.disabled = not Racials.problem(book, actor, entry).is_empty()
+		action(strip, "×", remove_shortcut.bind(actor, key)).tooltip_text = "Remove shortcut"
+	if actor.shortcuts.is_empty():
+		action(strip, "Pin abilities", go.bind("Spells"))
+		action(strip, "Pin supplies", go.bind("Pack"))
+	if actor.get("preparing", false):
+		action(strip, "Prepare toolkit", go.bind("Spells"), true)
+
+func remove_shortcut(actor: Dictionary, key: String) -> void:
+	actor.shortcuts.erase(key)
+	book.save()
+	refresh(true)
 
 func training_label(actor: Dictionary, id: Variant) -> String:
 	var price := book.ability_cost(actor, id)
@@ -3122,17 +3217,27 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 	var data := Kit.state(actor)
 	var specializations := groups.keys()
 	specializations.erase("Shared")
-	var choices := ["Choose specialization"] + specializations
-	var earned := book.class_points_earned(actor)
-	if earned < ChronicleScript.SPECIALIZATION_POINTS:
-		text(header, "Specializations unlock after five earned points in %s or %s · %d/5" % [actor.primary, actor.secondary, earned], 15, SOFT)
+	var points := book.class_stat_total(actor)
+	var capacity := book.class_capacity(actor)
+	text(header, "%s + %s  ·  %d class points  ·  %s" % [actor.primary, actor.secondary, points, "Mastered" if points >= 15 else "Mastery at 15"], 15, SOFT)
+	var preparing: bool = actor.get("preparing", false)
+	var status := flow(header)
+	text(status, "%d / %d prepared   ·   %d learned" % [actor.prepared.size(), capacity, actor.known_abilities.size()], 18, GOLD)
+	if preparing:
+		action(status, "Finish preparing", func() -> void:
+			actor.preparing = false
+			book.save()
+			refresh(true), true)
 	else:
-		select_option(header, choices, maxi(0, choices.find(data.spec)), func(index: int) -> void:
-			if not book.encounter.is_empty():
-				book.notice = "Change specialization outside an encounter."
-			elif Kit.change_specialization(book, actor, "" if index == 0 else str(choices[index])):
-				book.save()
-			refresh(true))
+		text(status, "Rest to change your toolkit.", 14, SOFT)
+	if points < 5:
+		text(header, "Choose a specialization at five class points.", 15, SOFT)
+	elif data.spec == "":
+		var select := flow(header)
+		for lane in specializations:
+			action(select, "Choose " + lane, set_specialty.bind(actor, lane), true).disabled = not book.encounter.is_empty()
+	else:
+		text(header, data.spec + "  ·  Visit a class trainer to change specialization.", 15, SOFT)
 	if book.encounter.is_empty():
 		dice_action(header, "Advance 1 minute", func() -> void:
 			await Kit.tick(book, 10)
@@ -3148,45 +3253,60 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		if Kit.active(member).get("bomb_ready", {}).get("source", "") == actor.identity:
 			dice_action(header, "Detonate bomb on " + str(member.name), class_target_picker.bind(actor, {"id": "detonate", "name": "Living Bomb", "target": "enemies", "carrier": member}))
 			action(header, "No foes in blast", finish_class_cast.bind(actor, {"id": "detonate", "carrier": member}, []))
-	var switch := flow(header, 4)
-	action(switch, "Known abilities", change_spell_filter.bind(false), not show_future_spells)
-	action(switch, "All specializations", change_spell_filter.bind(true), show_future_spells)
-	for group: String in groups:
-		var unlocked: bool = group == "Shared" or group == data.spec and earned >= ChronicleScript.SPECIALIZATION_POINTS
-		if not unlocked and not show_future_spells:
-			continue
-		var spells: Array = groups[group] if show_future_spells else groups[group].filter(func(spell: Dictionary) -> bool: return book.ability_known(actor, spell.id))
-		if spells.is_empty():
-			continue
-		text(parent, group, 24, GOLD, true)
-		var grid := GridContainer.new()
-		grid.columns = 2 if wide else 1
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 10)
-		parent.add_child(grid)
-		for spell: Dictionary in spells:
-			var known := book.ability_known(actor, spell.id)
-			var card := wood(grid, 11)
-			var line := row(card, 7)
-			picture(line, "res://assets/class-kits/%s.webp" % spell.icon, Vector2(44, 44))
-			var labels := column(line, 2)
-			text(labels, spell.name, 22, GOLD, true)
-			var cost := "1–5 Inspire" if spell.id == "travel" else "%d %s" % [int(spell.cost), Kit.resource(actor)] if int(spell.cost) > 0 else "No " + Kit.resource(actor)
-			if spell.id in Kit.COMBO_SPENDERS:
-				cost = "Choose Combo Points"
-			text(labels, "Passive" if spell.school == "Passive" else "%s · %s · %d AP" % [spell.school, cost, int(spell.ap)], 13, SOFT)
-			text(card, spell.description, 15)
-			if not unlocked or not known:
-				text(card, "Requires " + group if not unlocked else training_label(actor, spell.id), 14, SOFT)
-				continue
-			if spell.school == "Passive":
-				continue
-			dice_action(card, "Use ability", class_target_picker.bind(actor, spell), true)
-	if not show_future_spells:
+	if not groups.has(spell_lane):
+		spell_lane = "Shared"
+	var tabs := flow(header, 4)
+	for lane in groups:
+		action(tabs, "General" if lane == "Shared" else lane, show_lane.bind(lane), lane == spell_lane)
+	var grid := GridContainer.new()
+	grid.columns = 2 if wide else 1
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	parent.add_child(grid)
+	for spell: Dictionary in groups[spell_lane]:
+		var id: String = spell.id
+		var known := book.ability_known(actor, id)
+		var ready := book.ability_ready(actor, id)
+		var reason := book.ability_lock(actor, id)
+		var tier := book.ability_tier(actor, id)
+		var card := wood(grid, 11)
+		var line := row(card, 7)
+		var art := picture(line, spell_art(actor, spell), Vector2(48, 48))
+		var labels := column(line, 3)
+		text(labels, spell.name, 22, GOLD if known else Color("#c6bfb4"), true)
+		if not known:
+			art.modulate = Color("#858585")
+		var rank: String = "General" if tier == 0 else "Capstone" if tier == 15 else "Keystone" if groups[spell_lane][0].id == id else "Advanced" if tier == 10 else "Technique"
+		var state := "Prepared" if ready else "Learned" if known else "Eligible" if reason.is_empty() else "Locked"
+		text(labels, rank + "  ·  " + state + ("  ·  %d points" % tier if tier else ""), 14, SOFT)
+		var cost := "1–5 Inspire" if id == "travel" else "Choose Combo Points" if id in Kit.COMBO_SPENDERS else "%d %s" % [int(spell.cost), Kit.resource(actor)] if int(spell.cost) > 0 else ""
+		if not spell.has("legacy"):
+			text(card, "Passive" if spell.school == "Passive" else "%d AP" % int(spell.ap) + ("  ·  " + cost if cost != "" else ""), 14, SOFT)
+		text(card, Rules.formula(spell.description, book.effective_stat(actor, actor.primary)), 15, CREAM if known else Color("#cec7bc"))
+		if not reason.is_empty():
+			text(card, reason, 14, SOFT)
+		elif not known:
+			text(card, training_label(actor, id), 14, SOFT)
+		elif preparing:
+			action(card, "Remove" if ready else "Prepare", toggle_spell.bind(actor, id), ready).disabled = not ready and actor.prepared.size() >= capacity
+		elif ready and spell.school != "Passive":
+			var controls := flow(card, 4)
+			dice_action(controls, "Use ability", use_prepared.bind(actor, spell), true)
+			pin_button(controls, actor, "spell:" + id)
+	if spell_lane == "Shared":
+		tabletop.racial_actions(wood(parent), actor)
 		for stack: Dictionary in actor.bag:
 			var learned: Dictionary = book.items.get(stack.id, {})
 			if learned.get("category") == "Spell":
 				tabletop.power_row(wood(parent, 12), actor, learned, stack.id)
+
+func show_lane(lane: String) -> void:
+	spell_lane = lane
+	refresh()
+
+func toggle_spell(actor: Dictionary, id: String) -> void:
+	book.toggle_prepared(actor, id)
+	refresh(true)
 
 func class_weapon_picker(actor: Dictionary, weapon: Dictionary) -> void:
 	await class_target_picker(actor, {"id": "weapon_action", "name": weapon.name, "target": "enemies" if Kit.state(actor).seal == "command" else "enemy", "weapon": weapon})
@@ -3278,7 +3398,7 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 		book.notice = "This character cannot cast right now."
 		refresh(true)
 		return
-	if not book.ability_known(actor, spell.id):
+	if actor.get("preparing", false) or not book.ability_ready(actor, str(spell.id)):
 		return
 	if int(spell.id) == 78:
 		var weapon: Dictionary = book.items.get(actor.equip.get("main", ""), {})

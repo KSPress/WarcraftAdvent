@@ -27,6 +27,8 @@ func use(book: Chronicle, actor: Dictionary, id: String, targets: Array = [], op
 	for group: String in book.class_kits[actor["class"]]:
 		for spell: Dictionary in book.class_kits[actor["class"]][group]:
 			if spell.id == id:
+				if id not in actor.prepared:
+					actor.prepared.append(id)
 				if group != "Shared":
 					Kit.state(actor).spec = group
 				return (await Kit.cast(book, actor, spell, targets, option, points))
@@ -48,9 +50,9 @@ func run() -> void:
 		var groups: Dictionary = book.class_kits[actor["class"]]
 		expect(groups.size() == 4, "Missing specialization group")
 		for abilities: Array in groups.values():
-			expect(abilities.size() == 5, "Each toolkit should contain five abilities")
+			expect(abilities.size() == (5 if abilities == groups.Shared else 10), "Expected five universal and ten lane abilities")
 			for spell: Dictionary in abilities:
-				expect(ResourceLoader.exists("res://assets/class-kits/%s.webp" % spell.icon), "Missing ability icon: " + spell.name)
+				expect(ResourceLoader.exists(hub.spell_art(actor, spell)), "Missing ability icon: " + spell.name)
 	expect(Kit.state(mage).pool == 10 and Kit.state(druid).pool == 10 and Kit.state(warrior).pool == 0 and Kit.state(rogue).pool == 0, "Incorrect starting pools")
 	use(book, mage, "arcane_intellect", [warrior])
 	expect(Kit.d20_bonus(warrior, "Strength") == 0 and Kit.d20_bonus(warrior, "Intellect") == 5
@@ -79,9 +81,12 @@ func run() -> void:
 	warrior.bag.clear()
 	book.receive(warrior.bag, axe, 1)
 	book.active = 1
+	warrior.stats.Strength = 10
+	Kit.state(warrior).spec = "Fury"
+	warrior.prepared.append("titans_grip")
 	expect(Kit.change_specialization(book, warrior, "Fury") and book.equip(0, "off"), "Titan’s Grip should allow a two-hander in the off hand")
 	expect(warrior.equip.main == axe and warrior.equip.off == axe, "Both two-handed weapons must remain equipped")
-	warrior.stats.Strength = 20
+	warrior.stats.Strength = 10
 	use(book, warrior, "berserker_stance")
 	await Kit.weapon_action(book, warrior, book.items[axe], [enemy])
 	expect(Kit.state(warrior).pool == 2, "Berserker Stance grants two Rage per successful ordinary weapon hit")
@@ -89,17 +94,17 @@ func run() -> void:
 	expect(Kit.state(warrior).pool == 0, "A Rage spender must not generate Rage")
 	expect(Kit.change_specialization(book, warrior, "Protection") and not warrior.equip.has("off") and warrior.bag.any(func(stack): return stack.id == axe), "Leaving Fury must safely transfer the illegal weapon into the pack")
 	use(book, warrior, "protective_stance")
-	expect(book.armor_pool(warrior).flat == 20, "Protective Stance must add Strength to Armor")
+	expect(book.armor_pool(warrior).flat == 10, "Protective Stance must add Strength to Armor")
 	use(book, druid, "cat_form")
 	expect(Kit.natural_weapon(druid) and Kit.movement(druid) == int(druid.move) + 10, "Cat Form must grant claws and movement")
 	use(book, druid, "bear_form")
 	expect(Kit.active_form(druid) == "bear_form" and Kit.movement(druid) == int(druid.move) and book.armor_pool(druid).flat == 5,
 		"Bear Form must replace Cat Form and add Agility Armor")
-	druid.stats.Spirit = 10
-	druid.stats.Agility = 10
+	druid.stats.Spirit = 5
+	druid.stats.Agility = 5
 	expect(Kit.travel_choices(book, druid) == ["Terrestrial", "Aquatic"], "Travel Form tests the higher score, not the combined score")
-	druid.stats.Spirit = 20
-	expect(Kit.travel_choices(book, druid).has("Flight"), "Flight should unlock at one attribute of 20")
+	druid.stats.Spirit = 10
+	expect(Kit.travel_choices(book, druid).has("Flight"), "Flight should unlock at one attribute of 10")
 	druid.stats.Spirit = 5
 	use(book, druid, "rejuvenation", [rogue])
 	use(book, druid, "swiftmend", [rogue])

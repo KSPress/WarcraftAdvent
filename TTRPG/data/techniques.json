@@ -1,0 +1,1026 @@
+{
+  "Paladin": {
+    "Holy": [
+      {
+        "name": "Holy Light",
+        "profile": "heal"
+      },
+      {
+        "name": "Sacred Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Exorcism",
+        "profile": "strike"
+      },
+      {
+        "name": "Beacon of Hope",
+        "profile": "heal"
+      },
+      {
+        "name": "Light's Shelter",
+        "profile": "ward"
+      },
+      {
+        "name": "Divine Favor",
+        "profile": "heal"
+      }
+    ],
+    "Guardian": [
+      {
+        "name": "Holy Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Shield Bash",
+        "profile": "snare"
+      },
+      {
+        "name": "Holy Wrath",
+        "profile": "strike"
+      },
+      {
+        "name": "Divine Protection",
+        "profile": "ward"
+      },
+      {
+        "name": "Ardent Defender",
+        "profile": "ward"
+      }
+    ],
+    "Retribution": [
+      {
+        "name": "Templar's Verdict",
+        "profile": "strike"
+      },
+      {
+        "name": "Repentance",
+        "profile": "snare"
+      },
+      {
+        "name": "Pursuit of Justice",
+        "profile": "dash"
+      },
+      {
+        "name": "Hammer of Wrath",
+        "profile": "strike"
+      },
+      {
+        "name": "Divine Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Zealot's Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Rebuke",
+        "profile": "snare"
+      }
+    ]
+  },
+  "Primalist": {
+    "Elemental": [
+      {
+        "name": "Earthquake",
+        "profile": "snare"
+      },
+      {
+        "name": "Lava Burst",
+        "profile": "strike"
+      },
+      {
+        "name": "Gust",
+        "profile": "dash"
+      },
+      {
+        "name": "Lightning Surge",
+        "profile": "strike"
+      },
+      {
+        "name": "Storm Ward",
+        "profile": "ward"
+      }
+    ],
+    "Enhancement": [
+      {
+        "name": "Lava Lash",
+        "profile": "strike"
+      },
+      {
+        "name": "Stonehide",
+        "profile": "ward"
+      },
+      {
+        "name": "Wind Rush",
+        "profile": "dash"
+      },
+      {
+        "name": "Sundering",
+        "profile": "snare"
+      },
+      {
+        "name": "Rockbiter",
+        "profile": "strike"
+      }
+    ],
+    "Restoration": [
+      {
+        "name": "Riptide",
+        "profile": "heal"
+      },
+      {
+        "name": "Earthen Wall",
+        "profile": "ward"
+      },
+      {
+        "name": "Healing Rain",
+        "profile": "heal"
+      },
+      {
+        "name": "Spirit Walk",
+        "profile": "dash"
+      },
+      {
+        "name": "Wellspring",
+        "profile": "heal"
+      }
+    ]
+  },
+  "Bard": {
+    "Thorn": [
+      {
+        "name": "Dissonance",
+        "profile": "snare"
+      },
+      {
+        "name": "Razor Verse",
+        "profile": "strike"
+      },
+      {
+        "name": "Quickstep",
+        "profile": "dash"
+      },
+      {
+        "name": "Shattering Note",
+        "profile": "strike"
+      },
+      {
+        "name": "Heckle",
+        "profile": "snare"
+      }
+    ],
+    "Petal": [
+      {
+        "name": "Soothing Song",
+        "profile": "heal"
+      },
+      {
+        "name": "Refrain",
+        "profile": "ward"
+      },
+      {
+        "name": "March",
+        "profile": "dash"
+      },
+      {
+        "name": "Encore",
+        "profile": "heal"
+      },
+      {
+        "name": "Anthem",
+        "profile": "ward"
+      }
+    ],
+    "Leaf": [
+      {
+        "name": "Hush",
+        "profile": "snare"
+      },
+      {
+        "name": "Reel",
+        "profile": "dash"
+      },
+      {
+        "name": "Quiet Chorus",
+        "profile": "ward"
+      },
+      {
+        "name": "Dirge",
+        "profile": "strike"
+      },
+      {
+        "name": "Lost Rhythm",
+        "profile": "snare"
+      }
+    ]
+  },
+  "Warrior": {
+    "Arms": [
+      {
+        "name": "Hamstring",
+        "profile": "snare"
+      },
+      {
+        "name": "Overpower",
+        "profile": "strike"
+      },
+      {
+        "name": "Intercept",
+        "profile": "dash"
+      },
+      {
+        "name": "Slam",
+        "profile": "strike"
+      },
+      {
+        "name": "Disarm",
+        "profile": "snare"
+      }
+    ],
+    "Fury": [
+      {
+        "name": "Raging Blow",
+        "profile": "strike"
+      },
+      {
+        "name": "Heroic Leap",
+        "profile": "dash"
+      },
+      {
+        "name": "Second Wind",
+        "profile": "heal"
+      },
+      {
+        "name": "Reckless Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Piercing Howl",
+        "profile": "snare"
+      }
+    ],
+    "Protection": [
+      {
+        "name": "Shield Block",
+        "profile": "ward"
+      },
+      {
+        "name": "Intervene",
+        "profile": "dash"
+      },
+      {
+        "name": "Concussion Blow",
+        "profile": "snare"
+      },
+      {
+        "name": "Revenge",
+        "profile": "strike"
+      },
+      {
+        "name": "Shield Wall",
+        "profile": "ward"
+      }
+    ]
+  },
+  "Mage": {
+    "Fire": [
+      {
+        "name": "Scorch",
+        "profile": "strike"
+      },
+      {
+        "name": "Fire Ward",
+        "profile": "ward"
+      },
+      {
+        "name": "Blazing Speed",
+        "profile": "dash"
+      },
+      {
+        "name": "Dragon's Breath",
+        "profile": "snare"
+      },
+      {
+        "name": "Firestorm",
+        "profile": "strike"
+      }
+    ],
+    "Arcane": [
+      {
+        "name": "Arcane Missiles",
+        "profile": "strike"
+      },
+      {
+        "name": "Mana Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Slow",
+        "profile": "snare"
+      },
+      {
+        "name": "Displacement",
+        "profile": "dash"
+      },
+      {
+        "name": "Arcane Barrage",
+        "profile": "strike"
+      }
+    ],
+    "Frost": [
+      {
+        "name": "Frost Ward",
+        "profile": "ward"
+      },
+      {
+        "name": "Ice Lance",
+        "profile": "strike"
+      },
+      {
+        "name": "Deep Freeze",
+        "profile": "snare"
+      },
+      {
+        "name": "Glacial Spike",
+        "profile": "strike"
+      },
+      {
+        "name": "Ice Floes",
+        "profile": "dash"
+      }
+    ]
+  },
+  "Druid": {
+    "Balance": [
+      {
+        "name": "Sunfire",
+        "profile": "strike"
+      },
+      {
+        "name": "Typhoon",
+        "profile": "snare"
+      },
+      {
+        "name": "Barkskin",
+        "profile": "ward"
+      },
+      {
+        "name": "Wild Charge",
+        "profile": "dash"
+      },
+      {
+        "name": "Starsurge",
+        "profile": "strike"
+      }
+    ],
+    "Feral": [
+      {
+        "name": "Rake",
+        "profile": "strike"
+      },
+      {
+        "name": "Dash",
+        "profile": "dash"
+      },
+      {
+        "name": "Bash",
+        "profile": "snare"
+      },
+      {
+        "name": "Frenzied Regeneration",
+        "profile": "heal"
+      },
+      {
+        "name": "Shred",
+        "profile": "strike"
+      }
+    ],
+    "Life": [
+      {
+        "name": "Lifebloom",
+        "profile": "heal"
+      },
+      {
+        "name": "Ironbark",
+        "profile": "ward"
+      },
+      {
+        "name": "Stampeding Roar",
+        "profile": "dash"
+      },
+      {
+        "name": "Wild Growth",
+        "profile": "heal"
+      },
+      {
+        "name": "Cenarion Ward",
+        "profile": "ward"
+      }
+    ]
+  },
+  "Rogue": {
+    "Subtlety": [
+      {
+        "name": "Shadowstep",
+        "profile": "dash"
+      },
+      {
+        "name": "Gloomblade",
+        "profile": "strike"
+      },
+      {
+        "name": "Blind",
+        "profile": "snare"
+      },
+      {
+        "name": "Evasion",
+        "profile": "ward"
+      },
+      {
+        "name": "Shadowstrike",
+        "profile": "strike"
+      }
+    ],
+    "Assassination": [
+      {
+        "name": "Fan of Knives",
+        "profile": "strike"
+      },
+      {
+        "name": "Crippling Poison",
+        "profile": "snare"
+      },
+      {
+        "name": "Rupture",
+        "profile": "strike"
+      },
+      {
+        "name": "Sprint",
+        "profile": "dash"
+      },
+      {
+        "name": "Feint",
+        "profile": "ward"
+      }
+    ],
+    "Outlaw": [
+      {
+        "name": "Pistol Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Grappling Hook",
+        "profile": "dash"
+      },
+      {
+        "name": "Gouge",
+        "profile": "snare"
+      },
+      {
+        "name": "Dispatch",
+        "profile": "strike"
+      },
+      {
+        "name": "Kick",
+        "profile": "snare"
+      }
+    ]
+  },
+  "Death Knight": {
+    "Shared": [
+      {
+        "name": "Rune Guard",
+        "profile": "ward"
+      }
+    ],
+    "Blood": [
+      {
+        "name": "Death Strike",
+        "profile": "heal"
+      },
+      {
+        "name": "Bone Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Blood Boil",
+        "profile": "strike"
+      },
+      {
+        "name": "Strangle",
+        "profile": "snare"
+      },
+      {
+        "name": "Rune Tap",
+        "profile": "heal"
+      },
+      {
+        "name": "Heart Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Blood Shield",
+        "profile": "ward"
+      },
+      {
+        "name": "Asphyxiate",
+        "profile": "snare"
+      },
+      {
+        "name": "Marrowrend",
+        "profile": "strike"
+      },
+      {
+        "name": "Vampiric Blood",
+        "profile": "heal"
+      }
+    ],
+    "Frost": [
+      {
+        "name": "Howling Blast",
+        "profile": "strike"
+      },
+      {
+        "name": "Chains of Ice",
+        "profile": "snare"
+      },
+      {
+        "name": "Icebound Fortitude",
+        "profile": "ward"
+      },
+      {
+        "name": "Frost Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Wraith Walk",
+        "profile": "dash"
+      },
+      {
+        "name": "Obliterate",
+        "profile": "strike"
+      },
+      {
+        "name": "Remorseless Winter",
+        "profile": "snare"
+      },
+      {
+        "name": "Frozen Core",
+        "profile": "ward"
+      },
+      {
+        "name": "Glacial Advance",
+        "profile": "strike"
+      },
+      {
+        "name": "Frostwyrm's Fury",
+        "profile": "strike"
+      }
+    ],
+    "Unholy": [
+      {
+        "name": "Scourge Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Gnaw",
+        "profile": "snare"
+      },
+      {
+        "name": "Festering Strike",
+        "profile": "strike"
+      },
+      {
+        "name": "Anti-Magic Shell",
+        "profile": "ward"
+      },
+      {
+        "name": "Soul Reaper",
+        "profile": "strike"
+      },
+      {
+        "name": "Desecration",
+        "profile": "snare"
+      },
+      {
+        "name": "Death Pact",
+        "profile": "heal"
+      },
+      {
+        "name": "Outbreak",
+        "profile": "strike"
+      },
+      {
+        "name": "Pale Rider",
+        "profile": "dash"
+      },
+      {
+        "name": "Army of the Dead",
+        "profile": "strike"
+      }
+    ]
+  },
+  "Hunter": {
+    "Shared": [
+      {
+        "name": "Disengage",
+        "profile": "dash"
+      }
+    ],
+    "Beast Mastery": [
+      {
+        "name": "Kill Command",
+        "profile": "strike"
+      },
+      {
+        "name": "Mend Pet",
+        "profile": "heal"
+      },
+      {
+        "name": "Intimidation",
+        "profile": "snare"
+      },
+      {
+        "name": "Pack Rush",
+        "profile": "dash"
+      },
+      {
+        "name": "Dire Beast",
+        "profile": "strike"
+      },
+      {
+        "name": "Aspect of the Turtle",
+        "profile": "ward"
+      },
+      {
+        "name": "Barbed Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Pounce",
+        "profile": "snare"
+      },
+      {
+        "name": "Cobra Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Bestial Wrath",
+        "profile": "strike"
+      }
+    ],
+    "Marksmanship": [
+      {
+        "name": "Aimed Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Concussive Shot",
+        "profile": "snare"
+      },
+      {
+        "name": "Steady Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Aspect of the Cheetah",
+        "profile": "dash"
+      },
+      {
+        "name": "Multi-Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Silencing Shot",
+        "profile": "snare"
+      },
+      {
+        "name": "Chimera Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Deterrence",
+        "profile": "ward"
+      },
+      {
+        "name": "Kill Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Trueshot",
+        "profile": "strike"
+      }
+    ],
+    "Survival": [
+      {
+        "name": "Explosive Shot",
+        "profile": "strike"
+      },
+      {
+        "name": "Wing Clip",
+        "profile": "snare"
+      },
+      {
+        "name": "Harpoon",
+        "profile": "dash"
+      },
+      {
+        "name": "Survival Instincts",
+        "profile": "ward"
+      },
+      {
+        "name": "Mongoose Bite",
+        "profile": "strike"
+      },
+      {
+        "name": "Tar Trap",
+        "profile": "snare"
+      },
+      {
+        "name": "Exhilaration",
+        "profile": "heal"
+      },
+      {
+        "name": "Wildfire Bomb",
+        "profile": "strike"
+      },
+      {
+        "name": "Scatter Shot",
+        "profile": "snare"
+      },
+      {
+        "name": "Coordinated Assault",
+        "profile": "strike"
+      }
+    ]
+  },
+  "Priest": {
+    "Shared": [
+      {
+        "name": "Renew",
+        "profile": "heal"
+      }
+    ],
+    "Discipline": [
+      {
+        "name": "Pain Suppression",
+        "profile": "ward"
+      },
+      {
+        "name": "Penance",
+        "profile": "strike"
+      },
+      {
+        "name": "Barrier",
+        "profile": "ward"
+      },
+      {
+        "name": "Atonement",
+        "profile": "heal"
+      },
+      {
+        "name": "Silence",
+        "profile": "snare"
+      },
+      {
+        "name": "Schism",
+        "profile": "strike"
+      },
+      {
+        "name": "Divine Aegis",
+        "profile": "ward"
+      },
+      {
+        "name": "Contrition",
+        "profile": "heal"
+      },
+      {
+        "name": "Body and Soul",
+        "profile": "dash"
+      },
+      {
+        "name": "Rapture",
+        "profile": "ward"
+      }
+    ],
+    "Holy": [
+      {
+        "name": "Flash Heal",
+        "profile": "heal"
+      },
+      {
+        "name": "Holy Fire",
+        "profile": "strike"
+      },
+      {
+        "name": "Prayer of Mending",
+        "profile": "heal"
+      },
+      {
+        "name": "Guardian Spirit",
+        "profile": "ward"
+      },
+      {
+        "name": "Chastise",
+        "profile": "snare"
+      },
+      {
+        "name": "Binding Heal",
+        "profile": "heal"
+      },
+      {
+        "name": "Angelic Feather",
+        "profile": "dash"
+      },
+      {
+        "name": "Circle of Healing",
+        "profile": "heal"
+      },
+      {
+        "name": "Holy Nova",
+        "profile": "strike"
+      },
+      {
+        "name": "Divine Hymn",
+        "profile": "heal"
+      }
+    ],
+    "Shadow": [
+      {
+        "name": "Mind Flay",
+        "profile": "strike"
+      },
+      {
+        "name": "Psychic Scream",
+        "profile": "snare"
+      },
+      {
+        "name": "Mind Blast",
+        "profile": "strike"
+      },
+      {
+        "name": "Dispersion",
+        "profile": "ward"
+      },
+      {
+        "name": "Vampiric Embrace",
+        "profile": "heal"
+      },
+      {
+        "name": "Devouring Plague",
+        "profile": "strike"
+      },
+      {
+        "name": "Psychic Horror",
+        "profile": "snare"
+      },
+      {
+        "name": "Fade",
+        "profile": "dash"
+      },
+      {
+        "name": "Void Bolt",
+        "profile": "strike"
+      },
+      {
+        "name": "Shadow Crash",
+        "profile": "strike"
+      }
+    ]
+  },
+  "Psion": {
+    "Shared": [
+      {
+        "name": "Mind Spike",
+        "profile": "strike"
+      }
+    ],
+    "Telepathy": [
+      {
+        "name": "Mind Lock",
+        "profile": "snare"
+      },
+      {
+        "name": "Whisper",
+        "profile": "strike"
+      },
+      {
+        "name": "Mental Screen",
+        "profile": "ward"
+      },
+      {
+        "name": "Quiet Mind",
+        "profile": "heal"
+      },
+      {
+        "name": "Daze",
+        "profile": "snare"
+      },
+      {
+        "name": "Ego Lash",
+        "profile": "strike"
+      },
+      {
+        "name": "Mind Palace",
+        "profile": "ward"
+      },
+      {
+        "name": "Nightmare",
+        "profile": "strike"
+      },
+      {
+        "name": "Stupor",
+        "profile": "snare"
+      },
+      {
+        "name": "Mass Delusion",
+        "profile": "snare"
+      }
+    ],
+    "Kinesis": [
+      {
+        "name": "Mind Hammer",
+        "profile": "strike"
+      },
+      {
+        "name": "Pin",
+        "profile": "snare"
+      },
+      {
+        "name": "Vault",
+        "profile": "dash"
+      },
+      {
+        "name": "Force Screen",
+        "profile": "ward"
+      },
+      {
+        "name": "Hurl",
+        "profile": "strike"
+      },
+      {
+        "name": "Crush",
+        "profile": "snare"
+      },
+      {
+        "name": "Gravitic Lance",
+        "profile": "strike"
+      },
+      {
+        "name": "Levitate",
+        "profile": "dash"
+      },
+      {
+        "name": "Deflection",
+        "profile": "ward"
+      },
+      {
+        "name": "Singularity",
+        "profile": "strike"
+      }
+    ],
+    "Foresight": [
+      {
+        "name": "Forewarning",
+        "profile": "ward"
+      },
+      {
+        "name": "Sidestep",
+        "profile": "dash"
+      },
+      {
+        "name": "Recall",
+        "profile": "heal"
+      },
+      {
+        "name": "Hesitation",
+        "profile": "snare"
+      },
+      {
+        "name": "Premonition",
+        "profile": "ward"
+      },
+      {
+        "name": "Paradox",
+        "profile": "strike"
+      },
+      {
+        "name": "Time Slip",
+        "profile": "dash"
+      },
+      {
+        "name": "Second Chance",
+        "profile": "heal"
+      },
+      {
+        "name": "Prescience",
+        "profile": "ward"
+      },
+      {
+        "name": "Rewind",
+        "profile": "heal"
+      }
+    ]
+  }
+}

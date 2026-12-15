@@ -36,7 +36,7 @@ const RETIRED_SKILLS = {
 	"seed-177": "Reroute Power", "seed-185": "Coordinate Crew"
 }
 const SLOT_NAMES = {
-	"gear1": "Gear I", "gear2": "Gear II", "gear3": "Gear III", "gear4": "Gear IV", "gear5": "Gear V", "gear6": "Gear VI",
+	"gear1": "Gear I", "gear2": "Gear II", "gear3": "Gear III", "gear4": "Gear IV", "gear5": "Gear V",
 	"main": "Main hand", "off": "Off hand", "ranged": "Ranged",
 	"bag1": "Bag I", "bag2": "Bag II", "bag3": "Bag III", "bag4": "Bag IV"
 }
@@ -93,6 +93,7 @@ func load_catalog() -> void:
 	spellbook = load_json("res://data/class_spellbook.json")
 	class_kits = load_json("res://data/class_kits.json")
 	class_training = load_json("res://data/class_training.json")
+	expand_catalog(load_json("res://data/techniques.json"))
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	quests = load_json("res://data/quests.json")
@@ -147,6 +148,45 @@ func load_catalog() -> void:
 		items[id] = normalize_item(seed_items[id])
 	items["fr-claws"] = normalize_item({"name": "Natural weapon", "category": "Melee", "slots": 0, "die": 4, "stat": "Strength", "description": "Claws, horns, or a bite."})
 
+# Reuse the original spell identifiers for existing learned spells and prices.
+func expand_catalog(extras: Dictionary) -> void:
+	for job in extras:
+		var entry: Array = origins.classes.filter(func(row): return row[0] == job)[0]
+		if not class_kits.has(job):
+			class_kits[job] = {"Shared": []}
+			for base: Dictionary in spellbook[job]:
+				var spell := base.duplicate(true)
+				spell.merge({"ap": 1, "cost": 0, "target": "self", "legacy": true, "stat": entry[2]})
+				spell.id = reward_item_key(spell.id)
+				class_kits[job].Shared.append(spell)
+		for group in extras[job]:
+			var lane: Array = class_kits[job].get(group, [])
+			var last: Dictionary = lane.pop_back() if group != "Shared" and not lane.is_empty() else {}
+			for source in extras[job][group]:
+				var profile: String = source.profile
+				var stat: String = entry[3] if profile in ["heal", "ward"] else entry[2]
+				var die := 10 if lane.size() == 9 else 8 if group != "Shared" and lane.size() >= 4 else 6
+				var detail := {
+					"strike": "Hit on a %s check of 10 or higher. Deal d%d damage." % [stat, die],
+					"heal": "Restore d%d health to one ally." % die,
+					"ward": "Add d%d damage reduction against the next hit. Replaces your previous ward." % die,
+					"snare": "On a %s check of 10 or higher, reduce one enemy’s movement by 15 ft for one round." % stat,
+					"dash": "Gain 15 ft of movement for one round."
+				}
+				var key: String = source.name.to_snake_case().replace("'", "")
+				var price := 100 if group == "Shared" or lane.size() < 4 else 500 if lane.size() < 9 else 1000
+				if not class_training.prices.has(job):
+					class_training.prices[job] = {}
+				if not class_training.prices[job].has(key):
+					class_training.prices[job][key] = {"copper": price}
+				lane.append({"id": key, "name": source.name, "profile": profile, "stat": stat, "die": die,
+					"ap": 2 if profile in ["strike", "heal"] else 1, "cost": 0,
+					"school": group if group != "Shared" else job, "description": detail[profile],
+					"target": "self" if profile == "dash" else "ally" if profile in ["heal","ward"] else "enemy"})
+			if not last.is_empty():
+				lane.append(last)
+			class_kits[job][group] = lane
+
 func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
 		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
@@ -161,8 +201,17 @@ func snapshot() -> Dictionary:
 		"roll_log": roll_log, "encounter": encounter
 	}
 
+func record_discoveries(actor: Dictionary) -> void:
+	if not actor.has("discoveries"):
+		actor.discoveries = {}
+	for stack in actor.bag:
+		actor.discoveries[stack.id] = true
+	for id in actor.equip.values() + actor.get("mounts", []) + actor.get("pets", []):
+		actor.discoveries[id] = true
+
 func save(track_cloud_change: bool = true) -> void:
 	for member: Dictionary in party:
+		record_discoveries(member)
 		place_bag_stacks(member)
 	if track_cloud_change and save_path != SAVE:
 		cloud_dirty = true
@@ -237,7 +286,7 @@ func hero() -> Dictionary:
 
 func starting_health(stats: Dictionary, ancestry: int = 0) -> int:
 	var training := int(stats.Strength) + int(stats.Intellect) + int(stats.Spirit) + int(stats.Agility)
-	return clampi(training + int(stats.Strength) + ancestry, 30 if training >= 20 else 1, 50)
+	return maxi(1, training + int(stats.Strength) + ancestry)
 
 const STARTER_KITS := {
 	"Warrior": [["Vanguard", ["25", "2362", "2121"]], ["Breaker", ["2361", "6125", "118"]]],
@@ -339,9 +388,6 @@ func class_stat_total(actor: Dictionary) -> int:
 	var secondary: String = actor.get("secondary", "")
 	return int(stats.get(primary, 0)) + (int(stats.get(secondary, 0)) if primary != secondary else 0)
 
-func class_points_earned(actor: Dictionary) -> int:
-	return maxi(0, class_stat_total(actor) - int(actor.get("starter_class_points", 4)))
-
 func ability_known(actor: Dictionary, id: Variant) -> bool:
 	return reward_item_key(id) in actor.get("known_abilities", [])
 
@@ -349,9 +395,71 @@ func ability_group(actor: Dictionary, id: String) -> String:
 	for group: String in class_kits.get(actor.get("class", ""), {}):
 		if class_kits[actor["class"]][group].any(func(spell: Dictionary) -> bool: return str(spell.id) == id):
 			return group
-	if spellbook.get(actor.get("class", ""), []).any(func(spell: Dictionary) -> bool: return str(int(spell.id)) == id):
-		return "Shared"
 	return ""
+
+func class_capacity(actor: Dictionary) -> int:
+	return mini(15, class_stat_total(actor))
+
+func ability_tier(actor: Dictionary, id: String) -> int:
+	var group := ability_group(actor, id)
+	if group == "Shared" or group.is_empty():
+		return 0
+	var lane: Array = class_kits[actor["class"]][group]
+	var index := lane.find_custom(func(spell): return str(spell.id) == id)
+	return 15 if index == lane.size() - 1 else 10 if index >= 4 else 5
+
+func ability_lock(actor: Dictionary, id: String) -> String:
+	var tier := ability_tier(actor, id)
+	if tier == 0:
+		return ""
+	var group := ability_group(actor, id)
+	if class_stat_total(actor) < tier:
+		return "Requires %d class points" % tier
+	var first: Dictionary = class_kits[actor["class"]][group][0]
+	if (id == str(first.id) or tier == 15) and ClassKit.state(actor).spec != group:
+		return "Requires " + group
+	return ""
+
+func ability_ready(actor: Dictionary, id: String) -> bool:
+	return ability_known(actor, id) and id in actor.get("prepared", []) and ability_lock(actor, id).is_empty()
+
+func grant_keystone(actor: Dictionary, spec: String) -> void:
+	var key: String = class_kits[actor["class"]][spec][0].id
+	if not ability_known(actor, key):
+		actor.known_abilities.append(key)
+
+func sync_prepared(actor: Dictionary) -> void:
+	var selected: Array = []
+	for id in actor.get("prepared", actor.known_abilities):
+		if selected.size() >= class_capacity(actor):
+			break
+		if id not in selected and ability_known(actor, id) and not ability_group(actor, id).is_empty() and ability_lock(actor, id).is_empty():
+			selected.append(id)
+	actor.prepared = selected
+	if not actor.has("shortcuts"):
+		actor.shortcuts = []
+
+func toggle_prepared(actor: Dictionary, id: String) -> bool:
+	if not encounter.is_empty() or not actor.get("preparing", false) or ability_group(actor, id).is_empty() or not ability_known(actor, id) or not ability_lock(actor, id).is_empty():
+		return false
+	if id in actor.prepared:
+		if id == "titans_grip" and not reconcile_grip(actor):
+			return false
+		actor.prepared.erase(id)
+		var data := ClassKit.state(actor)
+		if data.seal == id:
+			data.seal = ""
+		if data.totem == id:
+			ClassKit.remove_totem(self, actor)
+		for key in ["form", "stance"]:
+			if data.effects.get(key, {}).get("kind") == id:
+				data.effects.erase(key)
+	elif actor.prepared.size() < class_capacity(actor):
+		actor.prepared.append(id)
+	else:
+		return false
+	save()
+	return true
 
 func trainer_for(actor: Dictionary, npc: Dictionary) -> bool:
 	var job: String = actor.get("class", "")
@@ -371,8 +479,9 @@ func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: Stri
 	var group := ability_group(actor, id)
 	if group.is_empty():
 		return "This trainer does not teach that ability."
-	if group != "Shared" and (class_points_earned(actor) < SPECIALIZATION_POINTS or ClassKit.state(actor).spec != group):
-		return "Requires the %s specialization." % group
+	var reason := ability_lock(actor, id)
+	if not reason.is_empty():
+		return reason
 	if int(actor.coin) < ability_cost(actor, id):
 		return "Not enough coin."
 	return ""
@@ -397,9 +506,9 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 			if not items_seen.has(id):
 				skill_bonus += int(items.get(id, {}).get("arcana_bonus", 0))
 				items_seen[id] = true
-		return effective_stat(member, "Intellect") + mini(2, skill_bonus) + int(member.get("racial_skill", "") == stat)
+		return effective_stat(member, "Intellect") + mini(2, skill_bonus)
 	if Rules.SKILL_STATS.has(stat):
-		return effective_stat(member, Rules.SKILL_STATS[stat]) + int(member.get("racial_skill", "") == stat)
+		return effective_stat(member, Rules.SKILL_STATS[stat])
 	var total: int = member.stats.get(stat, 0)
 	var bonuses: Array = []
 	for item_id in member.equip.values():
@@ -450,29 +559,31 @@ func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	return {"flat": flat, "dice": dice, "formula": Equipment.dice_expression(dice, flat), "sources": sources}
 
 func grant_milestone() -> void:
-	if not hero().is_empty():
-		hero().milestones += 1
+	var actor := hero()
+	if table_mode and not actor.is_empty() and Equipment.total_points(actor) + int(actor.milestones) < 25:
+		actor.milestones += 1
 		save()
 
-static func stat_ceiling(actor: Dictionary, stat: String) -> int:
-	if actor.get("class") == "Druid" and stat in ["Spirit", "Agility"] or actor.get("class") == "Rogue" and stat == "Agility":
-		return 20
+static func stat_ceiling(_actor: Dictionary, _stat: String) -> int:
 	return 10
 
-static func training_budget(actor: Dictionary) -> int:
-	return 40
+static func training_budget(_actor: Dictionary) -> int:
+	return 25
 
 static func can_train(actor: Dictionary, stat: String) -> bool:
-	if actor.is_empty() or not STATS.has(stat) or int(actor.milestones) <= 0:
+	return not actor.is_empty() and stat in STATS and int(actor.milestones) > 0 and actor.last_stat != stat and int(actor.stats[stat]) < 10 and Equipment.total_points(actor) < 25
+
+func duplicate_category(worn: Dictionary, item: Dictionary, slot: String) -> bool:
+	var kind := int(item.get("type", 0))
+	if slot not in Equipment.FLEX_SLOTS or kind in [0, 11]:
 		return false
-	var score := int(actor.stats[stat])
-	var can_alternate := STATS.any(func(other): return other != stat and int(actor.stats[other]) < stat_ceiling(actor, other))
-	if score >= stat_ceiling(actor, stat) or actor.last_stat == stat and score < 10 and can_alternate:
-		return false
-	var total := 0
-	for value in actor.stats.values():
-		total += int(value)
-	return total < training_budget(actor)
+	for other in Equipment.FLEX_SLOTS:
+		if other == slot or not worn.has(other):
+			continue
+		var existing := int(items.get(worn[other], {}).get("type", 0))
+		if existing == kind or existing in [5, 20] and kind in [5, 20]:
+			return true
+	return false
 
 func gear_slots(member: Dictionary, item: Dictionary) -> Array:
 	return Equipment.slots_for(item, ClassKit.titan_grip(member))
@@ -638,6 +749,9 @@ func equip(index: int, slot: String) -> bool:
 	var gate := item_gate(member, info)
 	if not gate.is_empty():
 		notice = gate
+		return false
+	if duplicate_category(member.equip, info, slot):
+		notice = "Replace the equipped piece of this type. Only rings can repeat."
 		return false
 	if not gear_slots(member, info).has(slot):
 		return false
@@ -951,7 +1065,7 @@ func setup_actor(actor: Dictionary) -> void:
 			for spell: Dictionary in spellbook.get(actor.get("class", ""), []).slice(0, 2):
 				initial.append(str(int(spell.id)))
 		actor.known_abilities = initial.duplicate()
-	if class_points_earned(actor) < SPECIALIZATION_POINTS and not str(actor.get("kit", {}).get("spec", "")).is_empty():
+	if class_stat_total(actor) < SPECIALIZATION_POINTS and not str(actor.get("kit", {}).get("spec", "")).is_empty():
 		var kit := ClassKit.state(actor)
 		kit.spec = ""
 		for id in kit.effects.keys():
@@ -969,7 +1083,27 @@ func setup_actor(actor: Dictionary) -> void:
 		ClassKit.effect(actor, "supply_guard", "Consumable ward",
 			{"armor": int(actor.temporary.guard), "charges": 1})
 		actor.temporary.erase("guard")
+	if actor.kind == "Hero" and not actor.has("point_revision"):
+		actor.point_revision = 1
+		var old: Dictionary = actor.stats.duplicate()
+		for stat in STATS:
+			actor.stats[stat] = clampi(int(actor.stats.get(stat, 0)), 0, 10)
+		while Equipment.total_points(actor) > 25:
+			var largest: String = STATS[0]
+			for stat in STATS:
+				if actor.stats[stat] > actor.stats[largest]:
+					largest = stat
+			actor.stats[largest] -= 1
+		if old != actor.stats:
+			actor.legacy_stats = old
+			actor.milestones = int(actor.get("milestones", 0)) + Equipment.total_points({"stats": old}) - Equipment.total_points(actor)
+		actor.milestones = clampi(maxi(int(actor.get("milestones", 0)), 5 - Equipment.total_points(actor)), 0, 25 - Equipment.total_points(actor))
+	var spec: String = actor.get("kit", {}).get("spec", "")
+	if spec != "" and class_kits.get(actor.get("class",""), {}).has(spec):
+		grant_keystone(actor, spec)
+	sync_prepared(actor)
 	migrate_loadout(actor)
+	record_discoveries(actor)
 	actor.hp = mini(int(actor.hp), max_health(actor))
 	if int(actor.hp) == 0:
 		actor.door.active = true
@@ -979,7 +1113,7 @@ func migrate_loadout(actor: Dictionary) -> void:
 	var loadout := {}
 	for slot: String in saved:
 		var item: Dictionary = items.get(saved[slot], {})
-		if gear_slots(actor, item).has(slot) and Equipment.restriction(actor, item).is_empty():
+		if not duplicate_category(loadout, item, slot) and gear_slots(actor, item).has(slot) and Equipment.restriction(actor, item).is_empty():
 			loadout[slot] = saved[slot]
 	var off_allowed := ClassKit.titan_grip(actor) or int(items.get(loadout.get("main", ""), {}).get("type", 0)) != 17
 	if not off_allowed:
@@ -994,7 +1128,7 @@ func migrate_loadout(actor: Dictionary) -> void:
 			for candidate: String in gear_slots(actor, item):
 				if candidate == "off" and not off_allowed:
 					continue
-				if not loadout.has(candidate):
+				if not loadout.has(candidate) and not duplicate_category(loadout, item, candidate):
 					loadout[candidate] = id
 					placed = true
 					break
@@ -1316,6 +1450,7 @@ func erase_item(id: String) -> bool:
 func start_encounter(side: String, opener: String, groups: bool) -> void:
 	var queue: Array = []
 	for actor: Dictionary in party:
+		actor.preparing = false
 		Racials.reset(self, actor, "combat")
 		Racials.provoke(actor)
 		ClassKit.combat_reset(actor)

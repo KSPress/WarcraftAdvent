@@ -106,7 +106,7 @@ static func armor_terms(book, actor: Dictionary, attacker: Dictionary = {}) -> A
 	return terms
 
 static func consume_defense(actor: Dictionary, armor: bool) -> void:
-	for id in (["earth_shield", "sanctuary", "twirl", "morale", "frost_armor", "supply_guard"] if armor else ["morale"]):
+	for id in (["earth_shield", "sanctuary", "twirl", "morale", "frost_armor", "supply_guard", "technique_ward"] if armor else ["morale"]):
 		consume_charge(actor, id)
 
 static func hit_received(book, target: Dictionary, attacker: Dictionary, melee: bool, amount: int) -> void:
@@ -387,10 +387,49 @@ static func apply_melee_hit(book, actor: Dictionary, target: Dictionary, damage:
 	if active(actor).get("imbue", {}).get("element", "") == "Frostbrand":
 		effect(target, "frostbrand", "Frostbrand", {"move": -5, "rounds": 1})
 
+static func cast_technique(book, actor: Dictionary, spell: Dictionary, chosen: Array) -> String:
+	var error := ap_error(book, actor, spell.ap)
+	if not error.is_empty():
+		return error
+	if int(actor.hp) <= 0 or disabled(actor) or active(actor).has("silenced"):
+		return "Cannot use that technique now."
+	if spell.target != "self" and chosen.is_empty():
+		return "Choose a target."
+	var target: Dictionary = actor if chosen.is_empty() else chosen[0]
+	spend_ap(book, spell.ap)
+	begin_spell(book, actor, spell)
+	var detail := "Miss"
+	match spell.profile:
+		"strike":
+			if int((await check(book, actor, spell.stat, true)).total) >= 10:
+				var amount := int((await book.rules.dice_roll(spell.die)).total)
+				hurt(book, actor, target, amount, false)
+				detail = "%d damage rolled" % amount
+		"heal":
+			detail = "%d HP restored" % heal(book, target, int((await book.rules.dice_roll(spell.die)).total))
+		"ward":
+			var amount := int((await book.rules.dice_roll(spell.die)).total) + spell_outcome(book, actor)
+			effect(target, "technique_ward", spell.name, {"armor": amount, "charges": 1})
+			detail = "+%d armor for one hit" % amount
+		"snare":
+			if int((await check(book, actor, spell.stat)).total) >= 10:
+				effect(target, "technique_snare", spell.name, {"move": -15, "rounds": 1})
+				detail = "Slowed for one round"
+		"dash":
+			effect(actor, "technique_dash", spell.name, {"move": 15, "rounds": 1})
+			detail = "+15 ft for one round"
+	var message := "%s · %s · %s · %s%s" % [actor.name, spell.name, target.name, detail, finish_spell(book)]
+	book.log_roll(message)
+	return message
+
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
 	var group: String = book.ability_group(actor, str(spell.id))
-	if not group.is_empty() and (not book.ability_known(actor, spell.id) or group != "Shared" and state(actor).spec != group):
-		return "Learn this ability from a class trainer first."
+	if not group.is_empty() and not book.ability_ready(actor, str(spell.id)):
+		return "Learn this ability from a class trainer first." if not book.ability_known(actor, spell.id) else "Prepare this ability after a Rest."
+	if actor.get("preparing", false):
+		return "Finish preparing in the Spellbook first."
+	if spell.has("profile"):
+		return await cast_technique(book, actor, spell, chosen)
 	if actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]:
 		return (await cast_expanded(book, actor, spell, chosen, choice, investment))
 	var data := state(actor)
@@ -658,14 +697,20 @@ static func defend_pet(book, owner: Dictionary, incoming: int, defend: bool) -> 
 
 static func change_specialization(book, actor: Dictionary, spec: String) -> bool:
 	var data := state(actor)
-	if not spec.is_empty() and (spec == "Shared" or not book.class_kits.get(actor.get("class", ""), {}).has(spec) or book.class_points_earned(actor) < book.SPECIALIZATION_POINTS):
-		book.notice = "Earn five stat points in your starting class stats to unlock specialization."
+	if not spec.is_empty() and (spec == "Shared" or not book.class_kits.get(actor.get("class", ""), {}).has(spec) or book.class_stat_total(actor) < book.SPECIALIZATION_POINTS):
+		book.notice = "Specialization requires five combined class points."
 		return false
 	if data.spec == spec:
 		return true
 	if titan_grip(actor) and not book.reconcile_grip(actor):
 		return false
+	var first_choice: bool = data.spec == ""
 	data.spec = spec
+	book.sync_prepared(actor)
+	if not spec.is_empty():
+		book.grant_keystone(actor, spec)
+		if first_choice and actor.prepared.size() < book.class_capacity(actor) and book.class_kits[actor["class"]][spec][0].id not in actor.prepared:
+			actor.prepared.append(book.class_kits[actor["class"]][spec][0].id)
 	for id in ["form", "stance", "berserk", "bones", "shadow_dance"]:
 		active(actor).erase(id)
 	if data.seal != "righteousness":
@@ -709,7 +754,7 @@ static func disabled(actor: Dictionary) -> bool:
 	return active(actor).keys().any(func(id): return id in ["sleep", "ice_block", "incapacitated"])
 
 static func titan_grip(actor: Dictionary) -> bool:
-	return actor.get("class") == "Warrior" and actor.get("kit", {}).get("spec") == "Fury" and "titans_grip" in actor.get("known_abilities", [])
+	return actor.get("class") == "Warrior" and actor.get("kit", {}).get("spec") == "Fury" and "titans_grip" in actor.get("prepared", [])
 
 static func combat_reset(actor: Dictionary, ending: bool = false) -> void:
 	if actor.get("class") in ["Warrior", "Rogue"]:
@@ -736,9 +781,9 @@ static func roll_mode_for(actor: Dictionary, label: String, mode: int) -> int:
 static func travel_choices(book, actor: Dictionary) -> Array:
 	var score := maxi(int(book.effective_stat(actor, "Spirit")), int(book.effective_stat(actor, "Agility")))
 	var choices := ["Terrestrial"]
-	if score >= 10:
+	if score >= 5:
 		choices.append("Aquatic")
-	if score >= 20:
+	if score >= 10:
 		choices.append("Flight")
 	return choices
 

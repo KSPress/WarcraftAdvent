@@ -1,6 +1,6 @@
 extends RefCounted
 
-const FLEX_SLOTS := ["gear1", "gear2", "gear3", "gear4", "gear5", "gear6"]
+const FLEX_SLOTS := ["gear1", "gear2", "gear3", "gear4", "gear5"]
 const WEAPON_SLOTS := ["main", "off", "ranged"]
 const BAG_SLOTS := ["bag1", "bag2", "bag3", "bag4"]
 const SLOTS := FLEX_SLOTS + WEAPON_SLOTS + BAG_SLOTS
@@ -234,7 +234,7 @@ static func tune_requirements(item: Dictionary) -> void:
 		if line.begins_with("WoW level "):
 			source_level = int(line.trim_prefix("WoW level "))
 			break
-	item.points_required = ceili(source_level / 2.0)
+	item.points_required = clampi(5 + ceili((source_level - 1) / 4.0), 5, 25) if source_level > 1 else 0
 	if item.points_required < 3:
 		return
 	var job_stat := ""
@@ -250,7 +250,7 @@ static func tune_requirements(item: Dictionary) -> void:
 			job_stat = item.bonus
 	if not job_stat.is_empty():
 		item.gate_stat = job_stat
-		item.gate_amount = clampi(ceili(int(item.points_required) / 4.0), 1, 10)
+		item.gate_amount = clampi(ceili((int(item.points_required) - 5) / 2.0), 1, 10)
 
 static func requirement_text(item: Dictionary) -> Array[String]:
 	var labels: Array[String] = []

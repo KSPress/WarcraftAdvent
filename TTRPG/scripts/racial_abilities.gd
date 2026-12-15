@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Rules := preload("res://scripts/four_rules.gd")
-const CADENCE := {"will": "At will", "rest": "Once per rest", "long": "Once per long rest", "combat": "Once per combat"}
+const CADENCE := {"will": "At will", "rest": "Once per rest", "long": "Once per rest", "combat": "Once per combat"}
 
 static func entries(book, race: String) -> Array:
 	return book.racial_abilities.get({"Darkspear": "Troll", "Zandalari": "Troll", "Dark Iron": "Dwarf"}.get(race, race), [])
@@ -27,7 +27,7 @@ static func score(book, actor: Dictionary) -> int:
 static func reset(book, actor: Dictionary, cadence: String) -> void:
 	var used: Dictionary = state(actor).used
 	for entry: Array in entries(book, actor.get("race", "")):
-		if entry[3] == cadence or cadence == "long" and entry[3] == "rest":
+		if entry[3] == cadence or cadence in ["rest", "long"] and entry[3] in ["rest", "long"]:
 			used.erase(entry[0])
 	if cadence == "combat":
 		book.ClassKit.active(actor).erase("racial_dodge")

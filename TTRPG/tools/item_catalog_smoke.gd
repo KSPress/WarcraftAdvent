@@ -23,15 +23,15 @@ func run() -> void:
 	var item := {"name": "Level-six blade", "type": 13, "class": 2, "subclass": 7, "requirements": ["WoW level 6"]}
 	Equipment.tune_warcraft(item)
 	Equipment.tune_requirements(item)
-	verify(item.points_required == 3, "WoW level six must require three total points")
+	verify(item.points_required == 7, "Level six maps to two milestones above creation")
 	item.requirements = ["WoW level 7"]
 	Equipment.tune_requirements(item)
-	verify(item.points_required == 4, "Odd levels must round up")
-	verify(book.item_gate(actor, item).contains("4 total"), "Three points must not satisfy a four-point gate")
-	actor.stats.Agility = 1
-	verify(book.item_gate(actor, item).is_empty(), "Four points should satisfy level seven and its weapon stat")
+	verify(item.points_required == 7, "Levels in the same band share a gate")
+	verify(book.item_gate(actor, item).contains("7 total"), "Three points must not satisfy a seven-point gate")
+	actor.stats.Agility = 4
+	verify(book.item_gate(actor, item).is_empty(), "Seven points should satisfy level seven and its weapon stat")
 	actor.stats.Strength = 0
-	actor.stats.Agility = 2
+	actor.stats.Agility = 5
 	verify(book.item_gate(actor, item).contains("Strength 1"), "Specific weapon attribute must also be checked")
 	verify("One-Hand Swords" in Equipment.catalog_types(item), "Weapon subclass must be filterable")
 	verify("Renown mounts" in Equipment.catalog_types(book.items.get("43958", {})) or book.items.values().any(func(entry): return "Renown mounts" in entry.get("mount_tags", [])), "Renown source metadata is missing")
@@ -82,7 +82,7 @@ func run() -> void:
 	book.journal[unchanged] = {"state": "Ready", "progress": [1]}
 	verify(book.finish(unchanged, -1) and book.journal[unchanged].reward_items.is_empty(),
 		"Quest without a listed supply cannot get a random payout")
-	verify(hub.tabletop.point_limit == 50, "All catalog items must be browseable, including source levels beyond 80")
+	verify(hub.tabletop.point_limit == 25, "All catalog items must be browseable, including source levels beyond 80")
 	hub.inventory_mode = "Library"
 	hub.tabletop.catalog_group = "Mounts"
 	hub.tabletop.catalog_type = "Dungeon & raid mounts"

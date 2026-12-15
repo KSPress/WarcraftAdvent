@@ -28,6 +28,8 @@ func spell(book: Chronicle, actor: Dictionary, id: String) -> Dictionary:
 	for group: Array in book.class_kits[actor["class"]].values():
 		for entry: Dictionary in group:
 			if entry.id == id:
+				if id not in actor.prepared:
+					actor.prepared.append(id)
 				return entry
 	return {}
 
@@ -94,7 +96,7 @@ func run() -> void:
 	for groups: Dictionary in book.class_kits.values():
 		for group: Array in groups.values():
 			for ability: Dictionary in group:
-				expect(ResourceLoader.exists("res://assets/class-kits/%s.webp" % ability.icon), ability.name + " needs its supplied icon.")
+				expect(ResourceLoader.exists(hub.spell_art(paladin, ability)), ability.name + " needs its supplied icon.")
 	if not failed:
 		print("Verified class resources, three Earth Shield defenses, expiring blessings, AP, summons, timings, movement, saves, and all ability icons.")
 	quit(1 if failed else 0)

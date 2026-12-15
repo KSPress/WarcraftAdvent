@@ -51,7 +51,7 @@ func run() -> void:
 	var reduction: Dictionary = hub.tabletop.roll_armor(hero)
 	expect(hero.equip.has("gear1") and hero.equip.get("off") == "fr-custom-shield-test", "Armor must migrate to gear and keep a shield in the off hand")
 	expect(book.armor_pool(hero).formula == "d6 + 2d4" and int(reduction.total) in range(3, 15), "Imported armor must keep all of its reduction dice")
-	hero.equip = {"off": "1201", "gear2": "285", "gear3": "718", "gear6": "40680"}
+	hero.equip = {"off": "1201", "gear2": "285", "gear3": "718", "gear5": "40680"}
 	expect(book.armor_pool(hero).formula == "d6 + d4 + 1", "A shield, mail vest and gloves must combine as d6 + d4 + 1")
 	for index in range(20):
 		var stacked: Dictionary = hub.tabletop.roll_armor(hero)
@@ -62,7 +62,7 @@ func run() -> void:
 	await settle()
 	var armor_label := hub.find_child("ArmorTotal", true, false) as Label
 	expect(armor_label != null and "d6 + d4 + 1" in armor_label.text, "The character sheet must show the full reduction formula")
-	hero.equip = {"gear6": "718"}
+	hero.equip = {"gear5": "718"}
 	hub.tabletop.incoming = 6
 	var before_hit: int = hero.hp
 	await hub.tabletop.take_hit(hero, "Armor")

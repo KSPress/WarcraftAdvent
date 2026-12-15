@@ -149,7 +149,7 @@
   "Druid": {
     "Shared": [
       {"id":"cat_form","name":"Cat Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Gain 10 ft movement and a natural d6 melee weapon.","icon":"kit_cat_form"},
-      {"id":"travel_form","name":"Travel Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Use your faster terrestrial form. Either Spirit or Agility at 10 unlocks aquatic, and 20 unlocks flight.","icon":"kit_travel_form"},
+      {"id":"travel_form","name":"Travel Form","school":"Form","target":"self","cost":1,"ap":1,"description":"Use your faster terrestrial form. Either Spirit or Agility at 5 unlocks aquatic, and 10 unlocks flight.","icon":"kit_travel_form"},
       {"id":"thorns","name":"Thorns","school":"Nature","target":"ally","cost":1,"ap":1,"description":"For three rounds, retaliate for caster Spirit when struck in melee.","icon":"kit_thorns"},
       {"id":"wrath","name":"Wrath","school":"Nature","target":"enemy","cost":1,"ap":1,"description":"Ranged Spirit attack for 2 + Spirit Nature damage.","icon":"kit_wrath"},
       {"id":"healing_touch","name":"Healing Touch","school":"Nature","target":"ally","cost":1,"ap":1,"description":"Restore 2 + Spirit Health.","icon":"kit_healing_touch"}

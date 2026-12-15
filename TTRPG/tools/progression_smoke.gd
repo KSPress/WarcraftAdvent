@@ -10,16 +10,33 @@ func run() -> void:
 	var hub := (load("res://hub.tscn") as PackedScene).instantiate()
 	root.add_child(hub)
 	var book: Chronicle = hub.book
+	book.party.clear()
 	var job: Array = book.origins.classes.filter(func(entry: Array) -> bool: return entry[0] == "Primalist")[0]
 	var stats := {"Strength": 1, "Spirit": 2, "Intellect": 1, "Agility": 0}
 	await book.create_hero("Runa", "Alliance", book.origins.Alliance[0], job, stats, "9", [], "", "female", [], {"kit": 0})
 	var actor := book.hero()
 	verify(actor.known_abilities == ["lightning_bolt", "healing_wave"], "Only two Primalist spells belong in the starting book")
 	verify(not Kit.change_specialization(book, actor, "Elemental"), "Starting stats must not unlock specialization")
-	actor.stats[actor.primary] += 4
-	verify(not Kit.change_specialization(book, actor, "Elemental"), "Four earned points must leave specialization locked")
+	actor.stats[actor.primary] += 1
+	verify(not Kit.change_specialization(book, actor, "Elemental"), "Four combined points must leave specialization locked")
 	actor.stats[actor.secondary] += 1
-	verify(Kit.change_specialization(book, actor, "Elemental"), "Five earned points across the class stats must unlock specialization")
+	verify(Kit.change_specialization(book, actor, "Elemental"), "Five combined points across the class stats must unlock specialization")
+	verify(book.ability_ready(actor, "flame_shock"), "Choosing a specialty grants its keystone")
+	for role in book.origins.classes:
+		var groups: Dictionary = book.class_kits[role[0]]
+		verify(groups.size() == 4, "Each class needs three lanes and General")
+		var seen := {}
+		for lane in groups:
+			verify(groups[lane].size() == (5 if lane == "Shared" else 10), "Unexpected capacity for " + lane)
+			for entry in groups[lane]:
+				verify(not seen.has(entry.id), "Duplicate ability " + entry.id)
+				seen[entry.id] = true
+	for ancestry in [6, 12]:
+		for power in [0, 10]:
+			var scores := {"Strength":power,"Spirit":10,"Agility":5,"Intellect":10-power}
+			verify(book.starting_health(scores, ancestry) == ancestry + 25 + power, "Wrong racial HP")
+	verify(book.ability_lock(actor, "lightning_shield") == "" and book.ability_lock(actor, "earth_shock") != "", "Ordinary training crosses lanes, keystones stay exclusive")
+	verify(book.ability_lock(actor, "thunderstorm") != "", "Capstone must wait for mastery")
 	var shields: int = pack_index(actor, "2362")
 	verify(shields >= 0 and not book.equip(shields, "gear1") and book.equip(shields, "off"), "A starter shield must fit only the off hand")
 	verify(book.armor_pool(actor).formula == "d6", "An off-hand shield must provide its normal armor reduction")
@@ -27,6 +44,7 @@ func run() -> void:
 	book.migrate_loadout(actor)
 	verify(actor.equip.get("off") == "2362" and not actor.equip.has("gear2"), "Legacy flexible shields must migrate without duplicating")
 	var npc: Dictionary = book.zone_data("9").npcs.filter(func(entry: Dictionary) -> bool: return book.trainer_for(actor, entry))[0]
+	verify(book.training_problem(actor, "thunderstorm", npc, "9").contains("15"), "Trainer must enforce mastery")
 	var price := book.ability_cost(actor, "earthbind")
 	verify(price > 0, "Use the local trainer’s spell price")
 	actor.coin = price - 1
@@ -34,6 +52,26 @@ func run() -> void:
 	actor.coin = price + 70
 	verify(not book.learn_ability("earthbind", npc, "12") and book.learn_ability("earthbind", npc, "9"), "Only the current region’s trainer may teach")
 	verify(actor.coin == 70 and not book.learn_ability("earthbind", npc, "9") and actor.coin == 70, "Training must be paid once")
+	verify(not book.ability_ready(actor, "earthbind") and not book.toggle_prepared(actor, "earthbind"), "Buying must not grant an active slot")
+	await hub.tabletop.rest(actor)
+	verify(book.toggle_prepared(actor, "earthbind") and book.ability_ready(actor, "earthbind"), "Rest unlocks preparation")
+	actor.preparing = false
+	var copy := actor.duplicate(true)
+	copy.stats = {"Strength":10, "Spirit":5, "Intellect":5, "Agility":5}
+	verify(book.class_capacity(copy) == 15 and book.ability_lock(copy, "thunderstorm").is_empty(), "15 combined grants mastery")
+	copy.stats.Spirit = 10
+	verify(book.class_capacity(copy) == 15, "Capacity stays at 15")
+	copy.milestones = 2
+	copy.stats.Spirit = 5
+	verify(not book.can_train(copy,"Agility"), "Cannot exceed 25")
+	copy.stats.Agility = 2
+	copy.last_stat = "Spirit"
+	verify(not book.can_train(copy,"Spirit") and not book.can_train(copy,"Strength") and book.can_train(copy,"Agility"), "Alternate attributes up to ten")
+	copy.equip = {"gear1":"718","gear6":"718"}
+	copy.bag = []
+	book.migrate_loadout(copy)
+	verify(copy.equip.size() == 1 and copy.bag.size() == 1, "Return duplicate gear to the backpack")
+	verify(not book.duplicate_category({"gear1":"718"}, {"type":11}, "gear2"), "Rings may repeat")
 	var stone: Dictionary = book.class_kits.Primalist.Elemental[1]
 	verify((await Kit.cast(book, actor, stone, [actor])).contains("trainer"), "Unlearned abilities must be unusable")
 

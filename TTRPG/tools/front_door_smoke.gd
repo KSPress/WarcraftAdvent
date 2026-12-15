@@ -107,7 +107,7 @@ func run() -> void:
 	verify_backdrop(hub, "darkspear")
 	hub.choose_race(book.origins.Horde[0])
 	hub.choose_class(book.origins.classes[0])
-	hub.scores.Strength = 3
+	hub.scores.Strength = 4
 	await settle()
 	var crest := hub.find_child("MedallionCrest", true, false) as TextureRect
 	var cropped := crest.texture as AtlasTexture
@@ -134,8 +134,8 @@ func run() -> void:
 	var first := book.hero()
 	verify(first.actor_notes == "A smith from the Valley of Trials." and first.references == [photo]
 		and book.character_zone(first) == "363", "A created character must keep their backstory, photo, and starting zone")
-	verify(first.racial_skill == "Athletics" and book.effective_stat(first, "Athletics") == book.effective_stat(first, "Strength") + 1,
-		"Ancestry training must add one to that skill check only")
+	verify(first.racial_skill == "Athletics" and book.effective_stat(first, "Athletics") == book.effective_stat(first, "Strength") and hub.tabletop.proficient(first, "Athletics"),
+		"Ancestry training grants proficiency without adding a point")
 	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
 		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
 	(await book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],

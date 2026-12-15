@@ -7,16 +7,16 @@ const Equipment = preload("res://scripts/equipment_rules.gd")
 const Exchange = preload("res://scripts/four_exchange.gd")
 const CATEGORIES = ["All"] + Rules.CATEGORIES
 const RULEBOOK = {
-	"Creation and advancement": ["Start with three free points and a racial point. Most stats cap at 10. Advance toward 40 total points to meet advanced equipment requirements.",
+	"Creation and advancement": ["Allocate four points plus one racial point. The GM can award up to 20 more, usually one or two per session. Stop at 10 per attribute and 25 total. Health equals your racial die maximum plus all attributes plus Strength again.",
 		"Spend milestone points on different stats in succession. Backgrounds provide proficiencies, a gear kit, and a silver roll. Humans can choose a second background.",
-		"A signature skill grants advantage once per rest. Ordinary checks use d20 plus one stat without a separate proficiency bonus."],
+		"Roll twice and keep the higher die for a proficient skill. A signature skill grants advantage once per rest. Ordinary checks use d20 plus one stat without a separate proficiency bonus."],
 	"Combat": ["The weapon dice are the attack. Roll each weapon die again whenever it lands on its maximum. A critical bypasses dodge and armor. Only heroic or named combatants can crit; resolve minions individually.",
 		"Defend using armor or dodge, once per hit. Armor sums the reduction dice from all equipped pieces. Dodge succeeds when your d20 lands within incoming damage ± Agility, bounded by 1 and 20.",
 		"Melee is adjacent. A thrown melee weapon uses its own dice and must be retrieved. Compare short, medium, and long ranged weapons as the encounter calls for them."],
-	"Turns and recovery": ["A combatant usually gets two actions. A downed combatant has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures mark the character as fallen. The table decides what happens next. A hit while down counts as a failure.",
+	"Turns and recovery": ["Heroes normally have three action points. A downed combatant has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures mark the character as fallen. The table decides what happens next. A hit while down counts as a failure.",
 		"A rest heals with your racial die and resets signature use. Full treatment is a dedicated healing tool.",
 		"The opener rolls Agility if one side initiates; that side acts first. When both sides square off, everyone rolls. Companions follow their handlers."],
-	"Training and inventory": ["Personal skills are gated by their stat tiers. At an expert, train for 100 silver per tier. Descriptions resolve range and dice formulas using your current stat.",
+	"Training and inventory": ["Train with a class trainer for the listed price. Add both class attributes to find your capacity, up to 15. At 5 choose a specialization and gain its keystone. Ordinary techniques are open across lanes. At 15 train your exclusive capstone. After a Rest, prepare learned techniques in your Spellbook and confirm your choices. Wear five different gear categories. Rings may repeat. A two-handed weapon uses both hands unless Titan’s Grip is prepared.",
 		"The backpack has sixteen slots. Equip up to four bags to add their listed slots. Each item stack takes one slot. Transfer gear only when the recipient can carry it.",
 		"Damage types are Physical, Arcane, Storm, and Frost. Apply situational effects and weaknesses at the table."],
 
@@ -38,7 +38,7 @@ var source := 1
 var catalog_group := "All item groups"
 var catalog_type := "All subtypes"
 var gate_filter := "Any requirement"
-var point_limit := 50
+var point_limit := 25
 var library_page := 0
 var selected_id := ""
 var editing := false
@@ -189,6 +189,7 @@ func sheet(parent: VBoxContainer) -> void:
 	ui.picture(title, "", Vector2(52, 52)).texture = ui.race_badge(ui.portrait_path(guise.get("portrait", actor.portrait), guise.get("gender", actor.get("gender", "male"))))
 	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
 	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], Kit.movement(actor)])
+	ui.text(character, "%s  ·  %d / 25 attributes  ·  %d / 15 mastery" % [actor.faction, Equipment.total_points(actor), mini(15, book.class_stat_total(actor))], 14, ui.SOFT)
 	ui.class_status(character, actor)
 	if book.table_mode:
 		var conditions: HFlowContainer = ui.flow(character, 4)
@@ -201,6 +202,7 @@ func sheet(parent: VBoxContainer) -> void:
 		names.append(member.name)
 	ui.select_option(character, names, book.active, select_actor)
 	health(character, actor)
+	ui.shortcuts(character, actor)
 	checks(character, actor)
 	racial_actions(character, actor)
 	defenses(character, actor)
@@ -237,7 +239,7 @@ func health(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.action(line, "− HP", adjust_actor.bind(actor, -1))
 	ui.action(line, "+ HP", adjust_actor.bind(actor, 1))
 	ui.dice_action(line, "Rest d%d" % actor.healing_die, rest.bind(actor), true).disabled = actor.healing_die < 2 or actor.door.failures >= 3 or not book.encounter.is_empty()
-	ui.dice_action(line, "Long rest", rest.bind(actor, true)).disabled = actor.healing_die < 2 or actor.door.failures >= 3 or not book.encounter.is_empty()
+
 	ui.action(line, "Full treatment", adjust_actor.bind(actor, max_health)).disabled = actor.door.failures >= 3
 	var hp := ProgressBar.new()
 	hp.max_value = maxi(1, max_health)
@@ -270,11 +272,12 @@ func adjust_actor(actor: Dictionary, amount: int) -> void:
 	book.save()
 	refresh()
 
-func rest(actor: Dictionary, long_rest: bool = false) -> void:
+func rest(actor: Dictionary) -> void:
 	if not book.encounter.is_empty():
 		return
 	var result := (await Kit.rest(book, actor))
-	Racials.reset(book, actor, "long" if long_rest else "rest")
+	Racials.reset(book, actor, "rest")
+	actor.preparing = true
 	Racials.state(actor).erase("last_check")
 	for id in ["racial_stone", "racial_darkflight", "racial_fury"]:
 		Kit.active(actor).erase(id)
@@ -282,7 +285,7 @@ func rest(actor: Dictionary, long_rest: bool = false) -> void:
 	var before := int(actor.hp)
 	Rules.adjust_hp(actor, result, book.max_health(actor))
 	actor.signature_used = false
-	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Long rest" if long_rest else "Rest", result, int(actor.hp) - before])
+	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Rest · Prepare abilities in the Spellbook", result, int(actor.hp) - before])
 
 func death_roll(actor: Dictionary) -> void:
 	if actor.door.failures >= 3:
@@ -310,10 +313,10 @@ func checks(parent: VBoxContainer, actor: Dictionary) -> void:
 	var checks_row: HFlowContainer = ui.flow(parent, 5)
 	for stat: String in Rules.STATS:
 		ui.dice_action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
-	ui.dice_action(checks_row, "Arcana %+d" % book.effective_stat(actor, "Arcana"), stat_roll.bind(actor, "Arcana")).tooltip_text = "Intellect plus equipped Arcana bonuses"
-	var trained := str(actor.get("racial_skill", ""))
-	if trained != "Arcana" and Rules.SKILL_STATS.has(trained):
-		ui.dice_action(checks_row, "%s %+d" % [trained, book.effective_stat(actor, trained)], stat_roll.bind(actor, trained)).tooltip_text = "Includes +1 ancestry training"
+	for skill: String in Rules.SKILL_STATS:
+		if proficient(actor, skill) or skill == "Arcana":
+			var suffix := " · Adv" if proficient(actor, skill) else ""
+			ui.dice_action(checks_row, "%s %+d%s" % [skill, book.effective_stat(actor, skill), suffix], stat_roll.bind(actor, skill))
 	ui.dice_action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
 	var dice: HFlowContainer = ui.flow(parent, 4)
 	for die: int in Rules.DICE:
@@ -341,6 +344,7 @@ func racial_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 		var error := Racials.problem(book, actor, ability)
 		var button: Button = ui.action(card, "Use " + str(ability[1]) if error.is_empty() else error, racial_picker.bind(actor, ability), true)
 		button.disabled = not error.is_empty()
+		ui.pin_button(card, actor, "race:" + str(ability[0]))
 	if book.encounter.is_empty() and Kit.active(actor).keys().any(func(id: String) -> bool: return id in ["racial_stone", "racial_darkflight", "racial_fury"]):
 		ui.dice_action(parent, "Advance 30 seconds", advance_racial_time)
 
@@ -421,9 +425,21 @@ func resolve_racial(actor: Dictionary, ability: Array, choice: String, targets: 
 	book.notice = await Racials.use_ability(book, actor, ability, choice, targets)
 	refresh()
 
+func proficient(actor: Dictionary, skill: String) -> bool:
+	if not Rules.SKILL_STATS.has(skill):
+		return false
+	if actor.get("racial_skill", "") == skill:
+		return true
+	for origin in actor.backgrounds:
+		if skill.to_lower() in str(origin.get("proficiency", "")).to_lower().split(" and "):
+			return true
+	return false
+
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
 	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, Rules.SKILL_STATS.get(stat, stat))
 	var selected := Kit.roll_mode_for(actor, stat if label.is_empty() else label, roll_mode if mode < 0 else mode)
+	if selected == 0 and proficient(actor, stat):
+		selected = 1
 	var actual_mode: int = book.rules.mode_override if book.rules.mode_override >= 0 else selected
 	var result: Dictionary = await book.rules.check(modifier, selected)
 	Racials.remember_check(actor, stat if label.is_empty() else label, modifier, actual_mode, result)
@@ -606,6 +622,7 @@ func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 		var details: Dictionary = book.items.get(id, {})
 		if int(details.get("damage", 0)) > 0:
 			var action_row: HFlowContainer = ui.flow(parent, 5)
+			ui.text(action_row, "d%d" % book.item_dice(details, actor).x, 16, ui.GOLD)
 			if Kit.resource_max(actor) > 0 and (int(details.get("type", 0)) in [13, 17, 21, 22] or actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]):
 				ui.dice_action(action_row, details.name, ui.class_weapon_picker.bind(actor, details))
 			else:
@@ -712,12 +729,14 @@ func backgrounds(parent: VBoxContainer, actor: Dictionary) -> void:
 
 func progression(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Advancement & purse", 23, ui.GOLD, true)
+	if actor.has("legacy_stats"):
+		ui.text(parent, "Before the 25-point revision · " + str(actor.legacy_stats), 14, ui.SOFT)
 	ui.text(parent, "%d unspent milestones   ·   %s" % [actor.milestones, book.coin_text(actor.coin)], 15, ui.SOFT)
 	var line: HFlowContainer = ui.flow(parent, 5)
 	if book.table_mode:
 		ui.action(line, "Award milestone", func() -> void:
 			book.grant_milestone()
-			refresh(), true)
+			refresh(), true).disabled = Equipment.total_points(actor) + int(actor.milestones) >= 25
 	for stat: String in Rules.STATS:
 		var button: Button = ui.action(line, "+1 " + stat, func() -> void:
 			book.train(stat)
@@ -875,7 +894,7 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 		ui.text(conditions, "Maximum required points", 14, ui.SOFT)
 		var limit := SpinBox.new()
 		limit.min_value = 0
-		limit.max_value = 50
+		limit.max_value = 25
 		limit.value = point_limit
 		limit.custom_minimum_size.x = 76
 		conditions.add_child(limit)
