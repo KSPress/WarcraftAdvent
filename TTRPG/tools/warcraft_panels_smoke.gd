@@ -81,6 +81,10 @@ func run() -> void:
 	var first: String = actor.bag[0].id
 	hub.scroll.scroll_vertical = int(center("BagCell0").y - 260)
 	await settle()
+	hub.select_stack(0)
+	await settle()
+	var caption: Label = hub.find_children("*","Label",true,false).filter(func(node): return node.text == book.items[first].name)[0]
+	verify(absf(caption.global_position.y - center("BagTab0").y) < 100, "Wide item details must line up with the backpack")
 	var at := center("BagCell0")
 	var end := center("BagCell7")
 	pointer(at, true, MOUSE_BUTTON_RIGHT)

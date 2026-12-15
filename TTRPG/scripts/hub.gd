@@ -2204,7 +2204,10 @@ func inventory(parent: VBoxContainer) -> void:
 	bag_panel(wood(split[0]), member)
 	if wide and selected_stack >= 0:
 		var spacer := Control.new()
-		spacer.custom_minimum_size.y = outfit.get_parent().get_combined_minimum_size().y
+		var frame: Control = outfit.get_parent()
+		frame.resized.connect(func() -> void:
+			if is_instance_valid(spacer):
+				spacer.custom_minimum_size.y = frame.size.y)
 		split[1].add_child(spacer)
 	var info := paper(split[1])
 	if wide and selected_stack < 0 and selected_slot.is_empty():
