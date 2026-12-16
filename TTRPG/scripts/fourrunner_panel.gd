@@ -97,16 +97,17 @@ func select_page(which: String) -> void:
 	refresh(false)
 
 func render(parent: VBoxContainer) -> void:
-	var header: VBoxContainer = ui.wood(parent, 12)
-	ui.heading(header, "FourRunner")
-	var nav: HFlowContainer = ui.flow(header, 5)
-	for section in ["Sheet", "Roster", "Rules", "Archive"]:
-		ui.action(nav, section, select_page.bind(section), page == section)
+	if page != "Sheet" and not book.hero().is_empty():
+		ui.action(parent, "Back to character", ui.go.bind("Party"))
 	match page:
 		"Roster": roster(parent)
 		"Rules": rulebook(parent)
 		"Archive": archive(parent)
-		_: sheet(parent)
+		_:
+			if book.hero().get("kind","") == "Hero":
+				ui.action(parent, "Open character", ui.go.bind("Party"))
+			else:
+				companion_sheet(parent)
 
 func roster(parent: VBoxContainer) -> void:
 	var regions: Array = ui.half(parent)
@@ -174,7 +175,7 @@ func confirm(prompt: String, done: Callable) -> void:
 	ui.add_child(box)
 	box.popup_centered(Vector2i(mini(int(ui.size.x) - 28, 465), 130))
 
-func sheet(parent: VBoxContainer) -> void:
+func companion_sheet(parent: VBoxContainer) -> void:
 	var actor: Dictionary = book.hero()
 	if actor.is_empty():
 		ui.action(ui.wood(parent), "Create a hero", ui.begin_creation, true)
@@ -206,15 +207,7 @@ func sheet(parent: VBoxContainer) -> void:
 	var equipped: VBoxContainer = ui.wood(sides[0])
 	equipped_actions(equipped, actor)
 	var details: VBoxContainer = ui.wood(sides[1])
-	ui.text(details, "Identity & signature", 25, ui.GOLD, true)
-	entry(details, "Name", actor, "name")
-	if Racials.entries(book, actor.race).is_empty():
-		ui.text(details, actor.feature, 14, ui.SOFT)
-	entry(details, "Signature skill", actor, "signature")
-	entry(details, "Signature notes", actor, "signature_notes")
-	ui.dice_action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
-	backgrounds(details, actor)
-	notes_field(details, "Backstory & character notes", actor, "actor_notes")
+	identity_fields(details, actor)
 	var training: VBoxContainer = ui.wood(sides[1])
 	progression(training, actor)
 	if actor.kind != "Hero" and ui.book.table_mode:
@@ -230,6 +223,16 @@ func sheet(parent: VBoxContainer) -> void:
 			actor.rested = false
 			book.save()
 			ui.go("Spells"))
+
+func identity_fields(details: VBoxContainer, actor: Dictionary) -> void:
+	entry(details, "Name", actor, "name")
+	if Racials.entries(book, actor.race).is_empty():
+		ui.text(details, actor.feature, 14, ui.SOFT)
+	entry(details, "Signature skill", actor, "signature")
+	entry(details, "Signature notes", actor, "signature_notes")
+	ui.dice_action(details, "Roll signature with advantage", signature_roll.bind(actor), true).disabled = actor.signature_used
+	backgrounds(details, actor)
+	notes_field(details, "Backstory & character notes", actor, "actor_notes")
 
 func toggle_condition(actor: Dictionary, condition: String) -> void:
 	if not Kit.active(actor).erase(condition):
@@ -295,7 +298,7 @@ func rest(actor: Dictionary) -> void:
 	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Rest", result, int(actor.hp) - before], {"icon":"Rest Icon","owner":actor.identity})
 
 func death_roll(actor: Dictionary) -> void:
-	if actor.door.failures >= 3:
+	if not actor.door.active or actor.door.failures >= 3:
 		return
 	if not book.encounter.is_empty():
 		if book.turn_actor().get("identity", "") != actor.identity or int(book.encounter.spent) > 0:

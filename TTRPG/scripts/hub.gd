@@ -263,10 +263,10 @@ func game_menu() -> void:
 	panel.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	heading(panel, "Game Menu")
 	action(panel, "Return to game", popup.hide, true)
-	for entry in [["Settings", "Settings"], ["Game Rules", "Rules"], ["Party", "Roster"], ["Online", "Online"], ["Characters", "Characters"], ["Main Menu", "Tavern"]]:
+	for entry in [["Settings", "Settings"], ["Game Rules", "Rules"], ["Party", "Roster"], ["Archive", "Archive"], ["Online", "Online"], ["Characters", "Characters"], ["Main Menu", "Tavern"]]:
 		action(panel, entry[0], func() -> void:
 			popup.hide()
-			if entry[1] in ["Rules", "Roster"]:
+			if entry[1] in ["Rules", "Roster", "Archive"]:
 				go("Party")
 				tabletop.select_page(entry[1])
 			else:
@@ -344,7 +344,7 @@ func _build() -> void:
 	root = column(layout, 7)
 	if not foyer:
 		make_header()
-		if panes.detailed and tab in ["Party","Spells","Atlas","Pack"]:
+		if panes.detailed and tab in ["Spells","Atlas","Pack"]:
 			action(root,"Return to "+str({"Party":"character","Pack":"inventory","Atlas":"map","Spells":"spellbook"}[tab]),go.bind("Journal" if tab=="Atlas" else tab))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

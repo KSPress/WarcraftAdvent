@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Author in portrait units. Wide screens place the two halves side by side.
+const Rules = preload("res://scripts/four_rules.gd")
 const Kit = preload("res://scripts/class_kit.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
@@ -16,6 +17,7 @@ var right
 var wide
 var crest
 var detailed := false
+var reopen := Callable()
 var page := 0
 var query := ""
 var filter := false
@@ -24,6 +26,7 @@ var raw := {}
 var cache := {}
 
 func reset():
+	reopen = Callable()
 	detailed = false
 	page = 0
 	query = ""
@@ -179,7 +182,7 @@ func build(host,bg):
 	ui = host
 	book = ui.book
 	hero = book.hero()
-	if detailed or hero.is_empty() or hero.get("kind","") != "Hero": return false
+	if (detailed and ui.tab!="Party") or hero.is_empty() or hero.get("kind","") != "Hero": return false
 	match ui.tab:
 		"Party":
 			if ui.tabletop.page != "Sheet": return false
@@ -205,6 +208,10 @@ func build(host,bg):
 		"Spells": spells()
 		"Atlas": zone()
 	dock()
+	if reopen.is_valid() and ui.tab=="Party":
+		var show_again = reopen
+		reopen = Callable()
+		show_again.call()
 	if book.notice != "" and not (ui.tab=="Party" and ui.dice_tray.visible):
 		var note = frame(panel,(dim.x-650)/2,dim.y-448 if ui.tab=="Party" and not wide else 369 if ui.tab=="Party" else dim.y-246,650,67)
 		label(note,book.notice,12,4,626,56,23,GOLD)
@@ -299,7 +306,7 @@ func portrait(p,x,y,w,h,editing=false):
 		var scale = hero.get("portrait_magnification",{}).get(str(ui.reference_page),1.0)
 		photo.material.set_shader_parameter("zoom",photo.material.get_shader_parameter("zoom")/scale)
 	if editing: return photo
-	bind_gesture(button(p,"Open full details",x,y,w,h,Callable()),details,portrait_editor)
+	bind_gesture(button(p,"Character profile · Hold to edit portrait",x,y,w,h,Callable()),profile,portrait_editor)
 
 
 func character():
@@ -332,7 +339,10 @@ func character():
 		meter(y,ink,value,limit,key)
 		pic(left,key+" Icon" if raw.has(key.to_lower()+" icon") else crest,203,y-14,74,74)
 		label(left,"%d / %d"%[value,limit] if limit>0 else "-",592,y-3,124,56,37,ink,true)
-		button(left,key+" & conditions",206,y-8,505,59,details)
+		var edit = vitals.bind(i==1)
+		var hit = button(left,"Adjust "+key,197,y-11,514,65,Callable())
+		hit.name = "HealthControl" if i==1 else "ResourceControl"
+		bind_gesture(hit,edit,edit)
 	label(left,hero.race,208,218,157,50,34,Color("#66caff"),true)
 	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,PURPLE,true)
 	pic(left,"Rest Icon",604,210,86,60)
@@ -553,7 +563,7 @@ func fill_book(grid,spells_in_lane):
 		bind_gesture(button(grid,spell.name,x,y,w,h,Callable()),spell_info.bind(spell),assign.bind("spell:"+str(spell.id)))
 	if pool.is_empty(): label(grid,"No matching abilities",0,0,grid.size.x,100,26,INK)
 	var y = grid.size.y+32
-	tab(grid,"Skills & details",0,y,205,53,open_sheet)
+	tab(grid,"Character",0,y,205,53,ui.go.bind("Party"))
 	label(grid,"%d / %d"%[page+1,pages],203,y,grid.size.x-353,56,24,INK)
 	for i in range(2):
 		var b = tab(grid,"‹" if i==0 else "›",grid.size.x-142+i*72,y,64,55,change_page.bind(-1 if i==0 else 1,grid,spells_in_lane))
@@ -687,9 +697,6 @@ var totals = {}
 var modal
 var track_owner = ""
 
-func open_sheet():
-	ui.go("Party")
-	detailed = true
 
 func meter(y,ink,value,limit,key):
 	var cells = []
@@ -881,7 +888,7 @@ func explain(kind):
 		var agi = book.effective_stat(hero,"Agility")
 		var band = Racials.dodge_window(hero,agi,t.incoming)
 		lines = ["Drag the track to the incoming damage (%d)."%t.incoming,"Agility extends the window %d on either side."%agi,"Roll a d20 inside the teal range (%d to %d) to dodge."%[band.x,band.y],"Critical hits bypass Dodge. Tap the boot to preview."]
-		tab(p,"Resolve damage",177,458,366,74,open_sheet)
+		tab(p,"Resolve damage",177,458,366,74,character_fields.bind("Resolve damage"))
 	var list = scrolling(p,42,231,636,385 if armor else 216)
 	for i in range(lines.size()): label(list,lines[i],0,49*i,602,49,28,GOLD if i==0 else Color.WHITE)
 	list.custom_minimum_size.y = 49*lines.size()
@@ -1323,4 +1330,117 @@ func adjust_stat(stat,delta):
 	dismiss()
 	ui.refresh()
 	skills.call_deferred(stat)
+
+
+# Keep the sheet behind each editor. Rebuild the meters from the saved actor
+# after an edit, then restore only the editor that initiated it.
+func adjust_vital(health,delta):
+	if health:
+		Rules.adjust_hp(hero,delta,book.max_health(hero))
+	else:
+		Kit.adjust_resource(hero,delta)
+	book.save()
+	reopen = vitals.bind(health)
+	ui.refresh()
+
+func mark_condition(key):
+	reopen = vitals.bind(true)
+	ui.tabletop.toggle_condition(hero,key)
+
+func vitals(health):
+	var key = "Health" if health else Kit.resource(hero)
+	var value = int(hero.hp) if health else int(Kit.state(hero).pool)
+	var limit = book.max_health(hero) if health else Kit.resource_max(hero)
+	var fallen = health and hero.door.failures>=3
+	var color = Color("#98e958") if health else Color("#59d5ff")
+	var p = overlay(904 if health else 438,key if limit else "Class resource")
+	p.name = "HealthEditor" if health else "ResourceEditor"
+	var icon = key+" Icon" if raw.has(key.to_lower()+" icon") else crest
+	pic(p,icon,52,25,88,88)
+	label(p,hero.name,132,84,456,48,29,GOLD)
+	if limit<=0:
+		label(p,"This class has no tracked resource.",40,163,640,77,32)
+		tab(p,"Done",207,293,306,83,dismiss)
+		return
+	var minus = tab(p,"−",60,151,120,102,adjust_vital.bind(health,-1))
+	var plus = tab(p,"+",540,151,120,102,adjust_vital.bind(health,1))
+	minus.disabled = fallen or (not health and value<=0)
+	plus.disabled = fallen or value>=limit
+	label(p,"%d / %d"%[value,limit],182,142,356,112,65,color,true)
+	frame(p,62,273,596,35,"slot",6,Color("#151019"))
+	if value>0:
+		var bar = GradientTexture2D.new()
+		bar.gradient = Gradient.new()
+		bar.gradient.colors = PackedColorArray([color.darkened(.51),color,color.darkened(.35)])
+		bar.fill_to = Vector2.DOWN
+		var fill = pic(p,bar,70,280,580*clampf(float(value)/limit,0,1),21)
+		fill.stretch_mode = TextureRect.STRETCH_SCALE
+	if not health:
+		tab(p,"Empty",64,333,180,72,adjust_vital.bind(false,-value))
+		tab(p,"Refill",270,333,180,72,adjust_vital.bind(false,limit))
+		tab(p,"Done",476,333,180,72,dismiss,true)
+		return
+	if book.table_mode:
+		for i in range(3):
+			var condition = ["poison","bleeding","curse"][i]
+			tab(p,condition.capitalize(),45+i*213,337,204,74,mark_condition.bind(condition),Kit.active(hero).has(condition))
+	else:
+		label(p,"Use + or − to adjust your health.",45,337,630,74,29,GOLD)
+	var down = frame(p,34,442,652,422,"slot",12,Color("#27151b"))
+	label(down,"Death’s Door",32,14,588,69,43,GOLD,true)
+	for i in range(2):
+		var count = hero.door.successes if i==0 else hero.door.failures
+		var ink = Color("#98e958") if i==0 else Color("#ff7976")
+		var y = 94+76*i
+		label(down,"Successes" if i==0 else "Failures",25,y,265,62,33,ink)
+		for j in range(3):
+			var pip = frame(down,337+j*88,y,59,59,"slot",7,ink.darkened(.35) if j<count else Color("#100b12"))
+			if j<count: label(pip,"+" if i==0 else "X",0,0,59,59,34)
+	var hint = "At 0 HP, roll a d20. An 11 or higher succeeds."
+	if fallen: hint = "Fallen · Resume play to return at 1 HP."
+	elif hero.door.active: hint = "Three successes stabilize you. Damage adds a failure."
+	label(down,hint,18,246,616,56,26,GOLD)
+	var t = ui.tabletop
+	if fallen:
+		tab(down,"Resume play",136,314,380,78,t.resume_fallen.bind(hero),true)
+	elif hero.door.active:
+		tab(down,"Roll save",36,314,280,78,roll_save,true)
+		tab(down,"Stabilize",337,314,280,78,t.stabilize.bind(hero))
+	else:
+		tab(down,"Resolve damage",36,314,313,78,character_fields.bind("Resolve damage"))
+		tab(down,"Full heal",365,314,250,78,adjust_vital.bind(true,limit))
+
+func roll_save():
+	if not hero.door.active or hero.door.failures>=3 or ui.dice_action_active: return
+	dismiss()
+	await ui.run_dice_action(ui.tabletop.death_roll.bind(hero),0)
+
+func profile():
+	if ui.tab!="Party":
+		ui.go("Party")
+		return
+	var p = overlay(670,hero.name)
+	var t = ui.tabletop
+	for i in range(4):
+		var section = ["Identity & notes","Advancement & purse","Equipment actions","Resolve damage"][i]
+		tab(p,section,59,108+i*97,602,80,character_fields.bind(section))
+	tab(p,"Initiative",59,505,190,92,ui.run_dice_action.bind(t.stat_roll.bind(hero,"Agility","Initiative")))
+	tab(p,"Next round",264,505,190,92,ui.run_dice_action.bind(t.advance_round.bind(hero)))
+	tab(p,"New combat",469,505,192,92,t.new_combat.bind(hero))
+
+func character_fields(section):
+	var p = overlay(976,section)
+	var scroll = place(p,ScrollContainer.new(),58,117,400,534)
+	scroll.scale = Vector2.ONE*1.51
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	var body = ui.column(scroll,10)
+	var t = ui.tabletop
+	match section:
+		"Identity & notes": t.identity_fields(body,hero)
+		"Advancement & purse": t.progression(body,hero)
+		"Equipment actions": t.equipped_actions(body,hero)
+		"Resolve damage": t.defenses(body,hero)
+	ui.allow_content_drag(body)
 
