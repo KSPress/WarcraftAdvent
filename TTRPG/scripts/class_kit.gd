@@ -447,7 +447,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 	var group: String = book.ability_group(actor, str(spell.id))
 	if not group.is_empty() and not book.ability_ready(actor, str(spell.id)):
 		return "Learn this ability from a class trainer first." if not book.ability_known(actor, spell.id) else "Prepare this ability after a Rest."
-	if actor.get("preparing", false):
+	if not group.is_empty() and not book.can_cast_prepared(actor, str(spell.id)):
 		return "Finish preparing in the Spellbook first."
 	if spell.has("profile"):
 		return await cast_technique(book, actor, spell, chosen)

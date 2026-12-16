@@ -1,0 +1,92 @@
+extends SceneTree
+
+var hub
+var failed := false
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok, message):
+	if not ok:
+		failed = true
+		push_error(message)
+
+func settle():
+	for i in range(4): await process_frame
+
+func has_button(title):
+	for b in hub.surface.find_children("*","Button",true,false):
+		if b.accessibility_name==title: return true
+	return false
+
+func run():
+	root.size = Vector2i(390,844)
+	hub = preload("res://hub.tscn").instantiate()
+	root.add_child(hub)
+	var book = hub.book
+	book.party.clear()
+	for job in book.class_kits:
+		var groups = book.spellbook_groups({"class":job})
+		check(groups.Shared.is_empty(),"General contains class spells")
+		for spell in book.class_kits[job].Shared:
+			var count = 0
+			for lane in groups:
+				if spell in groups[lane]: count+=1
+			check(count==1 and book.ability_tier({"class":job},spell.id)==0,job+" "+spell.name)
+	check(book.spellbook_groups({"class":"Mage"}).Fire[0].id=="fireball","Fireball tab")
+	var race = book.origins.Alliance.filter(func(r): return r[0]=="Dwarf")[0]
+	await book.create_hero("Test","Alliance",race,book.origins.classes[0],{"Strength":3,"Agility":2,"Spirit":0,"Intellect":0},"9")
+	var hero = book.hero()
+	book.rules.throw_faces = func(side,n):
+		var rolls = []
+		rolls.resize(n)
+		rolls.fill(side-1)
+		return rolls
+	hero.preparing = true
+	hero.shortcuts = ["spell:charge"]
+	hub.go("Party")
+	await settle()
+	hub.surface.find_child("Shortcut0",true,false).pressed.emit()
+	await settle()
+	check(book.roll_log.size()>0 and book.roll_log.front().text.contains("Charge"),"Failed to cast Charge while preparing")
+	hub.go("Spells")
+	await settle()
+	check(has_button("Stone Form") and not has_button("Charge"),"General racial list")
+	var field = hub.surface.find_children("*","LineEdit",true,false)[0]
+	field.text_changed.emit("Charge")
+	await settle()
+	check(has_button("Charge"),"Global search from General")
+	hub.panes.choose_lane("Arms")
+	await settle()
+	check(has_button("Charge"),"Charge missing from Arms")
+	field = hub.surface.find_children("*","LineEdit",true,false)[0]
+	field.text_changed.emit("Stone Form")
+	await settle()
+	check(has_button("Stone Form"),"Racial missing from search")
+	hero.equip.bag1="10683"
+	hero.equip.main="25"
+	book.receive(hero.bag,"117",2)
+	hub.go("Pack")
+	hub.backpack_index=1
+	await settle()
+	check(hub.surface.find_child("BagName",true,false).text==book.items["10683"].name,"Bag title")
+	hub.surface.find_child("Equipmentmain",true,false).mouse_entered.emit()
+	await create_timer(.3).timeout
+	check(hub.has_node("ItemDetailsTooltip"),"Equipment hover")
+	hub.bag_input.hide_tooltip_now()
+	var idx = hero.bag.find_custom(func(stack):return stack.id=="117")
+	hub.open_bag_actions(idx,Vector2(100,100))
+	var menu = hub.get_node("BagActions")
+	check(menu.get_item_text(1)=="Mark Active" and not menu.is_item_disabled(1),"Mark Active unavailable")
+	menu.id_pressed.emit(menu.get_item_id(1))
+	menu.hide()
+	await settle()
+	check(is_instance_valid(hub.panes.modal),"Assignment window did not open")
+	hub.panes.set_slot("item:117",14)
+	await settle()
+	check(hero.shortcuts[14]=="item:117" and hero.bar_row==2,"Cannot place in third row")
+	var before = hero.coin
+	check(book.sell_stack_item(idx) and hero.coin==before+18,"25 copper purchase must sell for 18 copper")
+	check(book.vendor_price(book.items["10683"])==26250,"Bag resale")
+	print("Hotbar and spellbook checks ", "failed" if failed else "passed")
+	quit(1 if failed else 0)

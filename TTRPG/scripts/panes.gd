@@ -102,6 +102,14 @@ func square(p,key,cx,cy,side):
 	image.set_meta("square_icon",true)
 	return image
 
+func plus_mark(cell):
+	var center = cell.size/2
+	var arm = roundf(cell.size.x*.15)
+	for half in [Vector2(arm,1.7), Vector2(1.7,arm)]:
+		var line = ColorRect.new()
+		line.color = GOLD
+		place(cell,line,center.x-half.x,center.y-half.y,half.x*2,half.y*2)
+
 func socket(p,x,y,side,key="",inset=6):
 	var cell = frame(p,x,y,side,side,"slot",9,Color("#211713"))
 	cell.set_meta("icon_socket",true)
@@ -406,7 +414,9 @@ func inventory():
 		ui.bag_input.register_equipment(target,slot)
 	frame(right,43,0,634,460,"slot",11)
 	var bag = ui.backpack_index
-	label(right,"Trade an item" if trading else ("Backpack" if bag==0 else "Bag "+str(bag)),133,0,441,55,33)
+	var equipped = {} if bag==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[bag-1],""),{})
+	var title_text = "Backpack" if bag==0 else equipped.get("name","Empty bag slot %d"%bag)
+	label(right,"Trade an item" if trading else title_text,133,0,441,55,33).name = "BagName"
 	for i in range(5):
 		var y = 64+i*73
 		var worn = {} if i==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[i-1],""),{})
@@ -481,7 +491,9 @@ func companion():
 
 func spells():
 	header()
-	var groups = book.class_kits.get(hero["class"],{"Shared":[]})
+	var groups = book.spellbook_groups(hero)
+	for entry in Racials.entries(book,hero.race):
+		groups.Shared.append({"id":entry[0],"name":entry[1],"description":entry[5],"racial":entry})
 	if not groups.has(ui.spell_lane): ui.spell_lane = "Shared"
 	tab(left,"Spellbook",116,99,240,79,ui.go.bind("Spells"),true)
 	tab(left,"Talents",363,99,235,79,details)
@@ -515,12 +527,18 @@ func spells():
 		button(body,pet.name,30,101,w-60,43,details)
 		pet_height = 45
 	var grid = place(body,Control.new(),34,111+pet_height,w-68,height-210-pet_height)
-	var listing = func(): fill_book(grid,groups[ui.spell_lane])
+	var heading = "General" if ui.spell_lane=="Shared" else ui.spell_lane
+	var title = label(body,heading,33,29,w-226,56,36,INK,true)
+	var listing = func():
+		var searching = not query.strip_edges().is_empty()
+		title.text = "Search" if searching else heading
+		var candidates = []
+		for lane in groups:
+			if searching or lane==ui.spell_lane: candidates.append_array(groups[lane])
+		fill_book(grid,candidates)
 	search(p,"Search abilities, keywords",29,y-65,w-83,listing)
 	pic(p,"cog",w-43,y-63,60,53)
 	button(p,"Preparation & class abilities",w-47,y-64,66,59,details)
-	var heading = "General" if ui.spell_lane=="Shared" else ui.spell_lane
-	label(body,heading,33,29,w-226,56,36,INK,true)
 	var resource = Kit.resource(hero)+" "+str(Kit.state(hero).pool)+" / "+str(Kit.resource_max(hero)) if Kit.resource_max(hero)>0 else "Details"
 	if hero.get("preparing",false): resource = "Finish prep"
 	elif hero.get("rested",false): resource = "Prepare"
@@ -542,7 +560,9 @@ func choose_lane(lane):
 
 func fill_book(grid,spells_in_lane):
 	ui.clear_group(grid)
-	var pool = spells_in_lane.filter(func(sp): return query=="" or (sp.name+" "+sp.description).findn(query)>=0)
+	var term = query.strip_edges()
+	var pool = spells_in_lane.filter(func(sp): return term=="" or (sp.name+" "+sp.description).findn(term)>=0)
+	if term!="": pool.sort_custom(func(a,b): return a.name.findn(term)>=0 and b.name.findn(term)<0)
 	var span = (6 if Kit.pet_active(hero) else 9) if wide else 12
 	var pages = maxi(1,ceili(float(pool.size())/span))
 	page = clampi(page,0,pages-1)
@@ -552,15 +572,18 @@ func fill_book(grid,spells_in_lane):
 		var spell = pool[i+page*span]
 		var x = (i%3)*w
 		var y = (i/3)*h
-		var known = book.ability_known(hero,spell.id)
-		var ready = book.ability_ready(hero,spell.id)
-		var icon = socket(grid,x if wide else x+w/2-35,y+(h-66)/2 if wide else y+1,66 if wide else 70,ui.spell_art(hero,spell))
+		var racial = spell.has("racial")
+		var known = racial or book.ability_known(hero,spell.id)
+		var ready = racial or book.ability_ready(hero,spell.id)
+		var path = ui.icon_path(spell.racial[2]) if racial else ui.spell_art(hero,spell)
+		var icon = socket(grid,x if wide else x+w/2-35,y+(h-66)/2 if wide else y+1,66 if wide else 70,path)
 		if not known: icon.modulate = Color("#85818b")
 		if ready: icon.modulate = Color(1.32,1.22,1.1)
-		if Kit.cooling(hero,spell.id): shade(icon.get_node("SlotArt"))
+		var cooling = Racials.state(hero).used.has(spell.id) if racial else Kit.cooling(hero,spell.id)
+		if cooling: shade(icon.get_node("SlotArt"))
 		var area = Rect2(x+73,y,w-77,h) if wide else Rect2(x+3,y+70,w-6,h-70)
 		spell_caption(grid,spell.name,area)
-		bind_gesture(button(grid,spell.name,x,y,w,h,Callable()),spell_info.bind(spell),assign.bind("spell:"+str(spell.id)))
+		bind_gesture(button(grid,spell.name,x,y,w,h,Callable()),spell_info.bind(spell),assign.bind(("race:" if racial else "spell:")+str(spell.id)))
 	if pool.is_empty(): label(grid,"No matching abilities",0,0,grid.size.x,100,26,INK)
 	var y = grid.size.y+32
 	tab(grid,"Character",0,y,205,53,ui.go.bind("Party"))
@@ -603,7 +626,25 @@ func spell_info(spell):
 	popup.add_child(wrap)
 	var body = ui.wood(wrap,14)
 	body.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ui.heading(body,spell.name,ui.spell_lane if ui.spell_lane!="Shared" else "General")
+	if spell.has("racial"):
+		var entry = spell.racial
+		ui.racial_ability_card(body,entry,ui.CREAM,Racials.state(hero).used.has(spell.id))
+		var issue = Racials.problem(book,hero,entry)
+		ui.action(body,"Use ability" if issue=="" else issue,func():
+			popup.hide()
+			use_racial(entry),true).disabled = issue!=""
+		ui.pin_button(body,hero,"race:"+spell.id)
+		body.get_child(-1).pressed.connect(popup.hide)
+	else:
+		class_spell_info(body,popup,spell)
+	ui.action(body,"Close",popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered(Vector2i(minf(460,ui.size.x-28),minf(380,ui.size.y-30)))
+
+func class_spell_info(body,popup,spell):
+	var lane = book.ability_group(hero,spell.id)
+	if lane=="Shared": lane = book.BASIC_LANES[hero["class"]][spell.id]+" · Basic"
+	ui.heading(body,spell.name,lane)
 	ui.text(body,ui.Rules.formula(spell.description,book.effective_stat(hero,hero.primary)),17,ui.CREAM)
 	var reason = book.ability_lock(hero,spell.id)
 	if reason!="": ui.text(body,reason,16,GOLD)
@@ -621,9 +662,6 @@ func spell_info(spell):
 		ui.pin_button(body,hero,"spell:"+spell.id)
 		body.get_child(-1).pressed.connect(popup.hide)
 	else: ui.text(body,"Passive" if spell.school=="Passive" else "Rest to prepare this ability.",17,GOLD)
-	ui.action(body,"Close",popup.hide)
-	popup.popup_hide.connect(popup.queue_free)
-	popup.popup_centered(Vector2i(minf(460,ui.size.x-28),minf(380,ui.size.y-30)))
 
 func zone():
 	header()
@@ -989,8 +1027,8 @@ func assign(key):
 		var y = 224+i/5*109
 		if i%5==0: label(p,1+i/5,28,y,65,96,35,GOLD)
 		var prev = lookup(keys[i])
-		socket(p,x,y,96,prev[1] if prev else "")
-		if not prev: label(p,"+",x,y,96,96,42,GOLD)
+		var slot = socket(p,x,y,96,prev[1] if prev else "")
+		if not prev: plus_mark(slot)
 		var b = button(p,prev[0] if prev else "Place here",x,y,96,96,set_slot.bind(key,i))
 		if keys[i]==key: b.grab_focus()
 		if key.begins_with("spell:") and key not in keys and used>=book.class_capacity(hero) and not keys[i].begins_with("spell:"):
@@ -1040,7 +1078,7 @@ func create_row(clip,index):
 			var code = key.get_slice(":",1)
 			if (key.begins_with("race:") and Racials.state(hero).used.has(code)) or (key.begins_with("spell:") and Kit.cooling(hero,code)):
 				shade(image)
-		else: label(layer,"+",x-32,cy-32,64,64,43,GOLD)
+		else: plus_mark(cell)
 		var b = button(layer,entry[0] if entry else "Open spellbook",x-36,cy-36,72,72,Callable())
 		b.name = "Shortcut"+str(i)
 		bind_gesture(b,entry[2] if entry else ui.go.bind("Spells"),assign.bind(key) if entry else ui.go.bind("Pack"),shift.bind(clip))

@@ -2271,8 +2271,8 @@ func inventory(parent: VBoxContainer) -> void:
 			pin_button(buttons, member, "item:" + str(stack.id))
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
-		if int(item.sell) > 0:
-			action(buttons, "Sell for " + ChronicleScript.coin_text(item.sell), sell_supply)
+		if ChronicleScript.vendor_price(item) > 0:
+			action(buttons, "Sell for " + ChronicleScript.coin_text(ChronicleScript.vendor_price(item)), sell_supply)
 		action(buttons, "Destroy one", confirm_discard)
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
 			dice_action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
@@ -2373,8 +2373,8 @@ func item_tooltip(item: Dictionary) -> String:
 		lines.append(Rules.formula(item.description, score))
 	if int(item.get("buy", 0)) > 0:
 		lines.append("Purchase price " + ChronicleScript.coin_text(item.buy))
-	if int(item.get("sell", 0)) > 0:
-		lines.append("Vendor value " + ChronicleScript.coin_text(item.sell))
+	if ChronicleScript.vendor_price(item) > 0:
+		lines.append("Vendor value " + ChronicleScript.coin_text(ChronicleScript.vendor_price(item)))
 	return "\n".join(lines)
 
 func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
@@ -2649,7 +2649,8 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 		if member.equip.has(slot):
 			var item: Dictionary = book.items.get(member.equip[slot], {})
 			if not item.is_empty():
-				action(bags, ChronicleScript.SLOT_NAMES[slot], select_equip.bind(slot), selected_slot == slot, icon_path(item.get("icon", ""))).tooltip_text = item_tooltip(item)
+				var bag_button := action(bags, item.name, select_equip.bind(slot), selected_slot == slot, icon_path(item.get("icon", "")))
+				bag_input.register_worn_hover(bag_button,slot)
 
 func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void:
 	var item: Dictionary = book.items.get(member.equip.get(slot, ""), {})
@@ -2657,7 +2658,8 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	var button := action(parent, "", select_equip.bind(slot), selected_slot == slot)
 	button.name = "Equipment" + slot
 	button.accessibility_name = "%s · %s" % [caption, item.get("name", "Empty")]
-	button.tooltip_text = item_tooltip(item) if not item.is_empty() else caption + " · Empty"
+	if item.is_empty(): button.tooltip_text = caption + " · Empty"
+	else: bag_input.register_worn_hover(button,slot)
 	button.custom_minimum_size = Vector2(72, 83) if middle else Vector2(51, 68)
 	var art_box := column(button, 1)
 	art_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
@@ -2780,7 +2782,7 @@ func bag_stack(index: int) -> Dictionary:
 
 func open_bag_actions(index: int, anchor: Vector2) -> void:
 	var stack := bag_stack(index)
-	if tab != "Pack" or inventory_mode != "Backpack" or stack.is_empty():
+	if tab not in ["Pack","Party"] or (tab=="Pack" and inventory_mode!="Backpack") or stack.is_empty():
 		return
 	var item: Dictionary = book.items.get(stack.id, {})
 	if item.is_empty():
@@ -2796,9 +2798,11 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	menu.add_theme_font_size_override("font_size", 17)
 	var handlers: Array[Callable] = [inspect_bag_item.bind(index), trade_bag_item.bind(index), sell_supply, confirm_discard]
 	menu.add_item("Inspect", 0)
+	menu.add_item("Mark Active", handlers.size())
+	handlers.append(panes.assign.bind("item:"+str(stack.id)))
 	menu.add_item("Trade to party member", 1)
-	menu.set_item_disabled(1, bag_trade_targets(book.hero()).is_empty())
-	var vendor_value := int(item.get("sell", 0))
+	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
+	var vendor_value := ChronicleScript.vendor_price(item)
 	menu.add_item("Sell for " + ChronicleScript.coin_text(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(2, vendor_value <= 0)
 	for slot: String in book.gear_slots(book.hero(), item):
@@ -3056,7 +3060,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 	heading(column(header_title, 3), character_class + " spellbook", "%s  ·  %s %d" % [actor.name, stat, score])
 	class_status(header, actor)
 	companion_status(header, actor)
-	class_spellbook(parent, header, actor, book.class_kits.get(character_class, {"Shared": []}))
+	class_spellbook(parent, header, actor, book.spellbook_groups(actor))
 
 var spell_lane := "Shared"
 
@@ -3084,7 +3088,7 @@ func spell_art(actor: Dictionary, spell: Dictionary) -> String:
 	return "res://assets/crests/%s.webp" % actor.crest
 
 func use_prepared(actor: Dictionary, spell: Dictionary) -> void:
-	if not book.ability_ready(actor, spell.id) or actor.get("preparing", false):
+	if not book.can_cast_prepared(actor, spell.id):
 		book.notice = "Finish preparing your toolkit in the Spellbook."
 		refresh(true)
 		return
@@ -3106,7 +3110,7 @@ func shortcuts(parent: Node, actor: Dictionary) -> void:
 					var source: Array = book.class_kits[actor["class"]][group]
 					var spell: Dictionary = source.filter(func(v): return v.id == id)[0]
 					button = dice_action(strip, spell.name, use_prepared.bind(actor, spell), true, spell_art(actor, spell))
-					button.disabled = Kit.cooling(actor,id) or not book.ability_ready(actor, id) or actor.get("preparing", false)
+					button.disabled = Kit.cooling(actor,id) or not book.can_cast_prepared(actor,id)
 			"item":
 				if book.items.has(id):
 					var item: Dictionary = book.items[id]
@@ -3300,7 +3304,7 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		if not known:
 			art.modulate = Color("#858585")
 		if Kit.cooling(actor,id): panes.shade(art)
-		var rank: String = "General" if tier == 0 else "Capstone" if tier == 15 else "Keystone" if groups[spell_lane][0].id == id else "Advanced" if tier == 10 else "Technique"
+		var rank: String = "Basic" if tier == 0 else "Capstone" if tier == 15 else "Keystone" if book.class_kits[actor["class"]][spell_lane][0].id == id else "Advanced" if tier == 10 else "Technique"
 		var state := "Prepared" if ready else "Learned" if known else "Eligible" if reason.is_empty() else "Locked"
 		text(labels, rank + "  ·  " + state + ("  ·  %d points" % tier if tier else ""), 14, SOFT)
 		var cost := "1–5 Inspire" if id == "travel" else "Choose Combo Points" if id in Kit.COMBO_SPENDERS else "%d %s" % [int(spell.cost), Kit.resource(actor)] if int(spell.cost) > 0 else ""
@@ -3383,7 +3387,7 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 		book.notice = "This character cannot cast right now."
 		refresh(true)
 		return
-	if actor.get("preparing", false) or not book.ability_ready(actor, str(spell.id)):
+	if not book.can_cast_prepared(actor,str(spell.id)):
 		return
 	if int(spell.id) == 78:
 		var weapon: Dictionary = book.items.get(actor.equip.get("main", ""), {})

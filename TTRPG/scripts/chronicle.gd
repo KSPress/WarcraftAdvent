@@ -129,6 +129,7 @@ func load_catalog() -> void:
 		if items.has(key):
 			items[key].required_level = 1
 	for item: Dictionary in items.values():
+		item.sell = vendor_price(item)
 		Equipment.tune_warcraft(item)
 		Equipment.tune_requirements(item)
 	for id in mount_source.get("class_spells", {}):
@@ -431,6 +432,39 @@ func ability_lock(actor: Dictionary, id: String) -> String:
 
 func ability_ready(actor: Dictionary, id: String) -> bool:
 	return ability_known(actor, id) and id in actor.get("prepared", []) and ability_lock(actor, id).is_empty()
+
+# Preparation is an editing state. Already active shortcuts stay usable.
+func can_cast_prepared(actor: Dictionary, id: String) -> bool:
+	return ability_ready(actor,id) and (not actor.get("preparing",false) or ("spell:"+id) in actor.get("shortcuts",[]))
+
+# The spellbook files basic abilities by theme. Keep their Shared mechanical
+# group so learning costs, level requirements and specialization gates stay intact.
+const BASIC_LANES = {
+	"Warrior":{"heroic_strike":"Arms","charge":"Arms","battle_shout":"Fury","rend":"Arms","victory_rush":"Fury"},
+	"Mage":{"fireball":"Fire","frostbolt":"Frost","arcane_intellect":"Arcane","frost_armor":"Frost","conjure_refreshment":"Arcane"},
+	"Paladin":{"righteousness":"Holy","judgment":"Retribution","flash":"Holy","might":"Retribution","hammer":"Guardian"},
+	"Primalist":{"lightning_bolt":"Elemental","imbue":"Enhancement","healing_wave":"Restoration","earthbind":"Elemental","air_form":"Enhancement"},
+	"Bard":{"stepping":"Thorn","ballad":"Petal","travel":"Leaf","respite":"Petal","inspire":"Petal"},
+	"Druid":{"cat_form":"Feral","travel_form":"Feral","thorns":"Balance","wrath":"Balance","healing_touch":"Life"},
+	"Rogue":{"cloak":"Subtlety","sinister_strike":"Outlaw","backstab":"Subtlety","pickpocket":"Subtlety","eviscerate":"Assassination"},
+	"Death Knight":{"45477":"Frost","45462":"Unholy","49576":"Blood","47541":"Unholy","rune_guard":"Blood"},
+	"Hunter":{"2973":"Survival","1978":"Marksmanship","3044":"Marksmanship","1499":"Survival","disengage":"Survival"},
+	"Priest":{"585":"Holy","2050":"Holy","17":"Discipline","589":"Shadow","renew":"Holy"},
+	"Psion":{"30451":"Kinesis","1953":"Foresight","1463":"Kinesis","12042":"Telepathy","mind_spike":"Telepathy"}
+}
+
+func spellbook_groups(actor: Dictionary) -> Dictionary:
+	var job: String = actor["class"]
+	var source: Dictionary = class_kits.get(job,{"Shared":[]})
+	var result := {"Shared":[]}
+	for lane in source:
+		if lane!="Shared": result[lane] = []
+	for spell: Dictionary in source.Shared:
+		var lane: String = BASIC_LANES[job][str(spell.id)]
+		result[lane].append(spell)
+	for lane in result:
+		if lane!="Shared": result[lane].append_array(source[lane])
+	return result
 
 func grant_keystone(actor: Dictionary, spec: String) -> void:
 	var key: String = class_kits[actor["class"]][spec][0].id
@@ -741,12 +775,16 @@ func remove(bag: Array, index: int, amount: int = 1) -> void:
 	if bag[index].qty <= 0:
 		bag.remove_at(index)
 
+static func vendor_price(item: Dictionary) -> int:
+	# Copper is the smallest unit. Discard fractional copper once per item.
+	return maxi(0,int(item.get("buy",0))) * 3 / 4
+
 func sell_stack_item(index: int) -> bool:
 	var member := hero()
 	if member.is_empty() or index < 0 or index >= member.bag.size():
 		return false
 	var item: Dictionary = items.get(member.bag[index].id, {})
-	var value := int(item.get("sell", 0))
+	var value := vendor_price(item)
 	if value <= 0:
 		return false
 	remove(member.bag, index)
@@ -1058,6 +1096,7 @@ static func normalize_item(source: Dictionary) -> Dictionary:
 		"stack": 1, "bag": 0, "description": "", "damage": 0 if reduction else die, "armor": die if reduction else 0,
 		"die": die, "buy": 0, "sell": 0, "bonus": "", "category": category, "stat": "Strength",
 		"slots": 1, "damageType": "Physical", "statReq": 0, "diceCount": 1}, false)
+	item.sell = vendor_price(item)
 	item.die = die
 	item.slots = clampi(int(item.slots), 0, 20)
 	item.diceCount = clampi(int(item.diceCount), 1, 24)

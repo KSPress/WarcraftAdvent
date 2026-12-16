@@ -50,6 +50,7 @@ func register_slot(button: Button, index: int, address: int) -> void:
 
 func register_equipment(button: Button, slot: String) -> void:
 	equipment[slot] = button
+	register_worn_hover(button,slot)
 	button.set_meta("own_pointer_drag",true)
 	button.gui_input.connect(func(event):
 		if source>=0 or not ui.book.hero().equip.has(slot): return
@@ -62,6 +63,13 @@ func register_equipment(button: Button, slot: String) -> void:
 
 func register_container(button: Button, index: int) -> void:
 	tabs[index] = button
+	if index>0: register_worn_hover(button,ui.book.BAG_KEYS[index-1])
+
+func register_worn_hover(button: Button, slot: String) -> void:
+	if ui.book.hero().equip.get(slot,"")=="": return
+	button.tooltip_text = ""
+	button.mouse_entered.connect(delay_hover.bind(button,-1,slot))
+	button.mouse_exited.connect(hide_tooltip)
 
 func capture_start(event: InputEvent, button: Button, index: int, address: int) -> void:
 	if source >= 0:
@@ -210,14 +218,19 @@ func clear_press() -> void:
 		ghost.queue_free()
 		ghost = null
 
-func delay_hover(button: Button, index: int) -> void:
+func delay_hover(button: Button, index: int, slot: String = "") -> void:
 	hover_serial += 1
 	var token := hover_serial
 	var reference: WeakRef = weakref(button)
 	get_tree().create_timer(0.2).timeout.connect(func() -> void:
 		var target := reference.get_ref() as Button
 		if token == hover_serial and not dragging and is_instance_valid(target):
-			show_tooltip(index, target.get_global_rect().end))
+			var anchor := target.get_global_rect().end
+			if slot.is_empty():
+				show_tooltip(index, anchor)
+			else:
+				var id: String = ui.book.hero().equip.get(slot,"")
+				show_item_tooltip(ui.book.items.get(id,{}), anchor))
 
 func show_tooltip(index: int, anchor: Vector2) -> void:
 	var actor: Dictionary = ui.book.hero()
