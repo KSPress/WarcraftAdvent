@@ -1037,9 +1037,9 @@ func race_reference_gallery(parent: VBoxContainer, race: String) -> void:
 		var index := 1
 		var extension := "webp" if int(sheet[0]) in [17, 18] else "png"
 		var path := "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
-		while ResourceLoader.exists(path):
+		while has_art(path):
 			var cutout := "res://assets/race-portraits/%d-%d-cutout.webp" % [sheet[0], index]
-			references.append([cutout if ResourceLoader.exists(cutout) else path, sheet[1]])
+			references.append([cutout if has_art(cutout) else path, sheet[1]])
 			index += 1
 			path = "res://assets/race-portraits/%d-%d.%s" % [sheet[0], index, extension]
 	if references.is_empty():
@@ -3075,11 +3075,11 @@ func spell_art(actor: Dictionary, spell: Dictionary) -> String:
 	if spell.has("profile"):
 		var icons := {"ward": "inv_shield_04", "strike": "ability_rogue_ambush", "snare": "spell_frost_frostnova", "dash": "ability_rogue_sprint", "heal": "spell_holy_holybolt"}
 		var art := icon_path(icons[spell.profile])
-		if ResourceLoader.exists(art):
+		if has_art(art):
 			return art
 	if spell.has("icon"):
 		var path := icon_path(spell.icon) if spell.has("legacy") else "res://assets/class-kits/%s.webp" % spell.icon
-		if ResourceLoader.exists(path):
+		if has_art(path):
 			return path
 	return "res://assets/crests/%s.webp" % actor.crest
 

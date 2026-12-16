@@ -1,95 +1,57 @@
 const files = __HOST_ASSETS__;
 const version = __HOST_VERSION__;
-const prefix = "warcraft-adventures:" + self.registration.scope + ":";
-const cacheName = prefix + "host-chunks-v1:" + version;
 const base = new URL(self.registration.scope);
-const blockSize = 8 * 1024 * 1024;
-const prefetch = 3;
+const prefix = "warcraft-adventures:" + base.href + ":";
+const shell = prefix + "shell:" + version;
+const blocks = prefix + "blocks-v2";
+const artwork = prefix + "art-v1";
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", event => {
-  event.waitUntil((async () => {
-    try {
-      for (const name of await caches.keys()) {
-        if (name.startsWith(prefix) && name !== cacheName) await caches.delete(name);
+self.addEventListener("install", event => event.waitUntil((async () => {
+  const cache = await caches.open(shell);
+  await cache.addAll(["index.html", files.bundle, "index.png", "index.icon.png", "index.manifest.json"]);
+  await self.skipWaiting();
+})()));
+
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  await self.clients.claim();
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(prefix) || name === shell) continue;
+    if (name === blocks || name === artwork) {
+      const cache = await caches.open(name);
+      const keep = new Set(name === blocks ? files.blocks : files.art);
+      for (const request of await cache.keys()) {
+        if (!keep.has(request.url.slice(base.href.length))) await cache.delete(request);
       }
-    } finally {
-      await self.clients.claim();
-    }
-  })());
-});
-
-async function unpack(response, expected) {
-  const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  if (bytes.byteLength !== expected) throw new Error("Incomplete game download block");
-  return new Uint8Array(bytes);
-}
-
-async function readBlock(cache, name, index) {
-  const file = new URL("index.chunk-" + version + "-" + name + "-" + index + ".bin", base).href;
-  const expected = Math.min(blockSize, files[name] - index * blockSize);
-  const saved = cache && await cache.match(file).catch(() => null);
-  if (saved) {
-    try {
-      return await unpack(saved, expected);
-    } catch {
-      await cache.delete(file).catch(() => {});
+    } else if (name.startsWith(prefix + "shell:") || name.startsWith(prefix + "host-chunks-v1:")) {
+      await caches.delete(name);
     }
   }
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const response = await fetch(file, { signal: AbortSignal.timeout(35000) });
-      if (!response.ok) throw new Error("Game download HTTP " + response.status);
-      const compressed = await response.arrayBuffer();
-      const bytes = await unpack(new Response(compressed), expected);
-      if (cache) await cache.put(file, new Response(compressed)).catch(() => {});
-      return bytes;
-    } catch (error) {
-      if (attempt === 2) throw error;
-      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
-    }
-  }
-}
+})()));
 
-async function deliver(name) {
-  const cache = await caches.open(cacheName).catch(() => null);
-  const count = Math.ceil(files[name] / blockSize);
-  const pending = new Map();
-  let reading = 0;
-  let next = 0;
-  function queue() {
-    while (next < count && pending.size < prefetch) {
-      const index = next++;
-      pending.set(index, readBlock(cache, name, index).then(bytes => ({ bytes }), error => ({ error })));
-    }
+async function fromCache(request, name, key) {
+  const cache = await caches.open(name).catch(() => null);
+  const saved = await cache?.match(key);
+  if (saved) return saved;
+  const response = await fetch(request);
+  if (cache && response.ok && name === artwork) {
+    await cache.put(key, response.clone()).catch(() => {});
   }
-  queue();
-  return new Response(new ReadableStream({
-    async pull(controller) {
-      if (reading === count) {
-        controller.close();
-        return;
-      }
-      const result = await pending.get(reading);
-      pending.delete(reading++);
-      if (result.error) {
-        controller.error(new Error("A game download stopped. Retry to keep the parts already downloaded."));
-        return;
-      }
-      controller.enqueue(result.bytes);
-      queue();
-    },
-  }), { headers: {
-    "Content-Type": name === "index.wasm" ? "application/wasm" : "application/octet-stream",
-    "Content-Length": String(files[name]),
-  } });
+  return response;
 }
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  const url = new URL(request.url);
-  const name = url.pathname.slice(base.pathname.length);
-  if (request.method !== "GET" || !url.href.startsWith(base.href) || !Object.hasOwn(files, name)) return;
-  if (typeof DecompressionStream !== "function") return;
-  event.respondWith(deliver(name));
+  if (request.method !== "GET" || !request.url.startsWith(base.href)) return;
+  const path = new URL(request.url).pathname.slice(base.pathname.length);
+  if (path === "" || path === "index.html") {
+    // Check for releases online. Never store account, save, or party responses.
+    event.respondWith(fetch(request).then(response => {
+      if (response.status >= 500) throw Error("Host unavailable");
+      return response;
+    }).catch(async () => (await caches.open(shell)).match("index.html")));
+  } else if (path === files.bundle || ["index.png", "index.icon.png", "index.manifest.json"].includes(path)) {
+    event.respondWith(fromCache(request, shell, path));
+  } else if (/^index\.art-[a-f0-9]{32}\.bin$/.test(path)) {
+    event.respondWith(fromCache(request, artwork, path));
+  }
 });

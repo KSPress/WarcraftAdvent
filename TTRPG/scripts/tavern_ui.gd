@@ -16,7 +16,15 @@ var parchment: Texture2D
 var art := {}
 var atlas_regions := {}
 
+var hosted_art := {}
+var art_origin := ""
+var art_queue: Array[String] = []
+var art_active := 0
+
 func init_style() -> void:
+	if OS.has_feature("hosted_preview") and OS.has_feature("web"):
+		art_origin = str(JavaScriptBridge.eval("window.location.origin"))
+		hosted_art = JSON.parse_string(JavaScriptBridge.eval("JSON.stringify(window.waArt)"))
 	display_font = load("res://assets/display.ttf")
 	reading_font = load("res://assets/reading.ttf")
 	var symbols: Font = load("res://assets/ui/ui-symbols.ttf")
@@ -152,7 +160,50 @@ func action(parent: Node, title: String, call: Callable, primary: bool = false, 
 	parent.add_child(button)
 	return button
 
+func has_art(path: String) -> bool:
+	return hosted_art.has(path) or ResourceLoader.exists(path)
+
+# Return a stable texture immediately so map geometry and existing controls
+# retain their dimensions while the browser fetches only the visible artwork.
+func fetch_art(path: String, attempt := 0) -> void:
+	var request := HTTPRequest.new()
+	request.timeout = 25
+	request.max_redirects = 0
+	add_child(request)
+	art_active += 1
+	var status := request.request(art_origin + "/" + str(hosted_art[path][0]))
+	var image := Image.new()
+	var loaded := false
+	if status == OK:
+		var reply: Array = await request.request_completed
+		if reply[0] == HTTPRequest.RESULT_SUCCESS and reply[1] == 200:
+			var decoder := image.load_png_from_buffer if path.ends_with(".png") else image.load_webp_from_buffer
+			loaded = decoder.call(reply[3]) == OK
+	request.queue_free()
+	art_active -= 1
+	if loaded:
+		art[path].set_image(image)
+	elif attempt < 2:
+		await get_tree().create_timer(1.0 + attempt).timeout
+		fetch_art(path, attempt + 1)
+	else:
+		push_warning("Could not load " + path)
+		art.erase(path)
+	if not art_queue.is_empty() and art_active < 6:
+		fetch_art(art_queue.pop_front())
+
 func texture(path: String) -> Texture2D:
+	if not art.has(path) and hosted_art.has(path):
+		var info: Array = hosted_art[path]
+		var preview := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+		preview.fill(Color("#392921"))
+		var placeholder := ImageTexture.create_from_image(preview)
+		placeholder.set_size_override(Vector2i(int(info[1]), int(info[2])))
+		art[path] = placeholder
+		if art_active < 6:
+			fetch_art(path)
+		else:
+			art_queue.append(path)
 	if not art.has(path):
 		art[path] = load(path) if ResourceLoader.exists(path) else null
 	return art[path]

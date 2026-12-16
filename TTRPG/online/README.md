@@ -19,3 +19,11 @@ One player creates a party and shares its invite code. Other accounts join with 
 Run `node --test TTRPG/online/server.test.mjs` to exercise accounts, privacy, save conflicts, and party presence against a temporary local database.
 
 The hosted preparation command precompresses the largest browser files and serves the game files in independently compressed blocks. Failed blocks retry automatically, and a reload can reuse completed blocks. For the portable offline Web ZIP, continue to use `TTRPG/tools/finalize_web.mjs` to generate its offline cache.
+
+### Hosted browser performance
+
+Use a fresh Hosted Web export directory per release. The preparation step reads the source maps, item icons, and race portraits, then writes immutable files and their dimensions into the hosted package. Deploy the entire directory. Use the same HTTPS address between releases so browsers can reuse their saved data. Switching domains or clearing site data starts a fresh cache.
+
+The loader verifies and saves uncompressed 2 MiB game blocks by SHA-256. The service worker stores the launch page and previously visited artwork. Opening new areas for the first time and syncing accounts and parties still require connectivity. The standalone Web ZIP remains the complete offline option.
+
+With Node, Playwright and Chromium installed, run `node TTRPG/online/startup-smoke.mjs /path/to/hosted`. Set WA_PLAYWRIGHT or WA_BROWSER to override the Playwright installation or browser executable. The check uses a disposable database and a browser profile that it closes and reopens between launches.

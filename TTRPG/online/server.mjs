@@ -306,13 +306,14 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     if (!filename.startsWith(publicRoot + sep)) fail(404, "File not found.");
     const file = await stat(filename);
     if (!file.isFile()) fail(404, "File not found.");
+    const immutable = /^index\.(?:(?:art-[a-f0-9]{32}|block-[a-f0-9]{64})\.bin|bundle-[a-f0-9]{32}\.js)$/.test(relative);
     const headers = {
       "Content-Type": types[extname(filename)] ?? "application/octet-stream",
-      "Cache-Control": "no-cache",
+      "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
     };
     let body = filename;
     let bodyFile = file;
-    if (relative === "index.pck" || relative === "index.wasm") {
+    if (relative === "index.pck" || relative === "index.wasm" || (immutable && relative.endsWith(".js"))) {
       headers.Vary = "Accept-Encoding";
       const acceptsGzip = (request.headers["accept-encoding"] ?? "").split(",").some(value => {
         const [coding, quality] = value.trim().toLowerCase().split(";").map(part => part.trim());

@@ -1,3 +1,4 @@
+import { exportArtwork, hash } from "./host-art.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { open, readFile, rename, stat, writeFile } from "node:fs/promises";
@@ -14,39 +15,18 @@ if (!config || config.executable !== "index" || config.ensureCrossOriginIsolatio
   throw new Error("Expected a non-threaded Hosted Web export");
 }
 delete config.serviceWorker;
-const bootstrap = `async function waitForHostedAssetsWorker() {
-		if (!("serviceWorker" in navigator)) return;
-		try {
-			await Promise.race([
-				(async () => {
-					const workerUrl = new URL("./index.service.worker.js?build=__HOST_VERSION__-chunks1", location.href).href;
-					const controlled = () => navigator.serviceWorker.controller?.scriptURL === workerUrl;
-					await navigator.serviceWorker.register(workerUrl);
-					if (controlled()) return;
-					await new Promise(resolve => {
-						const onChange = () => {
-							if (!controlled()) return;
-							navigator.serviceWorker.removeEventListener("controllerchange", onChange);
-							resolve();
-						};
-						navigator.serviceWorker.addEventListener("controllerchange", onChange);
-					});
-				})(),
-				new Promise(resolve => setTimeout(resolve, 2500)),
-			]);
-		} catch {}
-	}
-	waitForHostedAssetsWorker().then(() => engine.startGame({`;
-const launch = "\t\tengine.startGame({";
-if (!original.includes(launch)) throw new Error("Expected a Godot startGame call");
+const art = await exportArtwork(directory);
+const registration = `if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./index.service.worker.js?build=__HOST_VERSION__")
+    .catch(() => console.warn("Offline launch unavailable"));
+}`;
 const html = original.replace(configLine, "const GODOT_CONFIG = " + JSON.stringify(config) + ";")
-  .replace(launch, "\t\t" + bootstrap)
-  .replace("},\n\t\t}).then(() => {", "},\n\t\t})).then(() => {")
+  .replace('<script src="index.js"></script>', '<script src="__BUNDLE__"></script><script>' + registration + '</script>')
   .replace("</head>", `<style>
 #host-download { position:fixed; left:8%; right:8%; bottom:6%; text-align:center; color:#fff0d6; font:16px/1.4 system-ui,sans-serif; }
 #host-retry { margin:12px auto 0; padding:8px 24px; border:1px solid #b59455; border-radius:5px; color:#fff0d6; background:#3a271c; font:inherit; cursor:pointer; }
 </style></head>`)
-  .replace('<div id="status-notice"></div>', '<div id="status-notice"></div><div id="host-download" role="status"><span id="host-status-text">Preparing download…</span><br><button id="host-retry" hidden>Retry download</button></div>')
+  .replace('<div id="status-notice"></div>', '<div id="status-notice"></div><div id="host-download" role="status"><span id="host-status-text">Opening Warcraft Adventures…</span><br><button id="host-retry" hidden>Retry download</button></div>')
   .replace("let initializing = true;", `const downloadText = document.getElementById('host-status-text');
 	const retry = document.getElementById('host-retry');
 	retry.addEventListener('click', () => location.reload());
@@ -54,7 +34,7 @@ const html = original.replace(configLine, "const GODOT_CONFIG = " + JSON.stringi
 	const timer = setInterval(() => {
 		if (!initializing) { clearInterval(timer); return; }
 		if (Date.now() - lastAdvance > 12000) {
-			downloadText.textContent = 'Connection is slow. Waiting for the next part…';
+			downloadText.textContent = 'Still preparing the game…';
 			retry.hidden = false;
 		}
 	}, 1000);
@@ -64,11 +44,11 @@ const html = original.replace(configLine, "const GODOT_CONFIG = " + JSON.stringi
 		retry.hidden = false;`)
   .replace("statusProgress.value = current;", `lastAdvance = Date.now();
 					retry.hidden = true;
-					downloadText.textContent = Math.min(100, Math.round(current / total * 100)) + '% · ' + Math.round(current / 1048576) + ' of ' + Math.round(total / 1048576) + ' MB unpacked';
+					downloadText.textContent = Math.min(100, Math.round(current / total * 100)) + '% · ' + Math.round(current / 1048576) + ' of ' + Math.round(total / 1048576) + ' MB ready';
 					statusProgress.value = current;`);
 
 const sizes = {};
-const digest = createHash("sha256");
+const hashes = {};
 for (const name of ["index.wasm", "index.pck"]) {
   const file = resolve(directory, name);
   const raw = await stat(file);
@@ -81,11 +61,10 @@ for (const name of ["index.wasm", "index.pck"]) {
   }
   const compressed = await stat(sidecar);
   sizes[name] = raw.size;
-  for await (const bytes of createReadStream(file)) digest.update(bytes);
+  hashes[name] = [];
   console.log(name + ": " + raw.size + " → " + compressed.size + " bytes");
 }
-const version = digest.digest("hex").slice(0, 16);
-const blockSize = 8 * 1024 * 1024;
+const blockSize = 2 * 1024 * 1024;
 for (const [name, size] of Object.entries(sizes)) {
   const file = await open(resolve(directory, name));
   try {
@@ -93,7 +72,9 @@ for (const [name, size] of Object.entries(sizes)) {
       const bytes = Buffer.alloc(Math.min(blockSize, size - offset));
       const { bytesRead } = await file.read(bytes, 0, bytes.length, offset);
       if (bytesRead !== bytes.length) throw new Error("Incomplete Web export: " + name);
-      const part = resolve(directory, "index.chunk-" + version + "-" + name + "-" + (offset / blockSize) + ".bin");
+      const digest = hash(bytes);
+      hashes[name].push(digest);
+      const part = resolve(directory, "index.block-" + digest + ".bin");
       await writeFile(part, gzipSync(bytes, { level: 6 }));
     }
   } finally {
@@ -104,9 +85,24 @@ const engine = resolve(directory, "index.js");
 const engineSource = await readFile(engine, "utf8");
 const onProgress = /(onloadprogress\(reader, controller\)\.then\(function \(\) \{\s*controller\.close\(\);\s*\})\);/;
 if (!onProgress.test(engineSource)) throw new Error("Expected Godot's stream reader");
-await writeFile(engine, engineSource.replace(onProgress, "$1, error => controller.error(error));"));
-await writeFile(index, html.replace("__HOST_VERSION__", version));
-const worker = (await readFile(new URL("./host-worker.js", import.meta.url), "utf8"))
-  .replace("__HOST_ASSETS__", JSON.stringify(sizes))
+const hook = "return fetch(file).then(function (response)";
+if (!engineSource.includes(hook) || !html.includes("__BUNDLE__")) throw Error("Unexpected Godot loader");
+const loader = (await readFile(new URL("./host-loader.js", import.meta.url), "utf8"))
+  .replace("__HOST_ASSETS__", JSON.stringify({ sizes, hashes, blockSize }));
+const source = "window.waArt=" + JSON.stringify(art) + ";\n" + loader + "\n" + engineSource
+  .replace(hook, "return window.waLoad(file).then(function (response)")
+  .replace(onProgress, "$1, error => controller.error(error));");
+const bundle = "index.bundle-" + hash(source).slice(0, 32) + ".js";
+await writeFile(resolve(directory, bundle), source);
+await writeFile(resolve(directory, bundle + ".gz"), gzipSync(source));
+const template = await readFile(new URL("./host-worker.js", import.meta.url), "utf8");
+const version = createHash("sha256").update(bundle).update(html).update(template).digest("hex").slice(0, 16);
+await writeFile(index, html.replace("__HOST_VERSION__", version).replace("__BUNDLE__", bundle));
+const worker = template
+  .replace("__HOST_ASSETS__", JSON.stringify({
+    bundle,
+    blocks: Object.values(hashes).flat().map(id => "index.block-" + id + ".bin"),
+    art: [...new Set(Object.values(art).map(([name]) => name))],
+  }))
   .replace("__HOST_VERSION__", JSON.stringify(version));
 await writeFile(resolve(directory, "index.service.worker.js"), worker);
