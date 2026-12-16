@@ -101,7 +101,7 @@ func run() -> void:
 	hub.find_child("OriginChoices", true, false).get_child(2).pressed.emit()
 	await settle()
 	reference = hub.find_child("RaceReferenceArt", true, false) as TextureRect
-	expect(reference.texture.resource_path.ends_with("/3-1.png") and find_label(hub, "+1 Agility") and find_label(hub, "Claws"), "Worgen must show Gilneas figures and its Agility and Claws racials")
+	expect(reference.texture.resource_path.ends_with("/3-1.png") and find_label(hub, "+1 Agility") and find_label(hub, "Darkflight") and find_label(hub, "Calm the Wolf"), "Worgen must show Gilneas figures and its Agility bonus and active racials")
 	hub.choose_faction("Horde")
 	await settle()
 	expect(find_label(hub, "Blood Elf") and find_label(hub, "Goblin"), "Blood Elf and Goblin must both be available")
@@ -118,6 +118,8 @@ func run() -> void:
 			var art: TextureRect = hub.add_race_backdrop(hub, race[0], "TestBackdrop")
 			expect(art != null and art.texture != null, "Every playable race needs a backdrop")
 			if art:
+				var filtered: Texture2D = art.material.get_shader_parameter("filtered_scene")
+				expect(filtered != null and maxi(filtered.get_width(),filtered.get_height())==64, "Consistent 50% blur for "+race[0])
 				art.free()
 	hub.preview_origin(1)
 	await settle()
@@ -138,13 +140,15 @@ func run() -> void:
 	hub.draft_references.append(encoded)
 	hub.choose_race(hub.book.origins.Alliance[5])
 	hub.choose_class(hub.book.origins.classes[0])
-	hub.scores = {"Strength": 2, "Intellect": 0, "Spirit": 0, "Agility": 1}
+	hub.scores = {"Strength": 2, "Intellect": 1, "Spirit": 0, "Agility": 1}
 	hub.creation_step(4)
 	await settle()
+	hub.draft_zone = "9"
 	hub.draft_name = "Map Tester"
 	hub.draft_racial_skill = "Athletics"
-	hub.create_from_draft()
+	await hub.create_from_draft()
 	var reopened := Chronicle.new()
+	reopened.load_catalog()
 	reopened.restore()
 	expect(reopened.hero().get("references", []) == [encoded], "The selected reference must survive save and restore")
 	expect(reopened.hero().gender == "female", "The portrait selection must be saved with the character")
@@ -156,6 +160,8 @@ func run() -> void:
 		expect(prior.race == Chronicle.SAVED_RACE_NAMES[old_race] and prior.stats == old_stats and prior.references == [encoded], "Legacy race rename must preserve saved character data")
 	hub.book.journal["783"] = {"state": "Completed", "progress": [], "zone": "9"}
 	hub.book.accept("7")
+	hub.open_zone("9")
+	hub.panes.detailed = true
 	await settle()
 	expect(find_label(hub, "Kobold Camp Cleanup"), "Zone is missing its active quest")
 	var map = hub.find_child("InteractiveMap", true, false)
@@ -189,6 +195,7 @@ func run() -> void:
 	hub.go("Pack")
 	await settle()
 	hub.go("Atlas")
+	hub.panes.detailed = true
 	await settle()
 	map = hub.find_child("InteractiveMap", true, false)
 	expect(map != null and is_equal_approx(map.zoom, old_zoom), "Map view did not survive a panel switch")
@@ -200,6 +207,7 @@ func run() -> void:
 	await settle()
 	expect(hub.contact.get("name") == "Marshal McBride", "Tapping the map pin did not open McBride")
 	hub.open_zone("9")
+	hub.panes.detailed = true
 	root.size = Vector2i(412, 844)
 	await settle()
 	expect(not hub.wide and find_label(hub, "Quest givers & journal"), "Portrait atlas did not retain the quest journal")
@@ -210,12 +218,12 @@ func run() -> void:
 		var race: Array = alliance.filter(func(origin: Array) -> bool: return origin[0] == race_name)[0]
 		hub.choose_race(race)
 		hub.choose_class(hub.book.origins.classes[0])
-		hub.scores = {"Strength": 1, "Intellect": 1, "Spirit": 0, "Agility": 1}
+		hub.scores = {"Strength": 1, "Intellect": 1, "Spirit": 1, "Agility": 1}
 		hub.draft_name = "Racial Test " + race_name
 		hub.draft_zone = "9"
 		hub.draft_racial_skill = hub.book.racial_skills(race)[0]
 		hub.creation_step(4)
-		hub.create_from_draft()
+		await hub.create_from_draft()
 		var hero: Dictionary = hub.book.hero()
 		expect(hero.race == race_name and hero.stats[race[2]] == 2, "The selected subrace must persist with its racial stat")
 		await settle()

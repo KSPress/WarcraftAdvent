@@ -41,6 +41,11 @@ func verify_images():
 				verify(node.get_rect().get_center().is_equal_approx(socket.size/2),"Off-center icon")
 	for slot in ["Menu","Journal","Party","Pack","Spells"]:
 		var icon = control("DockArt"+slot)
+		if slot=="Party":
+			verify(icon.size.is_equal_approx(Vector2.ONE*135.0*1.05),"Crest size")
+			var ring = icon.get_rect().get_center()-hub.panes.ring_offset(hub.book.hero()["class"],icon.texture)
+			verify(ring.is_equal_approx(Vector2(334,115)),"Off-center ring")
+			verify(is_equal_approx(control("DockParty").get_global_rect().get_center().x,panel.get_global_rect().get_center().x),"Dock center")
 		verify(control("Dock"+slot).get_global_rect().encloses(icon.get_global_rect()),"Dock button fit "+slot)
 
 func run():

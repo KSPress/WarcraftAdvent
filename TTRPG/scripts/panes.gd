@@ -218,21 +218,42 @@ func build(host,bg):
 		fade.tween_callback(note.hide)
 	return true
 
+# Native artwork has uneven transparent margins. Align its circular socket
+# with the panel axis, and center both the painted crest and its hit area there.
+const DOCK_CENTER := Vector2(334,115)
+const CREST_SIZE := 135.0 * 1.05
+# Source pixel centers of the gold rings, excluding protruding ornaments.
+const RING_CENTERS := {
+	"Warrior": Vector2(90,88), "Paladin": Vector2(90,83),
+	"Death Knight": Vector2(89,81), "Hunter": Vector2(90,85),
+	"Rogue": Vector2(90,80), "Priest": Vector2(88,87),
+	"Primalist": Vector2(89,79), "Mage": Vector2(93,82),
+	"Druid": Vector2(93,94), "Psion": Vector2(90,81), "Bard": Vector2(330,296)
+}
+
+func ring_offset(job, texture):
+	if not RING_CENTERS.has(job) or not texture is AtlasTexture: return Vector2.ZERO
+	var rect = texture.region
+	return (rect.get_center()-RING_CENTERS[job]) * CREST_SIZE/maxf(rect.size.x,rect.size.y)
+
 func dock():
-	var bar = strip(panel,"Main UI Bar",Vector2(panel.size.x/2-5,panel.size.y-97),714.0)
+	var bar = strip(panel,"Main UI Bar",Vector2(panel.size.x/2,panel.size.y-97),714.0)
+	bar.position.x = panel.size.x/2 - DOCK_CENTER.x*bar.scale.x
 	var destinations = ["Menu","Journal","Party","Pack","Spells"]
 	for i in range(5):
 		var key = ["Menu Icon","World Map Icon",crest,"Inventory Icon","Spellbook Icon"][i]
-		var x = [96,216,334,453,574][i]
+		var x = [96,216,DOCK_CENTER.x,453,574][i]
 		var current = destinations[i] == ui.tab or (i==1 and ui.tab=="Atlas")
-		var icon = square(bar,class_badge(key) if i==2 else key,x,116 if i==2 else 115,135 if i==2 else 76)
+		var icon = square(bar,class_badge(key) if i==2 else key,x,DOCK_CENTER.y,CREST_SIZE if i==2 else 76)
 		icon.name = "DockArt"+destinations[i]
 		if current: icon.modulate = Color(1.35,1.26,1.10)
 		else: icon.modulate = Color(.85,.85,.85)
 		var b = button(bar,["Menu","Map & log","Character","Inventory","Spellbook"][i],x-58,56,116,118,ui.go.bind(destinations[i]))
 		if i==2:
-			b.position = Vector2(x-68,48)
-			b.size = Vector2(136,136)
+			var offset = ring_offset(hero["class"],icon.texture)
+			icon.position += offset
+			b.size = Vector2.ONE * ceilf(CREST_SIZE) + 2*offset.abs()
+			b.position = DOCK_CENTER - b.size/2
 		b.name = "Dock"+destinations[i]
 
 func header():

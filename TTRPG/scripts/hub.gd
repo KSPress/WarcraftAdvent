@@ -13,7 +13,8 @@ const Rules = preload("res://scripts/four_rules.gd")
 const BagInteraction = preload("res://scripts/bag_interaction.gd")
 const RaceReferenceArt = preload("res://scripts/race_reference_art.gd")
 const RaceBackdrop = preload("res://scripts/race_backdrop.gdshader")
-const SCREEN_RACE_BLUR := 0.25
+const SCREEN_RACE_BLUR := 0.50
+var backdrop_cache := {}
 const CharacterReference = preload("res://scripts/character_reference.gd")
 const DockKey = preload("res://scripts/dock_key.gdshader")
 const DiceTray = preload("res://scripts/dice_tray.gd")
@@ -321,7 +322,6 @@ func _build() -> void:
 	var scene := add_race_backdrop(background, screen_race(), "ScreenRaceBackdrop")
 	if scene:
 		var blur: ShaderMaterial = scene.material
-		blur.set_shader_parameter("blur_radius", 64.0 * SCREEN_RACE_BLUR)
 		blur.set_shader_parameter("brightness", 1.0)
 	else:
 		var woodgrain := picture(background, planks, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
@@ -1005,6 +1005,18 @@ func add_race_backdrop(parent: Control, race: String, layer_name: String) -> Tex
 	var backdrop := picture(parent, path, Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 	var blur := ShaderMaterial.new()
 	blur.shader = RaceBackdrop
+	# The cubic kernel has a two-texel radius, 32px at a 1024px reference at 50%.
+	# Filter once per race, independent of window resolution and orientation.
+	var radius := 64.0 * SCREEN_RACE_BLUR
+	if not backdrop_cache.has(path):
+		var image := backdrop.texture.get_image()
+		if image.is_compressed(): image.decompress()
+		var dims := Vector2(image.get_size())
+		var reduced := (dims * (2.0 * 1024.0 / (radius * maxf(dims.x,dims.y)))).round()
+		image.resize(int(reduced.x),int(reduced.y),Image.INTERPOLATE_TRILINEAR)
+		image.clear_mipmaps()
+		backdrop_cache[path] = ImageTexture.create_from_image(image)
+	blur.set_shader_parameter("filtered_scene",backdrop_cache[path])
 	backdrop.material = blur
 	backdrop.name = layer_name
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

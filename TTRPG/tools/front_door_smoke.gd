@@ -19,8 +19,9 @@ func verify_backdrop(hub: Control, race: String) -> void:
 	var backdrop := hub.find_child("ScreenRaceBackdrop", true, false) as TextureRect
 	verify(backdrop != null and backdrop.get_parent() == hub.surface
 		and backdrop.texture.resource_path.ends_with("/" + race + ".webp")
-		and is_equal_approx(backdrop.material.get_shader_parameter("blur_radius"), 16.0),
-		"The selected race must set the full-screen backdrop at 25% blur")
+		and hub.SCREEN_RACE_BLUR == 0.50
+		and backdrop.material.get_shader_parameter("filtered_scene").get_width() == 64,
+		"The selected race must set the full-screen backdrop at 50% blur")
 
 func run() -> void:
 	root.size = Vector2i(1180, 780)
