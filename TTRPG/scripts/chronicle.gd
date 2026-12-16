@@ -793,6 +793,21 @@ func equip(index: int, slot: String) -> bool:
 		worn.erase("main")
 	return apply_loadout(member, bag, worn)
 
+func drop_equipment(slot: String,address: int) -> bool:
+	var member := hero()
+	if not member.equip.has(slot) or not valid_address(member,address): return false
+	var target := stack_at(member,address)
+	if target>=0:
+		notice = ""
+		if equip(target,slot): return true
+		if notice.is_empty(): notice = "Drop onto an empty slot or compatible gear."
+		return false
+	var worn: Dictionary = member.equip.duplicate()
+	var bag: Array = member.bag.duplicate(true)
+	bag.append({"id":worn[slot],"qty":1,"slot":address})
+	worn.erase(slot)
+	return apply_loadout(member,bag,worn)
+
 func unequip(slot: String) -> bool:
 	var member := hero()
 	if member.is_empty() or not member.equip.has(slot):
@@ -1304,6 +1319,28 @@ func log_roll(message: String, result: Dictionary = {}, persist: bool = true) ->
 		roll_log.resize(120)
 	if persist:
 		save()
+
+func weapon_stat(item: Dictionary) -> String:
+	if not Equipment.is_weapon(item): return ""
+	match int(item.get("subclass",-1)):
+		0,1,4,5: return "Strength"
+		2,3,6,7,8,15,16,18: return "Agility"
+		10: return "Spirit"
+		19: return "Intellect"
+	return "Agility" if int(item.type) in [15,25,26] else str(item.get("stat","Strength"))
+
+func weapon_damage(actor: Dictionary, item: Dictionary) -> Dictionary:
+	var dice := item_dice(item,actor)
+	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true)
+	var stat := weapon_stat(item)
+	var bonus := effective_stat(actor,stat) if stat!="" else 0
+	result.total = 0 if result.fumble else maxi(0,int(result.total)+bonus)
+	result.icon = "Attack Icon"
+	result.owner = actor.get("identity","")
+	result.detail = "%dd%d (%s)" % [dice.y,dice.x,Rules.dice_text(result.groups)]
+	if result.fumble: result.detail += " · Miss"
+	elif stat!="": result.detail += " %+d %s" % [bonus,stat]
+	return result
 
 func item_dice(item: Dictionary, actor: Dictionary = {}) -> Vector2i:
 	var raw_die := int(item.get("die", maxi(int(item.get("damage", 0)), int(item.get("armor", 0)))))

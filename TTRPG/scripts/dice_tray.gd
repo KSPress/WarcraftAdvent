@@ -76,11 +76,22 @@ func record(sides: int, faces: Array, result: Dictionary) -> void:
 
 func fit() -> void:
 	if is_instance_valid(card):
-		card.custom_minimum_size.x = clampf(size.x - 22.0, 220.0, 570.0)
-		var pixels_per_unit := clampf(size.x / 5.65, 40.0, 95.0)
-		camera.size = maxf(1.0, size.y / pixels_per_unit)
-		world_width = size.x / pixels_per_unit
-		readout_anchor.offset_bottom = -32 if size.y < 530 else -89
+		var pixels_per_unit := minf(95.0,minf(size.x/9.2,size.y/7.4))
+		camera.size = size.y / maxf(.01,pixels_per_unit)
+		world_width = size.x / maxf(.01,pixels_per_unit)
+		var sheet = ui.panes.panel if ui.tab=="Party" and not ui.panes.detailed else null
+		var origin = Vector2(0,size.y*.48)
+		var factor = 1.0
+		if is_instance_valid(sheet) and sheet.is_inside_tree():
+			var landscape = ui.panes.wide
+			origin = (sheet.get_global_transform_with_canvas()*Vector2(720 if landscape else 0,115 if landscape else 540))
+			factor = sheet.scale.x
+		else:
+			factor = minf(1,size.x/480)
+		card.custom_minimum_size.x = 106
+		readout_anchor.scale = Vector2.ONE*factor
+		readout_anchor.position = origin
+		readout_anchor.size = Vector2(106,182)
 
 func build() -> void:
 	viewport_ui = SubViewportContainer.new()
@@ -131,17 +142,20 @@ func build() -> void:
 	readout_anchor = CenterContainer.new()
 	readout_anchor.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(readout_anchor)
-	readout_anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	readout_anchor.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	readout_anchor.grow_vertical = GROW_DIRECTION_BEGIN
 	var panel: VBoxContainer = ui.wood(readout_anchor, 7)
 	panel.add_theme_constant_override("separation", 3)
 	card = panel.get_parent()
 	readouts = ScrollContainer.new()
 	readouts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	readouts.custom_minimum_size.y = 39
+	readouts.custom_minimum_size.y = 105
 	panel.add_child(readouts)
 	caption = ui.text(readouts, "", 16, ui.CREAM)
 	caption.name = "DiceResults"
+	caption.add_theme_font_size_override("font_size",21)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
 	var controls: HBoxContainer = ui.row(panel, 6)
 	var spacer := Control.new()
@@ -150,7 +164,7 @@ func build() -> void:
 	close_button = ui.action(controls, "×", dismiss)
 	close_button.name = "ClearDice"
 	close_button.accessibility_name = "Clear dice"
-	close_button.custom_minimum_size = Vector2(36, 30)
+	close_button.custom_minimum_size = Vector2(80, 48)
 	linger = Timer.new()
 	linger.one_shot = true
 	linger.timeout.connect(dismiss)
@@ -159,9 +173,14 @@ func build() -> void:
 func throw_batch(sides: Array) -> Array:
 	if not is_instance_valid(card):
 		build()
+	var slide := not visible
 	show()
 	viewport_ui.modulate.a = 1.0
 	fit()
+	if slide and motion:
+		var end := readout_anchor.position.x
+		readout_anchor.position.x = -112
+		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(readout_anchor,"position:x",end,.22)
 	rolling = true
 	close_button.disabled = true
 	linger.stop()
@@ -188,9 +207,9 @@ func throw_batch(sides: Array) -> Array:
 		var die_sides: int = sides[index]
 		var row_index := index / 3
 		var columns := mini(3, sides.size() - row_index * 3)
-		var spacing := minf(1.67, world_width / 3.2)
+		var spacing := 2.65
 		var spot := Vector3((index % 3 - (columns - 1) * 0.5) * spacing, 0.0,
-			(row_index - (rows - 1) * 0.5) * 1.9)
+			(row_index - (rows - 1) * 0.5) * 2.65)
 		var shadow := MeshInstance3D.new()
 		shadow.mesh = shadow_mesh
 		shadow.material_override = shadow_material
@@ -213,9 +232,9 @@ func throw_batch(sides: Array) -> Array:
 		surface.bounce = 0.42
 		surface.friction = 0.83
 		die.physics_material_override = surface
-		# Independent dice roll on the same floor without changing each other's outcomes.
+		# Layer 1 is the floor. Layer 2 contains the other convex dice.
 		die.collision_layer = 2
-		die.collision_mask = 1
+		die.collision_mask = 3
 		die.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		die.center_of_mass = Vector3.ZERO
 		die.inertia = Vector3.ONE * 0.16
@@ -225,8 +244,11 @@ func throw_batch(sides: Array) -> Array:
 		die.continuous_cd = true
 		stage.add_child(die)
 		launch(die, spot)
-		movers.append({"die": die, "shadow": shadow, "sides": die_sides, "spot": spot,
+		var radius := 0.0
+		for point in points: radius = maxf(radius,point.length())
+		movers.append({"die": die, "shadow": shadow, "sides": die_sides, "spot": spot, "radius":radius+.035,
 			"quiet": 0.0, "age": 0.0, "value": 0, "label_offset": offset})
+	separate_dice()
 	var values: Array = []
 	while values.size() != movers.size():
 		await get_tree().physics_frame
@@ -282,14 +304,59 @@ func launch(die: RigidBody3D, spot: Vector3) -> void:
 	var first := sqrt(1.0 - u)
 	var second := sqrt(u)
 	var pose := Quaternion(first * sin(a), first * cos(a), second * sin(b), second * cos(b))
-	var origin := spot + Vector3(-0.82, visual_random.randf_range(2.2, 2.95), -1.0)
+	var origin := spot + Vector3(-0.43, visual_random.randf_range(2.2, 2.95), -0.58)
 	die.transform = Transform3D(Basis(pose), origin)
 	var axis := Vector3(visual_random.randfn(), visual_random.randfn(), visual_random.randfn()).normalized()
 	die.sleeping = false
-	die.linear_velocity = Vector3(2.2, -1.0, 2.7)
+	die.linear_velocity = Vector3(visual_random.randf_range(.8,2.6), -1.0,visual_random.randf_range(1.0,3.1))
 	die.angular_velocity = axis * visual_random.randf_range(12.0, 22.0)
 
+# Preserve the top-down silhouette even while a bouncing die is above a neighbour.
+# Resolve only horizontal movement. Orientation and the upward face stay physical.
+func _process(_delta: float) -> void:
+	if rolling: separate_dice()
+
+func separate_dice() -> void:
+	for pass_index in range(20):
+		var corrected := false
+		for i in range(movers.size()):
+			var a := movers[i]
+			if a.value: continue
+			var body: RigidBody3D = a.die
+			var bounds := Vector3(world_width*.5-a.radius,0,camera.size*.5-a.radius)
+			var pos := body.position
+			for axis in [0,2]:
+				if absf(pos[axis])>bounds[axis]:
+					pos[axis] = signf(pos[axis])*bounds[axis]
+					var speed := body.linear_velocity
+					if speed[axis]*pos[axis]>0: speed[axis] *= -.5
+					body.linear_velocity = speed
+					body.position = pos
+					corrected = true
+			for j in range(movers.size()):
+				if j==i: continue
+				var b := movers[j]
+				var other: RigidBody3D = b.die
+				var diff := body.position-other.position
+				diff.y = 0
+				var gap := diff.length()
+				var depth: float = a.radius+b.radius-gap
+				if depth<=.0005: continue
+				var normal := diff/gap if gap>.00001 else Vector3.RIGHT
+				var share := 1.0 if b.value else .5
+				var shift := normal*depth*share
+				body.position += shift
+				if not b.value: other.position -= shift
+				var closing := (other.linear_velocity-body.linear_velocity).dot(normal)
+				if closing>0:
+					var bounce := normal*closing*1.45*share
+					body.linear_velocity += bounce
+					if not b.value: other.linear_velocity -= bounce
+				corrected = true
+		if not corrected: break
+
 func step_roll(delta: float) -> void:
+	separate_dice()
 	var reduced_motion := not motion
 	viewport_ui.visible = not reduced_motion
 	for move: Dictionary in movers:
@@ -308,6 +375,7 @@ func step_roll(delta: float) -> void:
 			if value > 0:
 				move.value = value
 				die.sleeping = true
+				die.freeze = true
 				continue
 		if die.position.y < -2.0:
 			move.age = 0.0

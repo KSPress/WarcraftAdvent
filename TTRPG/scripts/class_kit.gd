@@ -196,6 +196,7 @@ static func dodge_bonus(actor: Dictionary, attacker: Dictionary = {}, consume: b
 
 static func rest(book, actor: Dictionary) -> int:
 	actor.erase("bonus_armor")
+	actor.erase("skill_spent")
 	var count := 2 if active(actor).has("respite") else 1
 	consume_charge(actor, "respite")
 	if resource_max(actor) > 0:
@@ -576,9 +577,12 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				for target: Dictionary in targets:
 					if int((await check(book, actor, "Strength", true, true)).total) < 10:
 						continue
-					var damage := int((await book.rules.dice_roll(weapon_die(book, actor, "main"))).total)
+					var main := weapon_at(book,actor,"main")
+					var swing: Dictionary = await book.weapon_damage(actor,main if not main.is_empty() else {"damage":4})
+					if swing.fumble: continue
+					var damage := int(swing.total)
 					if id == "stormstrike":
-						damage += strength + int((await book.rules.dice_roll(weapon_die(book, actor, "off"))).total)
+						damage += int((await book.weapon_damage(actor,weapon_at(book,actor,"off"))).total)
 					if id in ["crusader", "resonating", "twirl"]:
 						damage += scale
 					await apply_melee_hit(book, actor, target, damage, scale if id in ["crusader", "divine_storm"] else -1)
@@ -738,10 +742,12 @@ static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: A
 		return "The weapon requirement is unmet."
 	spend_ap(book, 1)
 	var target: Dictionary = chosen[0]
-	var hit := int((await check(book, actor, "Strength", true, true)).total) >= 10
+	var hit := int((await check(book, actor, book.weapon_stat(weapon), true, true)).total) >= 10
+	var swing: Dictionary = await book.weapon_damage(actor,weapon) if hit else {}
+	if hit and swing.fumble: hit = false
 	if hit:
 		var sc := (await scale_roll(book, actor)) if str(state(actor).seal) != "" else -1
-		await apply_melee_hit(book, actor, target, int((await book.rules.dice_roll(dice.x, dice.y)).total), sc)
+		await apply_melee_hit(book, actor, target, int(swing.total), sc)
 		if state(actor).seal == "command" and chosen.size() > 1:
 			hurt(book, actor, chosen[1], sc, true)
 	var result := "%s · %s %s %s" % [actor.name, weapon.name, "hits" if hit else "misses", target.name]
@@ -969,19 +975,18 @@ static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dic
 	var effects := active(actor)
 	var natural: bool = weapon.get("natural", false)
 	var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
-	var weapon_stat: String = weapon.get("stat", "Strength")
-	if natural or actor.get("class") == "Rogue":
-		weapon_stat = "Agility"
-	elif actor.get("class") == "Warrior" and melee:
-		weapon_stat = "Agility" if int(book.effective_stat(actor, "Agility")) > int(book.effective_stat(actor, "Strength")) else "Strength"
+	# Class rules select the attack check. Weapon family selects the damage bonus.
+	var weapon_stat: String = weapon.get("stat","Strength")
+	if natural or actor.get("class")=="Rogue": weapon_stat = "Agility"
+	elif actor.get("class")=="Warrior" and melee:
+		weapon_stat = "Agility" if book.effective_stat(actor,"Agility")>book.effective_stat(actor,"Strength") else "Strength"
 	var bones := int(effects.get("bones", {}).get("amount", 0))
 	var advantage := bones == 4 or (natural and effects.has("berserk"))
 	if int((await check(book, actor, weapon_stat, true, melee, true, 1 if advantage else 0)).total) < 10:
 		return -1
-	var dice: Vector2i = book.item_dice(weapon, actor) if not weapon.is_empty() else Vector2i(4, 1)
-	var damage := int((await book.rules.dice_roll(maxi(2, dice.x), maxi(1, dice.y))).total) + extra
-	if int(weapon.get("type", 0)) == 17 and effects.get("stance", {}).get("kind", "") == "battle_stance":
-		damage += int(book.effective_stat(actor, weapon_stat))
+	var swing: Dictionary = await book.weapon_damage(actor,weapon if not weapon.is_empty() else {"damage":4})
+	if swing.fumble: return -1
+	var damage := int(swing.total) + extra
 	if natural and effects.has("berserk"):
 		damage += int(book.effective_stat(actor, "Agility"))
 	var mark: Dictionary = active(target).get("vendetta", {})

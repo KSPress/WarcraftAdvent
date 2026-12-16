@@ -25,7 +25,7 @@ func settle(frames=4):
 
 func find_button(title):
 	for node in hub.surface.find_children("*","Button",true,false):
-		if node.accessibility_name==title: return node
+		if node.is_visible_in_tree() and node.accessibility_name==title: return node
 	push_error("Missing "+title)
 	failures += 1
 	return null
@@ -87,6 +87,43 @@ func run():
 		verify(is_instance_valid(p.modal),"Long press "+title)
 		p.dismiss()
 		await settle()
+	p.portrait_editor()
+	find_button("+").pressed.emit()
+	find_button("Save").pressed.emit()
+	await settle()
+	verify(a.portrait_magnification["0"]==1.25,"Portrait zoom persistence")
+	a.skill_ranks={"Athletics":3}
+	for spend in [2,1,0]:
+		p.skills("Strength")
+		if spend: find_button("Athletics rank "+str(spend)).pressed.emit()
+		draws.clear()
+		find_button("Athletics").pressed.emit()
+		await settle()
+		verify(draws==[[20,spend+1]],"Skill ADV "+str(draws))
+	verify(a.skill_spent.Athletics==3,"Skill budget")
+	for pair in [[0,"Strength"],[1,"Strength"],[4,"Strength"],[5,"Strength"],[6,"Agility"],[7,"Agility"],[8,"Agility"],[15,"Agility"],[2,"Agility"],[10,"Spirit"],[19,"Intellect"]]:
+		var test_item = {"type":13,"subclass":pair[0],"damage":6}
+		forced=[1]
+		var miss = await book.weapon_damage(a,test_item)
+		verify(miss.fumble and miss.total==0,"Weapon miss")
+		forced=[6,6,1]
+		var burst = await book.weapon_damage(a,test_item)
+		verify(burst.crit and burst.total==13+book.effective_stat(a,pair[1]) and book.weapon_stat(test_item)==pair[1],"Weapon burst "+str(pair))
+	book.receive(a.bag,"2362",1)
+	hub.go("Pack")
+	await settle()
+	var idx = a.bag.find_custom(func(s): return s.id=="2362")
+	verify(idx>=0,"Starter shield")
+	var cell = hub.bag_input.targets[a.bag[idx].slot]
+	var off = hub.bag_input.equipment.off
+	await drag(cell,off.get_global_rect().get_center()-cell.get_global_rect().get_center())
+	verify(a.equip.get("off","")=="2362","Drag to equip")
+	off = hub.bag_input.equipment.off
+	cell = hub.bag_input.targets[12]
+	await drag(off,cell.get_global_rect().get_center()-off.get_global_rect().get_center())
+	verify(not a.equip.has("off") and book.stack_at(a,12)>=0,"Drag back to exact bag slot")
+	hub.go("Party")
+	await settle()
 	a.equip.off="2362"
 	var item = book.items["2362"]
 	a.bonus_armor=[4]
@@ -106,6 +143,7 @@ func run():
 	draws.clear()
 	await hub.tabletop.rest(a)
 	await settle()
+	verify(not a.has("skill_spent"),"Refresh spent skill dice")
 	verify(draws==[[a.healing_die,1]] and a.hp==2 and p.Kit.state(a).pool==10 and not a.has("bonus_armor"),"race die, Mana and temp expiry")
 	await p.guard()
 	await settle()

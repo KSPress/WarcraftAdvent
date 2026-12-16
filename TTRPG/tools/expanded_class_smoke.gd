@@ -115,11 +115,17 @@ func run() -> void:
 		expect(Kit.scale_die(rogue) == thresholds[score], "Combo Point scaling incorrect at %d" % score)
 	Kit.adjust_resource(rogue, 12)
 	expect(Kit.state(rogue).pool == 5, "Combo Points must cap at five")
+	# Isolate the Combo Point test from random weapon misses and exploding rolls.
+	book.rules.throw_faces = func(sides,count):
+		var result = []
+		for i in range(count): result.append(mini(10,sides-1))
+		return result
 	use(book, rogue, "eviscerate", [enemy], "", 2)
 	expect(Kit.state(rogue).pool == 3, "Spend only the selected Combo Points on hit")
 	rogue.stats.Agility = -20
 	use(book, rogue, "eviscerate", [enemy], "", 2)
 	expect(Kit.state(rogue).pool == 3, "A missed weapon attack should preserve points")
+	book.rules.throw_faces = Callable()
 	rogue.stats.Agility = 20
 	await book.start_encounter("Party", warrior.identity, false)
 	expect(Kit.state(rogue).pool == 0 and Kit.action_limit(warrior) == 3, "Combat starts with empty Combo Points and three Warrior AP")

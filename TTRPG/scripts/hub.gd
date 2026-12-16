@@ -147,6 +147,7 @@ func _ready() -> void:
 	add_child(bag_input)
 	book.load_catalog()
 	book.restore()
+	reference_page = int(book.hero().get("portrait_page",0))
 	dice_tray = DiceTray.new()
 	dice_tray.name = "DiceTray"
 	dice_tray.ui = self
@@ -2545,7 +2546,7 @@ func change_reference(delta: int, count: int) -> void:
 	reference_page = posmod(reference_page + delta, count)
 	refresh(true)
 
-func choose_reference(member: Dictionary) -> void:
+func choose_reference(member: Dictionary, from_frame: bool = false) -> void:
 	var generation := draft_generation
 	reference_picker.pick(self, func(bytes: PackedByteArray, error: String) -> void:
 		if member.is_empty() and (stage < 0 or draft_generation != generation):
@@ -2556,14 +2557,18 @@ func choose_reference(member: Dictionary) -> void:
 		if not error.is_empty():
 			show_reference_error(error)
 			return
-		if references.size() >= CharacterReference.LIMIT:
+		if references.size() >= CharacterReference.LIMIT and not from_frame:
 			return
 		var encoded := CharacterReference.encode(bytes)
 		if encoded.is_empty():
 			show_reference_error("Choose a readable PNG, JPG, or WebP image.")
 			return
+		if references.size() >= CharacterReference.LIMIT:
+			show_reference_error("Remove a reference in character details to make room for another.")
+			return
 		references.append(encoded)
 		reference_page = references.size() - 1
+		if from_frame: member.portrait_page = reference_page
 		show_race_examples = false
 		if not member.is_empty():
 			member.references = references
@@ -2574,7 +2579,16 @@ func remove_reference(member: Dictionary) -> void:
 	var references: Array = member.get("references", []) if not member.is_empty() else draft_references
 	if references.is_empty():
 		return
-	references.remove_at(clampi(reference_page, 0, references.size() - 1))
+	var removed := clampi(reference_page,0,references.size()-1)
+	references.remove_at(removed)
+	for key in ["portrait_focus","portrait_magnification"]:
+		if member.has(key):
+			var stored: Dictionary = member[key]
+			stored.erase(str(removed))
+			for i in range(removed+1,references.size()+1):
+				if stored.has(str(i)): stored[str(i-1)] = stored[str(i)]
+				stored.erase(str(i))
+	if not member.is_empty(): member.portrait_page = mini(removed,maxi(0,references.size()-1))
 	reference_page = clampi(reference_page, 0, maxi(0, references.size() - 1))
 	if not member.is_empty():
 		book.save()
@@ -2983,6 +2997,7 @@ func select_hero(index: int, enter_world: bool = false) -> void:
 	moving_stack = -1
 	spell_lane = "Shared"
 	book.active = index
+	reference_page = int(book.hero().get("portrait_page",0))
 	selected_stack = -1
 	selected_slot = ""
 	if enter_world:

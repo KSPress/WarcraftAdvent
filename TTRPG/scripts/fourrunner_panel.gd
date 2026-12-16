@@ -315,7 +315,7 @@ func checks(parent: VBoxContainer, actor: Dictionary) -> void:
 		ui.dice_action(checks_row, "%s %+d" % [stat, book.effective_stat(actor, stat)], stat_roll.bind(actor, stat))
 	for skill: String in Rules.SKILL_STATS:
 		if proficient(actor, skill) or skill == "Arcana":
-			var suffix := " · Adv" if proficient(actor, skill) else ""
+			var suffix := ""
 			ui.dice_action(checks_row, "%s %+d%s" % [skill, book.effective_stat(actor, skill), suffix], stat_roll.bind(actor, skill))
 	ui.dice_action(checks_row, "Initiative", stat_roll.bind(actor, "Agility", "Initiative"), true)
 	var dice: HFlowContainer = ui.flow(parent, 4)
@@ -438,8 +438,6 @@ func proficient(actor: Dictionary, skill: String) -> bool:
 func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = -1) -> void:
 	var modifier: int = book.effective_stat(actor, stat) + Kit.d20_bonus(actor, Rules.SKILL_STATS.get(stat, stat))
 	var selected := Kit.roll_mode_for(actor, stat if label.is_empty() else label, roll_mode if mode < 0 else mode)
-	if selected == 0 and proficient(actor, stat):
-		selected = 1
 	var actual_mode: int = book.rules.mode_override if book.rules.mode_override >= 0 else selected
 	var result: Dictionary = await book.rules.check(modifier, selected)
 	result.icon = str(Rules.SKILL_STATS.get(stat, stat)) + " Stat Icon"
@@ -645,6 +643,12 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	if die.x < 2:
 		var level: int = book.effective_stat(actor, stat)
 		report("%s · %s. %s%s" % [actor.name, item.name, Rules.formula(item.get("description", ""), level + Kit.spell_outcome(book, actor)), Kit.finish_spell(book)])
+		return
+	if book.Equipment.is_weapon(item):
+		var swing: Dictionary = await book.weapon_damage(actor,item)
+		if not swing.fumble:
+			swing.total = Racials.outgoing(book,actor,int(swing.total)+Kit.spell_outcome(book,actor))
+		report("%s · %s · %s = %d%s" % [actor.name,item.name,swing.detail,swing.total,Kit.finish_spell(book)],swing)
 		return
 	var reduction := int(item.get("armor", 0)) > 0
 	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")

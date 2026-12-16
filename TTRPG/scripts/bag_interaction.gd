@@ -6,6 +6,8 @@ const DOUBLE_TAP_MS = 350
 
 var ui: Control
 var targets := {}
+var equipment := {}
+var worn_slot := ""
 var tabs := {}
 var source := -1
 var finger := -1
@@ -32,6 +34,7 @@ func reset() -> void:
 	cancel_reward()
 	clear_press()
 	targets.clear()
+	equipment.clear()
 	tabs.clear()
 	hide_tooltip()
 
@@ -45,6 +48,18 @@ func register_slot(button: Button, index: int, address: int) -> void:
 	button.mouse_entered.connect(delay_hover.bind(button, index))
 	button.mouse_exited.connect(hide_tooltip)
 
+func register_equipment(button: Button, slot: String) -> void:
+	equipment[slot] = button
+	button.set_meta("own_pointer_drag",true)
+	button.gui_input.connect(func(event):
+		if source>=0 or not ui.book.hero().equip.has(slot): return
+		if event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==1 and event.pressed:
+			worn_slot = slot
+			press_from(0,button.get_global_transform_with_canvas()*event.position,-1)
+		elif event is InputEventScreenTouch and event.pressed:
+			worn_slot = slot
+			press_from(0,button.get_global_transform_with_canvas()*event.position,event.index))
+
 func register_container(button: Button, index: int) -> void:
 	tabs[index] = button
 
@@ -57,7 +72,7 @@ func capture_start(event: InputEvent, button: Button, index: int, address: int) 
 		ui.open_bag_actions.call_deferred(index, ui.get_viewport().get_mouse_position())
 		return
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		press_from(index, ui.get_viewport().get_mouse_position(), -1)
+		press_from(index, button.get_global_transform_with_canvas()*event.position, -1)
 	elif event is InputEventScreenTouch and event.pressed:
 		pressed_slot = address if address >= 0 else -index - 2
 		pressed_at = Time.get_ticks_msec()
@@ -69,10 +84,10 @@ func press_from(index: int, point: Vector2, id: int) -> void:
 	touch_active = id >= 0
 	finger = id
 	press = point
-	armed = not touch_active
+	armed = not touch_active or worn_slot!="" or (not equipment.is_empty() and ui.book.container_size(ui.book.hero(),ui.backpack_index)<=16)
 	press_serial += 1
 	var token := press_serial
-	if touch_active:
+	if touch_active and worn_slot=="":
 		get_tree().create_timer(HOLD_TIME).timeout.connect(func() -> void:
 			if source >= 0 and token == press_serial:
 				armed = true
@@ -108,7 +123,7 @@ func move_pointer(point: Vector2) -> void:
 		return
 	if not dragging and armed and point.distance_to(press) > MOVE_THRESHOLD:
 		var actor: Dictionary = ui.book.hero()
-		if source >= actor.bag.size():
+		if worn_slot=="" and source >= actor.bag.size():
 			clear_press()
 			return
 		dragging = true
@@ -118,16 +133,20 @@ func move_pointer(point: Vector2) -> void:
 		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ghost.add_theme_stylebox_override("panel", ui.box(Color("#21140deb"), ui.GOLD, 6, 2, 4))
 		ui.add_child(ghost)
-		var item: Dictionary = ui.book.items[actor.bag[source].id]
+		var item: Dictionary = ui.book.items[actor.bag[source].id if worn_slot=="" else actor.equip[worn_slot]]
 		ui.picture(ghost, ui.icon_path(item.icon), Vector2(42, 42))
 	if dragging:
 		ghost.position = point + Vector2(13, 12)
 		get_viewport().set_input_as_handled()
 
 func finish_drag(point: Vector2, canceled: bool) -> void:
+	var from_slot := worn_slot
 	var index := source
 	var moving := dragging
 	var now := Time.get_ticks_msec()
+	if from_slot!="" and not moving:
+		clear_press()
+		return
 	if not moving and not canceled and now - pressed_at >= 600 and point.distance_to(press) <= MOVE_THRESHOLD and index < ui.book.hero().bag.size():
 		clear_press()
 		hide_tooltip_now()
@@ -153,10 +172,28 @@ func finish_drag(point: Vector2, canceled: bool) -> void:
 	if not moving or canceled:
 		return
 	hide_tooltip_now()
+	if from_slot=="":
+		for slot in equipment:
+			if equipment[slot].get_global_rect().has_point(point):
+				ui.book.notice = ""
+				if not ui.book.equip(index,slot) and ui.book.notice=="":
+					ui.book.notice = "That item doesn't fit this slot."
+				ui.selected_stack = -1
+				ui.refresh()
+				return
 	for address: int in targets:
 		if targets[address].get_global_rect().has_point(point):
+			var parent = targets[address].get_parent()
+			while parent and not parent is ScrollContainer: parent = parent.get_parent()
+			if parent and not parent.get_global_rect().has_point(point): continue
+			if from_slot!="":
+				ui.book.drop_equipment(from_slot,address)
+				ui.selected_stack = -1
+				ui.refresh()
+				return
 			ui.drop_bag_stack(index, address)
 			return
+	if from_slot!="": return
 	for container: int in tabs:
 		if tabs[container].get_global_rect().has_point(point):
 			ui.drop_on_bag_tab(index, container)
@@ -165,6 +202,7 @@ func finish_drag(point: Vector2, canceled: bool) -> void:
 func clear_press() -> void:
 	press_serial += 1
 	source = -1
+	worn_slot = ""
 	armed = false
 	dragging = false
 	touch_active = false

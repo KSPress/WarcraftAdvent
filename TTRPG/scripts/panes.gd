@@ -143,11 +143,28 @@ func button(p,title,x,y,w,h,call,dice=false):
 	c.accessibility_name = title
 	c.tooltip_text = title
 	for mode in ["normal","hover","pressed","focus","disabled"]:
-		var style = StyleBoxEmpty.new() if mode in ["normal","disabled"] else ui.box(Color("#ffcb501e"),GOLD,12,2,0)
+		var style = StyleBoxEmpty.new()
 		c.add_theme_stylebox_override(mode,style)
+	c.button_down.connect(func(): compress_art(c,true))
+	c.button_up.connect(func(): compress_art(c,false))
 	if dice: ui.dice_input.bind_button(c,call)
 	elif call.is_valid(): c.pressed.connect(call)
 	return c
+
+func compress_art(b,down):
+	if b.name.begins_with("Shortcut"): return
+	var parent = b.get_parent()
+	var targets = parent.get_children()
+	if parent.has_meta("icon_socket"): targets = [parent]
+	for target in targets:
+		if not (target is TextureRect or target is Panel or target is Label): continue
+		if target!=parent and not b.get_rect().has_point(target.get_rect().get_center()): continue
+		if target.size.x>b.size.x*2 or target.size.y>b.size.y*2: continue
+		if target.has_meta("press_tween"): target.get_meta("press_tween").kill()
+		target.pivot_offset = target.size/2
+		var tw = target.create_tween()
+		target.set_meta("press_tween",tw)
+		tw.tween_property(target,"scale",Vector2.ONE*(.9 if down else 1.0),.075 if down else .18).set_trans(Tween.TRANS_QUAD if down else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func tab(p,title,x,y,w,h,call,on=false):
 	frame(p,x,y,w,h,"slot",10,Color("#811648") if on else Color("#251321"))
@@ -188,7 +205,7 @@ func build(host,bg):
 		"Spells": spells()
 		"Atlas": zone()
 	dock()
-	if book.notice != "" and not (ui.tab=="Party" and (book.notice.begins_with("Armor · ") or book.notice.begins_with(weapon().name+" · "))):
+	if book.notice != "" and not (ui.tab=="Party" and ui.dice_tray.visible):
 		var note = frame(panel,(dim.x-650)/2,dim.y-448 if ui.tab=="Party" and not wide else 369 if ui.tab=="Party" else dim.y-246,650,67)
 		label(note,book.notice,12,4,626,56,23,GOLD)
 		note.tooltip_text = book.notice
@@ -208,11 +225,14 @@ func dock():
 		var key = ["Menu Icon","World Map Icon",crest,"Inventory Icon","Spellbook Icon"][i]
 		var x = [96,216,334,453,574][i]
 		var current = destinations[i] == ui.tab or (i==1 and ui.tab=="Atlas")
-		var icon = square(bar,class_badge(key) if i==2 else key,x,115,113 if i==2 else 76)
+		var icon = square(bar,class_badge(key) if i==2 else key,x,116 if i==2 else 115,135 if i==2 else 76)
 		icon.name = "DockArt"+destinations[i]
 		if current: icon.modulate = Color(1.35,1.26,1.10)
 		else: icon.modulate = Color(.85,.85,.85)
 		var b = button(bar,["Menu","Map & log","Character","Inventory","Spellbook"][i],x-58,56,116,118,ui.go.bind(destinations[i]))
+		if i==2:
+			b.position = Vector2(x-68,48)
+			b.size = Vector2(136,136)
 		b.name = "Dock"+destinations[i]
 
 func header():
@@ -231,18 +251,19 @@ func mask(node,code):
 	node.material = ShaderMaterial.new()
 	node.material.shader = shader
 
-func portrait(p,x,y,w,h):
+func portrait(p,x,y,w,h,editing=false):
 	var guise = Racials.appearance(hero)
 	var refs = guise.get("references",hero.get("references",[]))
 	var tex = ui.texture(ui.portrait_path(guise.get("portrait",hero.portrait),guise.get("gender",hero.gender))) if refs.is_empty() else ui.reference_picker.preview(str(refs[clampi(ui.reference_page,0,refs.size()-1)]))
-	var photo = pic(p,tex,x+w*.5-(h+25)*.265,y,(h+25)*.53,h-5)
+	var photo = pic(p,tex,x+w*.5-(h+25)*.265,y,(h+25)*.53,(h+25)*.872)
 	photo.stretch_mode = TextureRect.STRETCH_SCALE
 	var shader = Shader.new()
 	shader.code = """shader_type canvas_item;
 	uniform vec2 zoom;
+	uniform vec2 focus_point;
 	void fragment(){
 		if(UV.y<0.38 && length((UV-vec2(0.5,0.38))*vec2(2.,2.63))>1.) discard;
-		COLOR = texture(TEXTURE, (UV - vec2(.5))*zoom + vec2(.5));
+		COLOR = texture(TEXTURE, UV*zoom + (vec2(1.)-zoom)*focus_point);
 	}"""
 	photo.material = ShaderMaterial.new()
 	photo.material.shader = shader
@@ -251,7 +272,13 @@ func portrait(p,x,y,w,h):
 		photo.material.set_shader_parameter("zoom",Vector2(minf(ratio,1),minf(1.0/ratio,1)))
 	else: photo.material.set_shader_parameter("zoom",Vector2.ONE)
 	pic(p,"Character Pane Arch Frame",x-24,y-14,w+48,h+25)
-	button(p,"Open full details",x,y,w,h,details)
+	var saved = hero.get("portrait_focus",{}).get(str(ui.reference_page),[.5,.5])
+	photo.material.set_shader_parameter("focus_point",Vector2(saved[0],saved[1]))
+	if not editing:
+		var scale = hero.get("portrait_magnification",{}).get(str(ui.reference_page),1.0)
+		photo.material.set_shader_parameter("zoom",photo.material.get_shader_parameter("zoom")/scale)
+	if editing: return photo
+	bind_gesture(button(p,"Open full details",x,y,w,h,Callable()),details,portrait_editor)
 
 
 func character():
@@ -264,6 +291,10 @@ func character():
 	badge.atlas = art("Stat Total UI")
 	var center = 39 if points<=5 else 101 if points<=10 else 164 if points<=15 else 227 if points<20 else 289
 	badge.region = Rect2(center-31,28,62,69)
+	var backing = Polygon2D.new()
+	backing.color = Color("#211319")
+	backing.polygon = PackedVector2Array([Vector2(74,197),Vector2(107,216),Vector2(107,254),Vector2(74,273),Vector2(41,254),Vector2(41,216)])
+	left.add_child(backing)
 	pic(left,badge,33,190,82,91)
 	label(left,points,46,207,56,56,34)
 	label(left,hero.name,217,4,374,81,60,PURPLE,true)
@@ -334,7 +365,9 @@ func inventory():
 		var y = positions[i][1]
 		socket(left,x+2,y,94,ui.icon_path(item.icon) if not item.is_empty() else "",7)
 		if item.is_empty(): label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
-		button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot)).name = "Equipment"+slot
+		var target = button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot))
+		target.name = "Equipment"+slot
+		ui.bag_input.register_equipment(target,slot)
 	frame(right,43,0,634,460,"slot",11)
 	var bag = ui.backpack_index
 	label(right,"Trade an item" if trading else ("Backpack" if bag==0 else "Bag "+str(bag)),133,0,441,55,33)
@@ -710,7 +743,7 @@ func dodge_track():
 		t.incoming = int(hero.get("dodge_center",10))
 	var area = place(right if wide else left,Control.new(),0,-419 if wide else 0,720,540)
 	label(area,str(Kit.movement(hero))+" ft",5,444,118,72,38,Color.CYAN,true)
-	pic(area,"Dodge Icon",128,439,82,82)
+	pic(area,"Dodge Icon",121,432,96,96)
 	bind_gesture(button(area,"Dodge",123,436,90,91,Callable()),ui.run_dice_action.bind(t.preview_dodge.bind(hero)),explain.bind("Dodge"))
 	var track = strip(area,"Dodge Window UI 1",Vector2(455,476),505)
 	var dots = place(track,Control.new(),0,0,660,218)
@@ -742,7 +775,7 @@ func quality(q):
 func show_total(kind,value):
 	totals[kind] = [hero.identity,Time.get_ticks_msec()+4500,value]
 	if is_instance_valid(ui.dice_tray.caption) and ui.dice_tray.visible:
-		ui.dice_tray.caption.text = kind+"  ·  "+str(value)
+		ui.dice_tray.caption.text = kind+"\n"+str(value)
 
 func combat_rows():
 	var pool = book.armor_pool(hero)
@@ -770,17 +803,30 @@ func strike():
 		book.notice = gate
 		ui.refresh()
 		return
-	var dice = book.item_dice(item,hero)
-	var r = await book.rules.dice_roll(dice.x,dice.y)
-	r.total = Racials.outgoing(book,hero,int(r.total)+Kit.spell_outcome(book,hero))
+	var r = await book.weapon_damage(hero,item)
+	if not r.fumble: r.total = Racials.outgoing(book,hero,int(r.total)+Kit.spell_outcome(book,hero))
 	r.icon = "Attack Icon"
-	show_total("Attack",r.total)
-	ui.tabletop.report("%s · %dd%d (%s) = %d%s"%[item.name,dice.y,dice.x,FourRules.dice_text(r.groups),r.total,Kit.finish_spell(book)],r)
+	show_total("Attack","Miss" if r.fumble else r.total)
+	ui.tabletop.report("%s · %s = %d%s"%[item.name,r.detail,r.total,Kit.finish_spell(book)],r)
 
 func explain(kind):
 	var armor = kind=="Armor"
 	var p = overlay(1020 if armor else 570,kind)
-	pic(p,kind+" Icon",292,85,136,136)
+	var worn = []
+	if kind!="Dodge":
+		for slot in Equipment.FLEX_SLOTS+Equipment.WEAPON_SLOTS:
+			var gear = book.items.get(hero.equip.get(slot,""),{})
+			if gear.is_empty() or Equipment.is_weapon(gear)!=(kind=="Attack"): continue
+			worn.append(gear)
+	if worn.is_empty(): pic(p,kind+" Icon",292,85,136,136)
+	for i in range(worn.size()):
+		var gear = worn[i]
+		var step = minf(138,640.0/worn.size())
+		var x = 360+(i-worn.size()*.5)*step
+		socket(p,x+4,94,step-8,ui.icon_path(gear.icon))
+		button(p,gear.name,x,94,step,step,func():
+			dismiss()
+			ui.bag_input.show_item_tooltip(gear,ui.size*.5))
 	var lines = []
 	if armor:
 		var pool = book.armor_pool(hero)
@@ -789,7 +835,9 @@ func explain(kind):
 	elif kind=="Attack":
 		var item = weapon()
 		var d = book.item_dice(item,hero)
-		lines = [item.name+"  ·  %dd%d"%[d.y,d.x],"Tap the sword to roll damage with active bonuses.","Main hand first, then ranged or off hand.","Without a weapon, roll a d4."]
+		var stat = book.weapon_stat(item)
+		var bonus = " + %d %s"%[book.effective_stat(hero,stat),stat] if stat!="" else ""
+		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+bonus,"A first roll of 1 misses. Roll again on each maximum.","Add the stat once to the sum of the dice.","Main hand first, then ranged or off hand."]
 		if item.has("icon"):
 			tab(p,"Choose target",177,458,366,74,func():
 				dismiss()
@@ -1066,17 +1114,19 @@ const SKILLS = {
 	"Intellect":[1111,751,104,[630,729,828,930,1030,1130],["Arcana","Lore","Investigation","Persuasion","Wands","Engineering"],"#55dfff"]
 }
 
-func diamond(p,x,y,radius,ink,filled):
+func diamond(p,x,y,radius,ink,filled,glow=true,chosen=false):
 	var mark = place(p,Control.new(),x,y,1,1)
 	mark.draw.connect(func():
-		for layer in [[1.0,Color("#170d09")],[.88,GOLD],[.74,Color("#15141d")],[.60,ink if filled else Color("#201715")],[.31,Color.WHITE if filled else Color("#201715")]]:
+		if glow and filled:
+			mark.draw_circle(Vector2.ZERO,radius*1.1,Color(ink,.27),true,-1,true)
+		for layer in [[1.0,Color.CYAN if chosen else Color("#170d09")],[.88,GOLD],[.74,Color("#15141d")],[.60,ink if filled else Color("#201715")],[.34,Color.CYAN if chosen else Color.WHITE if filled and glow else Color("#201715")]]:
 			var d = layer[0]*radius
 			mark.draw_colored_polygon(PackedVector2Array([Vector2(0,-d),Vector2(d,0),Vector2(0,d),Vector2(-d,0)]),layer[1]))
 
-func skills(stat):
+func skills(stat,editing=false,selected="",spend=0):
 	var key = stat+" Skill"
 	var height = art(key).get_height()
-	var p = overlay(height)
+	var p = overlay(height+145)
 	var artboard = pic(p,key,0,0,720,height)
 	if stat in ["Agility","Intellect"]:
 		var shader = Shader.new()
@@ -1094,21 +1144,36 @@ func skills(stat):
 	var data = SKILLS[stat]
 	var k = 720.0/data[0]
 	if not hero.has("skill_ranks"): hero.skill_ranks = {}
+	if not hero.has("skill_spent"): hero.skill_spent = {}
+	label(p,"Set your trained rank" if editing else (selected+"  ·  "+str(spend)+" ADV" if selected!="" else "Choose ADV, then tap a skill to roll"),20,height-5,680,58,30,GOLD)
+	tab(p,"Done" if editing else "Edit ranks",190,height+57,340,70,skills.bind(stat,not editing))
 	for row in range(data[3].size()):
 		var y = data[3][row]*k
 		var skill = data[4][row]
 		var base = int(ui.tabletop.proficient(hero,skill))
-		var rank = maxi(base,int(hero.skill_ranks.get(skill,0)))
+		var rank = clampi(int(hero.skill_ranks.get(skill,0)),base,3)
+		var used = int(hero.skill_spent.get(skill,0))
+		var available = maxi(0,rank-used)
+		var amount = mini(spend,available) if selected==skill else 0
 		button(p,skill,52,y-26,366,54,func():
+			if editing: return
 			dismiss()
-			ui.run_dice_action(ui.tabletop.stat_roll.bind(hero,"Arcana" if skill=="Arcana" else stat,skill,[0,1,3,5][rank])))
+			ui.run_dice_action(skill_check.bind(stat,skill,amount)))
 		for j in range(3):
 			var x = k*(data[1]+j*data[2])
-			diamond(p,x,y,45*k,Color(data[5]),j<rank)
+			var active = j<available
+			diamond(p,x,y,45*k,Color(data[5]) if active else Color("#9a7854"),j<rank,active,j<amount)
 			button(p,skill+" rank "+str(j+1),x-26,y-26,52,52,func():
-				hero.skill_ranks[skill] = maxi(base,j if rank==j+1 else j+1)
-				book.save()
-				skills(stat))
+				if editing:
+					hero.skill_ranks[skill] = maxi(base,j if editing and rank==j+1 else j+1)
+					book.save()
+					skills(stat,editing)
+				elif active:
+					skills(stat,false,skill,0 if amount==j+1 else j+1))
+
+func skill_check(stat,skill,amount):
+	hero.skill_spent[skill] = int(hero.skill_spent.get(skill,0))+amount
+	await ui.tabletop.stat_roll(hero,"Arcana" if skill=="Arcana" else stat,skill,[0,1,3,5][amount])
 
 func renown():
 	var ally = hero.faction=="Alliance"
@@ -1137,4 +1202,48 @@ func others():
 	var box = place(p,VBoxContainer.new(),70,147,580,336)
 	ui.reputation_controls(box,hero)
 	tab(p,hero.faction,170,480,380,74,renown)
+
+
+func portrait_editor():
+	var p = overlay(1020,"Portrait")
+	var photo = portrait(p,148,110,424,611,true)
+	var drag = button(p,"Drag to center",129,110,462,620,Callable())
+	drag.set_meta("own_pointer_drag",true)
+	var state = {"focus":photo.material.get_shader_parameter("focus_point"),"scale":1.0,"last":Vector2.ZERO}
+	var zoom = photo.material.get_shader_parameter("zoom")
+	var page_id = str(ui.reference_page)
+	state.scale = hero.get("portrait_magnification",{}).get(page_id,1.0)
+	var update = func():
+		photo.material.set_shader_parameter("focus_point",state.focus)
+		photo.material.set_shader_parameter("zoom",zoom/state.scale)
+	update.call()
+	drag.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed: state.last = e.position
+		if e is InputEventMouseMotion and (e.button_mask&1):
+			var range_px = photo.size*(Vector2.ONE*state.scale/zoom-Vector2.ONE)
+			state.focus = (state.focus-(e.position-state.last)/range_px.max(Vector2.ONE)).clamp(Vector2.ZERO,Vector2.ONE)
+			state.last = e.position
+			update.call())
+	label(p,"Drag to center the image",34,722,652,57,30,GOLD)
+	tab(p,"-",116,791,111,72,func():
+		state.scale = maxf(1,state.scale-.25)
+		update.call())
+	tab(p,"Reset",242,791,236,72,func():
+		state.focus = Vector2(.5,.5)
+		state.scale = 1.0
+		update.call())
+	tab(p,"+",494,791,111,72,func():
+		state.scale = minf(3,state.scale+.25)
+		update.call())
+	tab(p,"Upload",64,891,282,80,func():
+		dismiss()
+		ui.choose_reference(hero,true))
+	tab(p,"Save",371,891,282,80,func():
+		if not hero.has("portrait_focus"): hero.portrait_focus = {}
+		if not hero.has("portrait_magnification"): hero.portrait_magnification = {}
+		hero.portrait_focus[page_id] = [state.focus.x,state.focus.y]
+		hero.portrait_magnification[page_id] = state.scale
+		book.save()
+		dismiss()
+		ui.refresh(),true)
 
