@@ -285,7 +285,7 @@ func rest(actor: Dictionary) -> void:
 	var before := int(actor.hp)
 	Rules.adjust_hp(actor, result, book.max_health(actor))
 	actor.signature_used = false
-	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Rest · Prepare abilities in the Spellbook", result, int(actor.hp) - before])
+	report("%s · %s · Health Dice %d, restores %d health" % [actor.name, "Rest · Prepare abilities in the Spellbook", result, int(actor.hp) - before], {"icon":"Rest Icon","owner":actor.identity})
 
 func death_roll(actor: Dictionary) -> void:
 	if actor.door.failures >= 3:
@@ -442,6 +442,8 @@ func stat_roll(actor: Dictionary, stat: String, label: String = "", mode: int = 
 		selected = 1
 	var actual_mode: int = book.rules.mode_override if book.rules.mode_override >= 0 else selected
 	var result: Dictionary = await book.rules.check(modifier, selected)
+	result.icon = str(Rules.SKILL_STATS.get(stat, stat)) + " Stat Icon"
+	result.owner = actor.identity
 	Racials.remember_check(actor, stat if label.is_empty() else label, modifier, actual_mode, result)
 	report("%s · %s · d20 (%s) %+d = %d" % [actor.name, stat if label.is_empty() else label, roll_text(result), modifier, result.total], result)
 
@@ -521,8 +523,8 @@ func preview_dodge(actor: Dictionary) -> void:
 	var roll: Dictionary = (await book.rules.check(0, roll_mode))
 	var raw := int(roll.raw) + Kit.dodge_bonus(actor, book.actor_by_id(incoming_attacker), false)
 	var verdict := "critical bypass" if incoming_critical else "would dodge" if raw >= band.x and raw <= band.y else "would be hit"
-	book.notice = "Dodge preview · %d vs %d–%d · %s" % [raw, band.x, band.y, verdict]
-	refresh()
+	roll.icon = "Dodge Icon"
+	report("Dodge preview · %d vs %d–%d · %s" % [raw, band.x, band.y, verdict], roll)
 
 func can_undo_defense(actor: Dictionary) -> bool:
 	return last_defense.get("actor") == actor.identity and book.party == last_defense.get("after") and book.roll_log == last_defense.get("log")
@@ -590,21 +592,7 @@ func take_hit(actor: Dictionary, defense: String) -> void:
 		"previous_log": previous_log, "log": book.roll_log.duplicate(true)}
 
 func roll_armor(actor: Dictionary, attacker: Dictionary = {}) -> Dictionary:
-	var pool: Dictionary = book.armor_pool(actor, attacker)
-	var total: int = pool.flat
-	var rolls := PackedStringArray()
-	var sides: Array = pool.dice.keys()
-	sides.sort()
-	sides.reverse()
-	for die: int in sides:
-		for index in range(int(pool.dice[die])):
-			var amount: int = (await book.rules.dice_roll(die)).total
-			rolls.append(str(amount))
-			total += amount
-	if int(pool.flat) > 0:
-		rolls.append(str(pool.flat))
-	var detail := " (%s = %d)" % [" + ".join(rolls), total] if not pool.dice.is_empty() else ""
-	return {"total": total, "text": pool.formula + detail}
+	return await book.roll_reduction(actor, attacker)
 
 func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.text(parent, "Readied gear & abilities", 24, ui.GOLD, true)

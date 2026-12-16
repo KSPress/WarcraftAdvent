@@ -195,6 +195,7 @@ static func dodge_bonus(actor: Dictionary, attacker: Dictionary = {}, consume: b
 	return total + supply_check_bonus(actor, "Agility", consume)
 
 static func rest(book, actor: Dictionary) -> int:
+	actor.erase("bonus_armor")
 	var count := 2 if active(actor).has("respite") else 1
 	consume_charge(actor, "respite")
 	if resource_max(actor) > 0:
@@ -419,7 +420,7 @@ static func cast_technique(book, actor: Dictionary, spell: Dictionary, chosen: A
 			effect(actor, "technique_dash", spell.name, {"move": 15, "rounds": 1})
 			detail = "+15 ft for one round"
 	var message := "%s · %s · %s · %s%s" % [actor.name, spell.name, target.name, detail, finish_spell(book)]
-	book.log_roll(message)
+	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
 	return message
 
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
@@ -645,7 +646,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 				]
 				result = "%s · %s" % [first.name, ", ".join(traits.slice(0, scale))]
 	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else " · " + str(first.name), finish_spell(book)]
-	book.log_roll(message)
+	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
 	return message
 
 static func is_enemy(actor: Dictionary, target: Dictionary) -> bool:
@@ -668,7 +669,7 @@ static func companion_action(book, owner: Dictionary, index: int, targets: Array
 		elif int((await book.rules.check(int(pet.stat))).total) >= 10:
 			hurt(book, owner, target, maxi(1, int(pet.stat)), pet.id == "earth_elemental")
 	var result := "%s · %s" % [pet.name, template[index + 3]]
-	book.log_roll(result)
+	book.log_roll(result, {"owner":owner.identity,"icon":"Armor Icon"})
 	return result
 
 static func pet_armor_die(pet: Dictionary) -> int:
@@ -692,7 +693,7 @@ static func defend_pet(book, owner: Dictionary, incoming: int, defend: bool) -> 
 	var result := "%s takes %d damage · %d/%d HP" % [pet.name, applied, pet.hp, pet.max_hp]
 	if int(pet.hp) == 0:
 		remove_totem(book, owner)
-	book.log_roll(result)
+	book.log_roll(result, {"owner":owner.identity,"icon":"Armor Icon"})
 	return result
 
 static func change_specialization(book, actor: Dictionary, spec: String) -> bool:
@@ -744,7 +745,7 @@ static func weapon_action(book, actor: Dictionary, weapon: Dictionary, chosen: A
 		if state(actor).seal == "command" and chosen.size() > 1:
 			hurt(book, actor, chosen[1], sc, true)
 	var result := "%s · %s %s %s" % [actor.name, weapon.name, "hits" if hit else "misses", target.name]
-	book.log_roll(result)
+	book.log_roll(result, {"owner":actor.identity,"icon":"Attack Icon"})
 	return result
 
 const COMBO_SPENDERS := ["backstab", "eviscerate", "expose_armor", "envenom", "between_eyes"]
@@ -807,10 +808,7 @@ static func natural_profile(actor: Dictionary) -> Dictionary:
 
 static func hit_armor(book, target: Dictionary, actor: Dictionary, amount: int, melee: bool) -> int:
 	amount = Racials.outgoing(book, actor, amount) + spell_outcome(book, actor)
-	var pool: Dictionary = book.armor_pool(target, actor)
-	var reduction: int = pool.flat
-	for die in pool.dice:
-		reduction += int((await book.rules.dice_roll(int(die), int(pool.dice[die]))).total)
+	var reduction: int = (await book.roll_reduction(target, actor)).total
 	consume_defense(target, true)
 	var before := int(target.hp)
 	var damage := deal(book, target, maxi(0, amount - maxi(0, reduction)), actor, true, true)
@@ -887,7 +885,7 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 		"Rogue":
 			result = (await cast_rogue(book, actor, spell, chosen, first, points, bones))
 	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else "", finish_spell(book)]
-	book.log_roll(message)
+	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
 	return message
 
 static func timed_damage(target: Dictionary, actor: Dictionary, id: String, name: String, amount: int, rounds: int, move: int = 0) -> void:
@@ -964,7 +962,7 @@ static func detonate(book, actor: Dictionary, carrier: Dictionary, targets: Arra
 		if target != carrier and is_enemy(actor, target):
 			damage += (await hit_armor(book, target, actor, int(bomb.amount), false))
 	var message := "%s · Living Bomb detonated · %d damage" % [carrier.name, damage]
-	book.log_roll(message)
+	book.log_roll(message, {"owner":actor.identity,"icon":"Attack Icon"})
 	return message
 
 static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dictionary, extra: int) -> int:

@@ -65,6 +65,7 @@ func capture_start(event: InputEvent, button: Button, index: int, address: int) 
 
 func press_from(index: int, point: Vector2, id: int) -> void:
 	source = index
+	pressed_at = Time.get_ticks_msec()
 	touch_active = id >= 0
 	finger = id
 	press = point
@@ -127,6 +128,12 @@ func finish_drag(point: Vector2, canceled: bool) -> void:
 	var index := source
 	var moving := dragging
 	var now := Time.get_ticks_msec()
+	if not moving and not canceled and now - pressed_at >= 600 and point.distance_to(press) <= MOVE_THRESHOLD and index < ui.book.hero().bag.size():
+		clear_press()
+		hide_tooltip_now()
+		get_viewport().set_input_as_handled()
+		ui.panes.assign.call_deferred("item:" + str(ui.book.hero().bag[index].id))
+		return
 	if touch_active and not moving and not canceled and now - pressed_at < int(HOLD_TIME * 1000.0) and point.distance_to(press) <= MOVE_THRESHOLD:
 		if pressed_slot == last_tap_slot and now - last_tap_ms <= DOUBLE_TAP_MS and point.distance_to(last_tap_point) <= 30.0:
 			last_tap_slot = -1

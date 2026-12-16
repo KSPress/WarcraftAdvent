@@ -60,8 +60,12 @@ func run() -> void:
 	hub.go("Party")
 	hub.tabletop.select_page("Sheet")
 	await settle()
-	var armor_label := hub.find_child("ArmorTotal", true, false) as Label
-	expect(armor_label != null and "d6 + d4 + 1" in armor_label.text, "The character sheet must show the full reduction formula")
+	hub.panes.explain("Armor")
+	var formula_visible := false
+	for line in hub.panes.modal.find_children("*","Label",true,false):
+		if "d6 + d4 + 1" in line.text: formula_visible = true
+	expect(formula_visible, "The armor hold panel must show the full reduction formula")
+	hub.panes.dismiss()
 	hero.equip = {"gear5": "718"}
 	hub.tabletop.incoming = 6
 	var before_hit: int = hero.hp

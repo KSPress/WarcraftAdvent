@@ -535,6 +535,7 @@ func max_health(member: Dictionary) -> int:
 func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	var temporary: Dictionary = member.get("temporary", {})
 	var flat := int(temporary.get("guard", 0)) + int(temporary.get("decoy", 0))
+	var parts := []
 	var dice := {}
 	var sources := PackedStringArray()
 	for slot: String in Equipment.FLEX_SLOTS + ["off"]:
@@ -544,6 +545,8 @@ func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 		var profile := Equipment.reduction(item)
 		flat += profile.x
 		if profile.z > 0:
+			for n in range(profile.z):
+				parts.append([profile.y, int(item.get("quality", 1)), item.name])
 			dice[profile.y] = int(dice.get(profile.y, 0)) + profile.z
 		if profile.x > 0 or profile.z > 0:
 			sources.append("%s · %s" % [item.name, Equipment.reduction_text(profile)])
@@ -554,9 +557,30 @@ func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	for term: Array in ClassKit.armor_terms(self, member, attacker):
 		flat += int(term[1])
 		if int(term[2]) > 1:
+			parts.append([term[2], 1, term[0]])
 			dice[term[2]] = int(dice.get(term[2], 0)) + 1
 		sources.append("%s · %s" % [term[0], "d%d" % term[2] if int(term[2]) > 1 else str(term[1])])
-	return {"flat": flat, "dice": dice, "formula": Equipment.dice_expression(dice, flat), "sources": sources}
+	for extra in member.get("bonus_armor", []):
+		var face := int(extra)
+		if face in Rules.DICE:
+			dice[face] = int(dice.get(face, 0)) + 1
+			parts.append([face, 1, "Temporary"])
+			sources.append("Temporary · d%d" % face)
+	return {"parts": parts, "flat": flat, "dice": dice, "formula": Equipment.dice_expression(dice, flat), "sources": sources}
+
+func roll_reduction(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
+	var pool := armor_pool(member, attacker)
+	var total: int = pool.flat
+	var rolls := PackedStringArray()
+	for part in pool.parts:
+		var mode := 1 if part[1] == 2 else 3 if part[1] == 3 else 0
+		var faces: Array = await rules.faces_for(int(part[0]), Rules.mode_count(mode))
+		var kept := Rules.kept_face(faces, mode)
+		total += kept
+		rolls.append(str(kept) if mode == 0 else "%s keep %d" % [faces, kept])
+		rules.rolled.emit(int(part[0]), faces, {"total":kept,"groups":[[kept]],"crit":false,"fumble":false})
+	if pool.flat: rolls.append(str(pool.flat))
+	return {"icon":"Armor Icon","total":total,"text":pool.formula + (" (%s = %d)" % [" + ".join(rolls),total] if not pool.parts.is_empty() else "")}
 
 func grant_milestone() -> void:
 	var actor := hero()
@@ -1181,7 +1205,7 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 	ClassKit.spend_ap(self, ap)
 	remove(actor.bag, index)
 	notice = item.name + " · " + " / ".join(outcomes)
-	log_roll("%s used %s" % [actor.name, notice], {}, false)
+	log_roll("%s used %s" % [actor.name, notice], {"icon":"res://assets/icons/%s.webp" % item.get("icon","")}, false)
 	save()
 	return true
 
@@ -1273,9 +1297,11 @@ func slot_use(bag: Array, _worn: Dictionary = {}) -> int:
 	return bag.size()
 
 func log_roll(message: String, result: Dictionary = {}, persist: bool = true) -> void:
-	roll_log.push_front({"text": message, "crit": result.get("crit", false), "fumble": result.get("fumble", false)})
-	if roll_log.size() > 24:
-		roll_log.resize(24)
+	var entry := {"owner":result.get("owner", hero().get("identity","")), "time":Time.get_datetime_string_from_system(false,true), "icon":result.get("icon",""), "text": message, "crit": result.get("crit", false), "fumble": result.get("fumble", false)}
+	if result.has("spell"): entry.spell = result.spell
+	roll_log.push_front(entry)
+	if roll_log.size() > 120:
+		roll_log.resize(120)
 	if persist:
 		save()
 

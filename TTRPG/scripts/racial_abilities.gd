@@ -217,5 +217,7 @@ static func check(book, actor: Dictionary, ability: Array, label: String, modifi
 
 static func recorded(book, actor: Dictionary, ability: Array, message: String, result: Dictionary = {}) -> String:
 	var line := "%s · %s · %s" % [actor.name, ability[1], message]
+	result.icon = "res://assets/icons/%s.webp" % ability[2]
+	result.owner = actor.identity
 	book.log_roll(line, result)
 	return line

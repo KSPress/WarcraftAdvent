@@ -76,10 +76,10 @@ func faces_for(die: int, count: int) -> Array:
 	return faces
 
 static func mode_count(mode: int) -> int:
-	return 3 if mode in [3, 4] else 2 if mode in [1, 2] else 1
+	return 4 if mode in [5, 6] else 3 if mode in [3, 4] else 2 if mode in [1, 2] else 1
 
 static func kept_face(faces: Array, mode: int) -> int:
-	return int(faces.max() if mode in [1, 3] else faces.min() if mode in [2, 4] else faces[0])
+	return int(faces.max() if mode in [1, 3, 5] else faces.min() if mode in [2, 4, 6] else faces[0])
 
 func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false) -> Dictionary:
 	var groups: Array = []

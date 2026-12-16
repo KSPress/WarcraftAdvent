@@ -32,7 +32,7 @@ func reset():
 
 func load_art():
 	if raw.is_empty():
-		for file in ["panes","trim"]:
+		for file in ["panes","trim","character"]:
 			raw.merge(FileAccess.open("res://data/"+file+".bin",FileAccess.READ).get_var())
 
 func art(key):
@@ -175,7 +175,7 @@ func build(host,bg):
 	load_art()
 	crest = ("Rouge" if hero["class"] == "Rogue" else hero["class"])+" Icon"
 	wide = ui.size.x > ui.size.y * 1.15
-	var dim = Vector2(1440,740) if wide else Vector2(720,1260)
+	var dim = Vector2(1440,820 if ui.tab=="Party" else 740) if wide else Vector2(720,1260)
 	panel = place(bg,Control.new(),0,0,dim.x,dim.y)
 	panel.name = "AdventurePanes"
 	panel.scale = Vector2.ONE * minf(ui.size.x/dim.x,ui.size.y/dim.y)
@@ -188,8 +188,8 @@ func build(host,bg):
 		"Spells": spells()
 		"Atlas": zone()
 	dock()
-	if book.notice != "":
-		var note = frame(panel,(dim.x-650)/2,dim.y-246,650,67)
+	if book.notice != "" and not (ui.tab=="Party" and (book.notice.begins_with("Armor · ") or book.notice.begins_with(weapon().name+" · "))):
+		var note = frame(panel,(dim.x-650)/2,dim.y-448 if ui.tab=="Party" and not wide else 369 if ui.tab=="Party" else dim.y-246,650,67)
 		label(note,book.notice,12,4,626,56,23,GOLD)
 		note.tooltip_text = book.notice
 		note.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -258,11 +258,17 @@ func character():
 	var t = ui.tabletop
 	portrait(left,68,37,136,207)
 	pic(left,hero.faction+" Hex Icon",18,6,100,110)
-	pic(left,crop("Stat Total UI",6,1,0),24,150,88,175)
-	label(left,Equipment.total_points(hero),24,193,88,90,40)
+	bind_gesture(button(left,"Renown",18,6,100,110,Callable()),renown,renown)
+	var points = Equipment.total_points(hero)
+	var badge = AtlasTexture.new()
+	badge.atlas = art("Stat Total UI")
+	var center = 39 if points<=5 else 101 if points<=10 else 164 if points<=15 else 227 if points<20 else 289
+	badge.region = Rect2(center-31,28,62,69)
+	pic(left,badge,33,190,82,91)
+	label(left,points,46,207,56,56,34)
 	label(left,hero.name,217,4,374,81,60,PURPLE,true)
 	pic(left,crop(hero.faction+" Dice UI",3,2,0),598,2,104,104)
-	button(left,"Roll d20",596,0,110,106,roll_die,true)
+	bind_gesture(button(left,"Roll d20 · Hold for custom dice",596,0,110,106,Callable()),ui.run_dice_action.bind(roll_die),custom_dice)
 	var data = Kit.state(hero)
 	for i in range(2):
 		var y = 99 + i*66
@@ -271,104 +277,23 @@ func character():
 		var limit = Kit.resource_max(hero) if i==0 else book.max_health(hero)
 		var ink = Color("#53ccff") if i==0 else Color("#88ec3b")
 		frame(left,244,y,347,44,"slot",7,Color("#110d10"))
-		for j in range(10):
-			var cell = frame(left,251+j*33,y+5,33,34,"slot",3,Color("#191618"))
-			var fill = clampf(value*10.0/maxi(1,limit)-j,0,1)
-			if fill > 0:
-				var bar = GradientTexture2D.new()
-				bar.gradient = Gradient.new()
-				bar.gradient.colors = PackedColorArray([ink.darkened(.65),ink,ink.darkened(.3)])
-				bar.fill_to = Vector2.DOWN
-				pic(cell,bar,3,4,27*fill,26).stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		meter(y,ink,value,limit,key)
 		pic(left,key+" Icon" if raw.has(key.to_lower()+" icon") else crest,203,y-14,74,74)
 		label(left,"%d / %d"%[value,limit] if limit>0 else "-",592,y-3,124,56,37,ink,true)
 		button(left,key+" & conditions",206,y-8,505,59,details)
 	label(left,hero.race,208,218,157,50,34,Color("#66caff"),true)
 	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,PURPLE,true)
 	pic(left,"Rest Icon",604,210,86,60)
-	button(left,"Rest",598,209,102,65,t.rest.bind(hero),true).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
+	button(left,"Rest",598,209,102,65,ui.run_dice_action.bind(t.rest.bind(hero),0)).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
 	for i in range(4):
 		var stat = ["Intellect","Strength","Agility","Spirit"][i]
 		var x = 40+i*161
 		pic(left,stat+" Stat Icon",x,285,132,132)
 		label(left,book.effective_stat(hero,stat),x+93,361,59,69,53,[Color("#59acff"),Color("#f05d47"),Color("#9bd535"),GOLD][i],true)
-		button(left,stat,x,280,155,151,t.stat_roll.bind(hero,stat),true)
-	var band = Racials.dodge_window(hero,book.effective_stat(hero,"Agility"),t.incoming)
-	label(left,str(Kit.movement(hero))+" ft",8,451,117,73,38,Color.CYAN,true)
-	pic(left,"Dodge Icon",128,443,82,82)
-	pic(left,"Dodge Window UI 1",208,389,505,167)
-	for i in range(20):
-		var hot = i+1>=band.x and i+1<=band.y
-		label(left,i+1,225+i*23.5,493,25,37,22,Color.CYAN if hot else GOLD)
-		if hot: label(left,"•",225+i*23.5,445,25,40,32,Color.CYAN)
-	button(left,"Preview dodge",120,443,91,86,t.preview_dodge.bind(hero),true)
-	button(left,"Damage & dodge window",214,445,490,91,details)
-	var pool = book.armor_pool(hero)
-	pic(right,"Armor Icon",75,10,91,91)
-	var at = 178
-	for sides in pool.dice:
-		for n in range(int(pool.dice[sides])):
-			if at < 443:
-				die(right,sides,at,16)
-				at += 81
-	label(right,"Armor   "+str(pool.formula),at,21,651-at,65,36,Color("#8fdaff"))
-	button(right,"Roll damage reduction",73,6,575,100,guard,true)
-	var id = hero.equip.get("main","")
-	var item = book.items.get(id,{})
-	if item.get("damage",0)<=0:
-		id = ""
-		item = {"name":"Unarmed","damage":4}
-	var sides = book.item_dice(item,hero).x if id!="" else 4
-	pic(right,"Attack Icon",75,120,91,91)
-	die(right,sides,181,125)
-	if id!="": socket(right,272,124,82,ui.icon_path(item.icon))
-	label(right,item.name+"  d"+str(sides),354,128,295,74,34,GOLD,true)
-	var attack = ui.class_weapon_picker.bind(hero,item) if hero["class"] in ["Mage","Warrior","Druid","Rogue"] or (Kit.resource_max(hero)>0 and int(item.get("type",0)) in [13,17,21,22]) else t.roll_item.bind(hero,item,id)
-	button(right,"Attack",70,117,578,100,attack,true)
-	tab(right,"Skills & details",150,246,420,65,details)
-	var hotbar = strip(right,hero.faction+" Hotbar UI",Vector2(360,417),712.0)
-	var horde = hero.faction=="Horde"
-	var centers = [183,262,336,409,483] if horde else [179,256,332,409,484]
-	var cy = 120 if horde else 118
-	var actions = hero.shortcuts.duplicate()
-	for id2 in hero.prepared:
-		if not actions.has("spell:"+str(id2)): actions.append("spell:"+str(id2))
-	for entry in Racials.entries(book,hero.race):
-		if not actions.has("race:"+entry[0]): actions.append("race:"+entry[0])
-	for i in range(5):
-		var x = centers[i]
-		var key = str(actions[i]) if i < actions.size() else ""
-		var code = key.get_slice(":",1)
-		var call = ui.go.bind("Spells")
-		var icon = ""
-		var title = "Open spellbook"
-		var dice = false
-		match key.get_slice(":",0):
-			"spell":
-				var group = book.ability_group(hero,code)
-				if group!="":
-					for spell in book.class_kits[hero["class"]][group]:
-						if spell.id==code and spell.school!="Passive":
-							icon = ui.spell_art(hero,spell)
-							title = spell.name
-							call = ui.use_prepared.bind(hero,spell)
-							dice = true
-			"item":
-				var idx = hero.bag.find_custom(func(stack): return stack.id==code)
-				if idx>=0:
-					icon = ui.icon_path(book.items[code].icon)
-					title = book.items[code].name
-					call = ui.use_supply_at.bind(idx)
-					dice = true
-			"race":
-				for entry in Racials.entries(book,hero.race):
-					if entry[0]==code:
-						icon = ui.icon_path(entry[2])
-						title = entry[1]
-						call = t.racial_picker.bind(hero,entry) if Racials.problem(book,hero,entry)=="" else details
-		if icon!="": square(hotbar,icon,x,cy,60).name = "ShortcutArt"+str(i)
-		else: label(hotbar,"+",x-32,cy-32,64,64,43,GOLD)
-		button(hotbar,title,x-36,cy-40,72,80,call,dice).name = "Shortcut"+str(i)
+		bind_gesture(button(left,stat,x,280,155,151,Callable()),ui.run_dice_action.bind(t.stat_roll.bind(hero,stat)),skills.bind(stat))
+	dodge_track()
+	combat_rows()
+	render_hotbar()
 
 func roll_die():
 	var r = await book.rules.check(0,0)
@@ -376,12 +301,10 @@ func roll_die():
 
 func guard():
 	var r = await ui.tabletop.roll_armor(hero)
-	ui.tabletop.report("Armor · "+r.text,{})
-
-func die(p,sides,x,y):
-	var index = [20,12,10,8,6,4].find(int(sides))
-	if index>=0: pic(p,crop("Common Dice",3,2,index),x,y,78,78)
-	else: label(p,"d"+str(sides),x,y,78,78,28,GOLD)
+	Kit.consume_defense(hero,true)
+	hero.get("temporary",{}).erase("decoy")
+	show_total("Armor",r.total)
+	ui.tabletop.report("Armor · "+r.text,r)
 
 func search(p,hint,x,y,w,update):
 	frame(p,x,y,w,57,"slot",9)
@@ -514,16 +437,24 @@ func spells():
 	var paper = pic(body,ui.parchment,20,20,w-40,height-40)
 	paper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	paper.modulate = Color("#ffc885")
-	var grid = place(body,Control.new(),34,111,w-68,height-210)
+	var pet_height = 0
+	if Kit.pet_active(hero):
+		var pet = Kit.state(hero).elemental
+		var defense = "Armor d%d"%Kit.pet_armor_die(pet) if pet.id=="earth_elemental" else "Dodge ±%d"%pet.stat
+		label(body,pet.name,30,101,146,43,24,INK).name = "ElementalCompanion"
+		label(body,"%d/%d HP · %d ft · %s · %d rounds"%[pet.hp,pet.max_hp,pet.move,defense,pet.rounds],178,101,w-210,43,23,INK)
+		button(body,pet.name,30,101,w-60,43,details)
+		pet_height = 45
+	var grid = place(body,Control.new(),34,111+pet_height,w-68,height-210-pet_height)
 	var listing = func(): fill_book(grid,groups[ui.spell_lane])
 	search(p,"Search abilities, keywords",29,y-65,w-83,listing)
 	pic(p,"cog",w-43,y-63,60,53)
 	button(p,"Preparation & class abilities",w-47,y-64,66,59,details)
 	var heading = "General" if ui.spell_lane=="Shared" else ui.spell_lane
 	label(body,heading,33,29,w-226,56,36,INK,true)
-	var resource = Kit.resource(hero)+" "+str(Kit.state(hero).pool)+"/"+str(Kit.resource_max(hero)) if Kit.resource_max(hero)>0 else "Details"
+	var resource = Kit.resource(hero)+" "+str(Kit.state(hero).pool)+" / "+str(Kit.resource_max(hero)) if Kit.resource_max(hero)>0 else "Details"
 	if hero.get("preparing",false): resource = "Finish prep"
-	label(body,resource, w-189,31,154,52,22,INK)
+	label(body,resource,w-218,31,185,52,22,INK).name = "ClassResource"
 	button(body,resource,w-192,23,162,65,finish_prep if hero.get("preparing",false) else details)
 	pic(body,"trim",38,83,w-76,20)
 	pic(body,"trim",38,height-100,w-76,20).flip_v = true
@@ -542,11 +473,11 @@ func choose_lane(lane):
 func fill_book(grid,spells_in_lane):
 	ui.clear_group(grid)
 	var pool = spells_in_lane.filter(func(sp): return query=="" or (sp.name+" "+sp.description).findn(query)>=0)
-	var span = 9 if wide else 12
+	var span = (6 if Kit.pet_active(hero) else 9) if wide else 12
 	var pages = maxi(1,ceili(float(pool.size())/span))
 	page = clampi(page,0,pages-1)
 	var w = grid.size.x/3
-	var h = grid.size.y/(3 if wide else 4)
+	var h = grid.size.y/(span/3)
 	for i in range(mini(span,pool.size()-page*span)):
 		var spell = pool[i+page*span]
 		var x = (i%3)*w
@@ -558,10 +489,11 @@ func fill_book(grid,spells_in_lane):
 		if ready: icon.modulate = Color(1.32,1.22,1.1)
 		var area = Rect2(x+73,y,w-77,h) if wide else Rect2(x+3,y+70,w-6,h-70)
 		spell_caption(grid,spell.name,area)
-		button(grid,spell.name,x,y,w,h,spell_info.bind(spell))
+		bind_gesture(button(grid,spell.name,x,y,w,h,Callable()),spell_info.bind(spell),assign.bind("spell:"+str(spell.id)))
 	if pool.is_empty(): label(grid,"No matching abilities",0,0,grid.size.x,100,26,INK)
 	var y = grid.size.y+32
-	label(grid,"Page %d / %d"%[page+1,pages],0,y,grid.size.x-155,56,25,INK)
+	tab(grid,"Skills & details",0,y,205,53,open_sheet)
+	label(grid,"%d / %d"%[page+1,pages],203,y,grid.size.x-353,56,24,INK)
 	for i in range(2):
 		var b = tab(grid,"‹" if i==0 else "›",grid.size.x-142+i*72,y,64,55,change_page.bind(-1 if i==0 else 1,grid,spells_in_lane))
 		b.disabled = page==0 if i==0 else page==pages-1
@@ -684,4 +616,525 @@ func fill_zone(rows,npcs):
 		button(row,npc.name,0,0,559,79,ui.open_contact.bind(npc)).mouse_filter = Control.MOUSE_FILTER_PASS
 	if contacts.is_empty(): ui.text(rows,"No matching contacts. Try another name or clear the filter.",24,GOLD)
 	ui.allow_content_drag(rows)
+
+
+const SIDES = [20,12,10,8,6,4]
+const MODES = ["Normal","ADV","DADV","2x ADV","2x DADV","3x ADV","3x DADV"]
+var readings = {}
+var totals = {}
+var modal
+var track_owner = ""
+
+func open_sheet():
+	ui.go("Party")
+	detailed = true
+
+func meter(y,ink,value,limit,key):
+	var cells = []
+	for j in range(10):
+		var cell = frame(left,251+j*33,y+5,33,34,"slot",3,Color("#191618"))
+		var bar = GradientTexture2D.new()
+		bar.gradient = Gradient.new()
+		bar.gradient.colors = PackedColorArray([ink.darkened(.65),ink,ink.darkened(.3)])
+		bar.fill_to = Vector2.DOWN
+		var fill = pic(cell,bar,3,4,27,26)
+		fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		cells.append(fill)
+	var id = str(hero.identity)+key
+	var target = clampf(value*10.0/maxi(1,limit),0,10)
+	var update = func(amount):
+		readings[id] = amount
+		for j in range(10):
+			cells[j].size.x = 27*clampf(amount-j,0,1)
+			cells[j].visible = amount>j
+	update.call(readings.get(id,target))
+	if readings[id]!=target:
+		left.create_tween().set_trans(Tween.TRANS_SINE).tween_method(update,readings[id],target,.46)
+
+func bind_gesture(b,tap,hold,swipe=Callable()):
+	b.set_meta("own_pointer_drag",true)
+	var clock = Timer.new()
+	clock.one_shot = true
+	b.add_child(clock)
+	var state = {"used":false,"start":Vector2.ZERO}
+	b.button_down.connect(func():
+		state.used = false
+		clock.start(.5))
+	clock.timeout.connect(func():
+		state.used = true
+		hold.call())
+	b.button_up.connect(clock.stop)
+	b.pressed.connect(func():
+		if not state.used: tap.call())
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed: state.start = e.position
+		if e is InputEventMouseMotion and (e.button_mask&1) and not state.used:
+			var delta = e.position-state.start
+			if delta.length()>14: clock.stop()
+			if swipe.is_valid() and absf(delta.y)>28:
+				state.used = true
+				swipe.call(1 if delta.y<0 else -1))
+
+func dismiss():
+	if is_instance_valid(modal):
+		modal.hide()
+		modal.queue_free()
+	modal = null
+
+func overlay(height,title=""):
+	dismiss()
+	modal = place(ui.surface,ColorRect.new(),0,0,ui.size.x,ui.size.y)
+	modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	var shader = Shader.new()
+	shader.code = """shader_type canvas_item;
+	uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+	void fragment(){COLOR=vec4(textureLod(scene,SCREEN_UV,3.0).rgb*0.38,1.0);}"""
+	modal.material = ShaderMaterial.new()
+	modal.material.shader = shader
+	modal.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed: dismiss())
+	var scale = minf(ui.size.x/728,ui.size.y/(height+12))
+	var p = place(modal,Control.new(),(ui.size.x-720*scale)/2,(ui.size.y-height*scale)/2,720,height)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.scale = Vector2.ONE*scale
+	if title!="":
+		frame(p,6,6,708,height-12,"slot",19,Color("#190e18fc"))
+		label(p,title,73,16,574,70,43,GOLD,true)
+		tab(p,"X",627,22,66,58,dismiss,true)
+	return p
+
+func dodge_track():
+	var t = ui.tabletop
+	if track_owner!=hero.identity:
+		track_owner = hero.identity
+		t.incoming = int(hero.get("dodge_center",10))
+	var area = place(right if wide else left,Control.new(),0,-419 if wide else 0,720,540)
+	label(area,str(Kit.movement(hero))+" ft",5,444,118,72,38,Color.CYAN,true)
+	pic(area,"Dodge Icon",128,439,82,82)
+	bind_gesture(button(area,"Dodge",123,436,90,91,Callable()),ui.run_dice_action.bind(t.preview_dodge.bind(hero)),explain.bind("Dodge"))
+	var track = strip(area,"Dodge Window UI 1",Vector2(455,476),505)
+	var dots = place(track,Control.new(),0,0,660,218)
+	dots.draw.connect(func():
+		var band = Racials.dodge_window(hero,book.effective_stat(hero,"Agility"),t.incoming)
+		for i in range(20):
+			var x = 44+i*30.85
+			var hot = i+1>=band.x and i+1<=band.y
+			if hot: dots.draw_circle(Vector2(x,104),6,Color.CYAN,true,-1,true)
+			dots.draw_string(ui.reading_font,Vector2(x-24,168),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,48,22,Color.CYAN if hot else GOLD))
+	var hit = button(track,"Drag to incoming damage",6,60,648,124,Callable())
+	hit.set_meta("own_pointer_drag",true)
+	hit.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.button_index==1) or (e is InputEventMouseMotion and e.button_mask&1) or e is InputEventScreenDrag or e is InputEventScreenTouch:
+			t.incoming = clampi(1+roundi((e.position.x-44)/30.85),1,20)
+			hero.dodge_center = t.incoming
+			dots.queue_redraw()
+			if (e is InputEventMouseButton or e is InputEventScreenTouch) and not e.pressed: book.save())
+
+func weapon():
+	for slot in ["main","ranged","off"]:
+		var item = book.items.get(hero.equip.get(slot,""),{})
+		if item.get("damage",0)>0: return item
+	return {"name":"Unarmed","damage":4}
+
+func quality(q):
+	return "Rare" if q==3 else "Uncommon" if q==2 else "Common"
+
+func show_total(kind,value):
+	totals[kind] = [hero.identity,Time.get_ticks_msec()+4500,value]
+	if is_instance_valid(ui.dice_tray.caption) and ui.dice_tray.visible:
+		ui.dice_tray.caption.text = kind+"  ·  "+str(value)
+
+func combat_rows():
+	var pool = book.armor_pool(hero)
+	var item = weapon()
+	for i in range(2):
+		var y = (171 if wide else 55)+i*110
+		var kind = ["Armor","Attack"][i]
+		pic(right,kind+" Icon",124,y-45,90,90)
+		var parts = pool.parts if i==0 else [[book.item_dice(item,hero).x,1]]
+		var step = minf(79,350.0/maxi(1,parts.size()))
+		for j in range(parts.size()):
+			var idx = SIDES.find(int(parts[j][0]))
+			if idx>=0: square(right,crop(quality(parts[j][1])+" Dice",3,2,idx),229+(j+.5)*step,y,step)
+		if i==1 and item.has("icon"): socket(right,323,y-41,82,ui.icon_path(item.icon))
+		var last = totals.get(kind,[])
+		if last and last[0]==hero.identity and last[1]>Time.get_ticks_msec():
+			var count = label(right,last[2],579,y-40,116,80,56,Color.SKY_BLUE if i==0 else GOLD)
+			count.create_tween().tween_property(count,"modulate:a",0,.25).set_delay((last[1]-Time.get_ticks_msec())*.001)
+		bind_gesture(button(right,kind,120,y-48,577,96,Callable()),ui.run_dice_action.bind(guard if i==0 else strike),explain.bind(kind))
+
+func strike():
+	var item = weapon()
+	var gate = book.item_gate(hero,item) if item.has("icon") else ""
+	if gate!="":
+		book.notice = gate
+		ui.refresh()
+		return
+	var dice = book.item_dice(item,hero)
+	var r = await book.rules.dice_roll(dice.x,dice.y)
+	r.total = Racials.outgoing(book,hero,int(r.total)+Kit.spell_outcome(book,hero))
+	r.icon = "Attack Icon"
+	show_total("Attack",r.total)
+	ui.tabletop.report("%s · %dd%d (%s) = %d%s"%[item.name,dice.y,dice.x,FourRules.dice_text(r.groups),r.total,Kit.finish_spell(book)],r)
+
+func explain(kind):
+	var armor = kind=="Armor"
+	var p = overlay(1020 if armor else 570,kind)
+	pic(p,kind+" Icon",292,85,136,136)
+	var lines = []
+	if armor:
+		var pool = book.armor_pool(hero)
+		lines = ["Reduction  ·  "+str(pool.formula),"Common rolls once. Green keeps the best of two.","Blue keeps the best of three. Flat bonuses add directly."]
+		lines.append_array(pool.sources)
+	elif kind=="Attack":
+		var item = weapon()
+		var d = book.item_dice(item,hero)
+		lines = [item.name+"  ·  %dd%d"%[d.y,d.x],"Tap the sword to roll damage with active bonuses.","Main hand first, then ranged or off hand.","Without a weapon, roll a d4."]
+		if item.has("icon"):
+			tab(p,"Choose target",177,458,366,74,func():
+				dismiss()
+				ui.class_weapon_picker(hero,item))
+	else:
+		var t = ui.tabletop
+		var agi = book.effective_stat(hero,"Agility")
+		var band = Racials.dodge_window(hero,agi,t.incoming)
+		lines = ["Drag the track to the incoming damage (%d)."%t.incoming,"Agility extends the window %d on either side."%agi,"Roll a d20 inside the teal range (%d to %d) to dodge."%[band.x,band.y],"Critical hits bypass Dodge. Tap the boot to preview."]
+		tab(p,"Resolve damage",177,458,366,74,open_sheet)
+	var list = scrolling(p,42,231,636,385 if armor else 216)
+	for i in range(lines.size()): label(list,lines[i],0,49*i,602,49,28,GOLD if i==0 else Color.WHITE)
+	list.custom_minimum_size.y = 49*lines.size()
+	if armor:
+		label(p,"Temporary armor  ·  clears on rest",44,640,632,53,32,GOLD)
+		for i in range(6):
+			var x = 42+i*106
+			var side = SIDES[i]
+			tab(p,"+",x,714,94,70,change_armor.bind(side,true))
+			label(p,"%dd%d"%[hero.get("bonus_armor",[]).count(side),side],x,797,94,60,29)
+			tab(p,"-",x,875,94,70,change_armor.bind(side,false))
+
+func scrolling(p,x,y,w,h):
+	var scroll = place(p,ScrollContainer.new(),x,y,w,h)
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list = Control.new()
+	list.custom_minimum_size = Vector2(w-26,0)
+	scroll.add_child(list)
+	return list
+
+func change_armor(side,adding):
+	if not hero.has("bonus_armor"): hero.bonus_armor = []
+	if adding and hero.bonus_armor.size()<12: hero.bonus_armor.append(side)
+	if not adding: hero.bonus_armor.erase(side)
+	book.save()
+	for c in right.get_children():
+		right.remove_child(c)
+		c.queue_free()
+	if wide: dodge_track()
+	combat_rows()
+	render_hotbar()
+	explain("Armor")
+
+
+func lookup(key):
+	var code = key.get_slice(":",1)
+	match key.get_slice(":",0):
+		"spell":
+			var group = book.ability_group(hero,code)
+			if group!="" and book.ability_ready(hero,code):
+				for spell in book.class_kits[hero["class"]][group]:
+					if str(spell.id)==code and spell.school!="Passive":
+						return [spell.name,ui.spell_art(hero,spell),ui.run_dice_action.bind(ui.use_prepared.bind(hero,spell))]
+		"item":
+			var idx = hero.bag.find_custom(func(stack): return str(stack.id)==code)
+			if idx>=0 and book.items.has(code):
+				var item = book.items[code]
+				var use = ui.open_bag_actions.bind(idx,ui.size/2) if Equipment.supply(item).is_empty() else ui.run_dice_action.bind(ui.use_supply_at.bind(idx))
+				return [item.name,ui.icon_path(item.icon),use]
+		"race":
+			for entry in Racials.entries(book,hero.race):
+				if entry[0]==code:
+					return [entry[1],ui.icon_path(entry[2]),use_racial.bind(entry)]
+	return []
+
+func use_racial(entry):
+	var issue = Racials.problem(book,hero,entry)
+	if issue=="": ui.tabletop.racial_picker(hero,entry)
+	else:
+		book.notice = issue
+		ui.refresh()
+
+func slots():
+	var keys = hero.shortcuts
+	if keys.size()<15:
+		for code in hero.prepared:
+			var key = "spell:"+str(code)
+			if key not in keys and keys.size()<15: keys.append(key)
+		for entry in Racials.entries(book,hero.race):
+			var key = "race:"+entry[0]
+			if key not in keys and keys.size()<15: keys.append(key)
+		while keys.size()<15: keys.append("")
+	var spells = 0
+	for i in range(15):
+		if keys[i]=="" or lookup(keys[i]).is_empty() or keys.find(keys[i])!=i:
+			keys[i] = ""
+		elif keys[i].begins_with("spell:"):
+			spells += 1
+			if spells>book.class_capacity(hero): keys[i] = ""
+	return keys
+
+func assign(key):
+	load_art()
+	hero = book.hero()
+	var keys = slots()
+	var action = lookup(key)
+	if action.is_empty():
+		book.notice = "Learn and prepare an active ability first."
+		ui.refresh()
+		return
+	var p = overlay(680,"Assign to hotbar")
+	label(p,action[0],40,97,640,62,36)
+	var used = keys.filter(func(k): return k.begins_with("spell:")).size()
+	label(p,"%s spells   %d / %d"%[hero["class"],used,book.class_capacity(hero)],30,161,660,50,29,GOLD)
+	for i in range(15):
+		var x = 101+i%5*107
+		var y = 224+i/5*109
+		if i%5==0: label(p,1+i/5,28,y,65,96,35,GOLD)
+		var prev = lookup(keys[i])
+		socket(p,x,y,96,prev[1] if prev else "")
+		if not prev: label(p,"+",x,y,96,96,42,GOLD)
+		var b = button(p,prev[0] if prev else "Place here",x,y,96,96,set_slot.bind(key,i))
+		if keys[i]==key: b.grab_focus()
+		if key.begins_with("spell:") and key not in keys and used>=book.class_capacity(hero) and not keys[i].begins_with("spell:"):
+			b.disabled = true
+			b.modulate.a = .3
+	if key in keys: tab(p,"Remove from bar",170,570,380,76,set_slot.bind(key,-1))
+	else: label(p,"Choose a slot to place or replace.",36,570,648,70,28,GOLD)
+
+func set_slot(key,index):
+	var keys = slots()
+	var old = keys.find(key)
+	if old>=0: keys[old] = keys[index] if index>=0 else ""
+	if index>=0:
+		keys[index] = key
+		hero.bar_row = index/5
+	slots()
+	book.save()
+	dismiss()
+	ui.refresh()
+
+func render_hotbar():
+	var bar = strip(right,hero.faction+" Hotbar UI",Vector2(0,551) if wide else Vector2(360,459),712.0)
+	var clip = place(bar,Control.new(),135,78,387,82)
+	clip.clip_contents = true
+	var row = create_row(clip,int(hero.get("bar_row",0)))
+	for i in range(2):
+		button(bar,"Previous bar" if i==0 else "Next bar",522,66+i*52,50,52,shift.bind(-1 if i==0 else 1,clip))
+	label(bar,int(hero.get("bar_row",0))+1,509,163,44,34,22,GOLD)
+
+func create_row(clip,index):
+	var layer = place(clip,Control.new(),0,0,387,82)
+	var horde = hero.faction=="Horde"
+	var centers = [183,262,336,409,483] if horde else [179,256,332,409,484]
+	var cy = 42 if horde else 40
+	var keys = slots()
+	for i in range(5):
+		var x = centers[i]-135
+		var key = keys[index*5+i]
+		var entry = lookup(key)
+		if entry: square(layer,entry[1],x,cy,60).name = "ShortcutArt"+str(i)
+		else: label(layer,"+",x-32,cy-32,64,64,43,GOLD)
+		var b = button(layer,entry[0] if entry else "Open spellbook",x-36,cy-40,72,80,Callable())
+		b.name = "Shortcut"+str(i)
+		bind_gesture(b,entry[2] if entry else ui.go.bind("Spells"),assign.bind(key) if entry else ui.go.bind("Pack"),shift.bind(clip))
+	return layer
+
+func shift(direction,clip):
+	if clip.get_child_count()!=1: return
+	var old = clip.get_child(0)
+	hero.bar_row = posmod(int(hero.get("bar_row",0))+direction,3)
+	var next = create_row(clip,hero.bar_row)
+	next.position.y = direction*82
+	clip.get_parent().get_child(-1).text = str(hero.bar_row+1)
+	var tween = clip.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	tween.tween_property(old,"position:y",-direction*82,.23)
+	tween.tween_property(next,"position:y",0,.23)
+	tween.chain().tween_callback(old.queue_free)
+	book.save()
+
+
+func custom_dice():
+	var p = overlay(1160,"Custom dice")
+	var pool = []
+	var selected = {"index":0}
+	var counts = []
+	var icons = []
+	var modes = []
+	modes.resize(8)
+	var selected_die = label(p,"",20,304,680,54,29,GOLD)
+	var roll = tab(p,"Roll",140,526,440,75,func():
+		dismiss()
+		ui.run_dice_action(throw_custom.bind(pool)),true)
+	var roll_label = p.get_child(roll.get_index()-1)
+	var update = func():
+		var total = 0
+		for i in range(6):
+			var entry = pool[i]
+			total += entry.count
+			counts[i].text = "%dd%d"%[entry.count,entry.side]
+			icons[i].modulate = Color.WHITE if i==selected.index else Color(.7,.7,.7)
+		var current = pool[selected.index]
+		selected_die.text = "d%d   ·   %s%s"%[current.side,MODES[current.mode]," + Exploding" if current.explode else ""]
+		for i in range(8):
+			modes[i].modulate = Color.WHITE if current.mode==i or i==7 and current.explode else Color(.57,.57,.57)
+		roll.disabled = total==0
+		roll_label.text = "Roll  ·  %d"%total
+	for i in range(6):
+		var x = 35+109*i
+		pool.append({"side":SIDES[i],"count":0,"mode":0,"explode":false})
+		icons.append(square(p,crop(hero.faction+" Dice UI",3,2,i),x+51,144,106))
+		button(p,"Add d"+str(SIDES[i]),x,86,103,113,func():
+			selected.index = i
+			pool[i].count = mini(24,pool[i].count+1)
+			update.call())
+		counts.append(label(p,"",x,193,103,52,25))
+		tab(p,"-",x+5,246,93,57,func():
+			selected.index = i
+			pool[i].count = maxi(0,pool[i].count-1)
+			update.call())
+	for j in range(8):
+		var i = [0,1,3,5,7,2,4,6][j]
+		var x = 34+164*(j%4)
+		var y = 361+77*(j/4)
+		var box = frame(p,x,y,154,68,"slot",9,Color("#312346"))
+		modes[i] = box
+		if i!=0 and i!=7:
+			square(box,crop(["Common","Uncommon","Rare","Epic"][ceili(i*.5)]+" Dice",3,2,4),25,34,44)
+		label(box,MODES[i] if i<7 else "Exploding",0 if i in [0,7] else 44,0,154 if i in [0,7] else 108,68,24,GOLD)
+		button(box,"Select mode",0,0,154,68,func():
+			var entry = pool[selected.index]
+			if i==7: entry.explode = not entry.explode
+			else: entry.mode = i
+			update.call())
+	update.call()
+	label(p,"Roll log",45,616,630,62,38,GOLD,true)
+	var list = scrolling(p,40,690,646,420)
+	var y = 0
+	for entry in book.roll_log:
+		if entry.get("owner","")!=hero.identity: continue
+		var icon = entry.get("icon","")
+		if entry.has("spell"): icon = ui.spell_art(hero,entry.spell)
+		square(list,icon if icon!="" else crop(hero.faction+" Dice UI",3,2,0),44,y+52,74)
+		var date = label(list,entry.get("time",""),98,y,506,39,23,GOLD)
+		date.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var line = label(list,"",98,y+38,506,50,25)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.clip_text = false
+		line.text = str(entry.text)
+		line.size.y = maxf(50,line.get_minimum_size().y)
+		y += line.size.y+62
+	if y==0: label(list,"Your rolls will appear here.",0,12,610,65,29)
+	list.custom_minimum_size.y = y
+
+func throw_custom(pool):
+	var total = 0
+	var summary = PackedStringArray()
+	var crit = false
+	var fail = false
+	for entry in pool:
+		if not entry.count: continue
+		book.rules.mode_override = entry.mode
+		var r
+		var text
+		if entry.side==20 and entry.count==1 and not entry.explode:
+			r = await book.rules.check(0)
+			text = str(r.rolls)
+		else:
+			r = await book.rules.dice_roll(entry.side,entry.count,entry.explode)
+			text = FourRules.dice_text(r.groups)
+		total += r.total
+		crit = crit or r.crit
+		fail = fail or r.fumble
+		summary.append("%dd%d %s%s (%s)"%[entry.count,entry.side,MODES[entry.mode]," exploding" if entry.explode else "",text])
+	show_total("Custom",total)
+	ui.tabletop.report("Custom · %d · "%total+" + ".join(summary),{"total":total,"crit":crit,"fumble":fail})
+
+const SKILLS = {
+	"Strength":[1254,816,96,[528,636,744,852,976],["Athletics","Intimidation","Axes","Maces","Mining & Blacksmithing"],"#ffa711"],
+	"Agility":[1122,756,96,[619,704,789,876,962,1050,1154],["Stealth","Sleight of Hand","Acrobatics","Deception","Blades","Ranged","Skinning & Leatherworking"],"#acff30"],
+	"Spirit":[1122,758,96,[610,711,812,916,1018,1131],["Nature","Survival","Insight","Inspiration","Staves","Enchanting & Inscription"],"#ffbf19"],
+	"Intellect":[1111,751,104,[630,729,828,930,1030,1130],["Arcana","Lore","Investigation","Persuasion","Wands","Engineering"],"#55dfff"]
+}
+
+func diamond(p,x,y,radius,ink,filled):
+	var mark = place(p,Control.new(),x,y,1,1)
+	mark.draw.connect(func():
+		for layer in [[1.0,Color("#170d09")],[.88,GOLD],[.74,Color("#15141d")],[.60,ink if filled else Color("#201715")],[.31,Color.WHITE if filled else Color("#201715")]]:
+			var d = layer[0]*radius
+			mark.draw_colored_polygon(PackedVector2Array([Vector2(0,-d),Vector2(d,0),Vector2(0,d),Vector2(-d,0)]),layer[1]))
+
+func skills(stat):
+	var key = stat+" Skill"
+	var height = art(key).get_height()
+	var p = overlay(height)
+	var artboard = pic(p,key,0,0,720,height)
+	if stat in ["Agility","Intellect"]:
+		var shader = Shader.new()
+		shader.code = """shader_type canvas_item;
+		void fragment(){
+			vec2 pt=UV;
+			float top=abs(pt.x-.5)*.79+.012;
+			vec2 corner=abs(pt-vec2(.5,.537))-vec2(.44,.332);
+			if (pt.y<min(top,.169) || (length(max(corner,vec2(0.)))>.04 && (pt.y>.22 || top>.169))) discard;
+		}"""
+		if stat=="Agility": shader.code=shader.code.replace(".169",".145").replace(".537",".55").replace(".44",".432").replace(".332",".365").replace(".012",".004")
+		artboard.material = ShaderMaterial.new()
+		artboard.material.shader = shader
+	button(p,"Close",580,100,130,155,dismiss)
+	var data = SKILLS[stat]
+	var k = 720.0/data[0]
+	if not hero.has("skill_ranks"): hero.skill_ranks = {}
+	for row in range(data[3].size()):
+		var y = data[3][row]*k
+		var skill = data[4][row]
+		var base = int(ui.tabletop.proficient(hero,skill))
+		var rank = maxi(base,int(hero.skill_ranks.get(skill,0)))
+		button(p,skill,52,y-26,366,54,func():
+			dismiss()
+			ui.run_dice_action(ui.tabletop.stat_roll.bind(hero,"Arcana" if skill=="Arcana" else stat,skill,[0,1,3,5][rank])))
+		for j in range(3):
+			var x = k*(data[1]+j*data[2])
+			diamond(p,x,y,45*k,Color(data[5]),j<rank)
+			button(p,skill+" rank "+str(j+1),x-26,y-26,52,52,func():
+				hero.skill_ranks[skill] = maxi(base,j if rank==j+1 else j+1)
+				book.save()
+				skills(stat))
+
+func renown():
+	var ally = hero.faction=="Alliance"
+	var key = "A Renown" if ally else "H Renown"
+	var p = overlay(art(key).get_height())
+	pic(p,key,0,0,p.size.x,p.size.y)
+	button(p,"Close",601,74,107,104,dismiss)
+	button(p,"Other factions",360,222,253,58,others)
+	var names = ["Stormwind","Ironforge","Gnomeregan Exiles","Darnassus","Kul Tiras","Gilneas","Silver Covenant","Clan Wintermoore"] if ally else ["Orgrimmar","Darkspear Trolls","Thunder Bluff","Undercity","The Forgotten","The Sin'Dorei","Goblin Loyalists","Vrykul Exiles"]
+	if not hero.has("reputation"): hero.reputation = {}
+	for row in range(8):
+		var y = [517,627,737,847,954,1063,1166,1278][row]*720.0/1040 if ally else 390+71*row
+		var faction = names[row]
+		var rank = int(hero.reputation.get(faction,3))
+		for j in range(7):
+			var x = 227+71.7*j if ally else 221+72*j
+			if j==mini(6,rank): diamond(p,x,y,22,Color.CYAN if rank<7 else GOLD,true)
+			button(p,faction+" · "+Equipment.REPUTATION_RANKS[j],x-32,y-32,64,64,func():
+				hero.reputation[faction] = 7 if j==6 and rank==6 else j
+				book.save()
+				renown())
+	label(p,"Tap Revered twice for Exalted",55,p.size.y-104,610,62,24,GOLD)
+
+func others():
+	var p = overlay(620,"Other factions")
+	var box = place(p,VBoxContainer.new(),70,147,580,336)
+	ui.reputation_controls(box,hero)
+	tab(p,hero.faction,170,480,380,74,renown)
 

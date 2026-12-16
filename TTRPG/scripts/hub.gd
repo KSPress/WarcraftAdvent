@@ -3082,15 +3082,7 @@ func set_specialty(actor: Dictionary, lane: String) -> void:
 	refresh(true)
 
 func pin_button(parent: Node, actor: Dictionary, key: String) -> void:
-	var pinned: bool = key in actor.shortcuts
-	var button := action(parent, "Unpin" if pinned else "Pin to character", func() -> void:
-		if key in actor.shortcuts:
-			actor.shortcuts.erase(key)
-		elif actor.shortcuts.size() < 4:
-			actor.shortcuts.append(key)
-		book.save()
-		refresh(true))
-	button.disabled = not pinned and actor.shortcuts.size() >= 4
+	action(parent, "Edit hotbar" if key in actor.shortcuts else "Assign to hotbar", panes.assign.bind(key))
 
 func spell_art(actor: Dictionary, spell: Dictionary) -> String:
 	if spell.has("profile"):
@@ -3117,6 +3109,7 @@ func use_prepared(actor: Dictionary, spell: Dictionary) -> void:
 func shortcuts(parent: Node, actor: Dictionary) -> void:
 	var strip := flow(parent, 5)
 	for key: String in actor.shortcuts:
+		if key.is_empty(): continue
 		var id := key.get_slice(":", 1)
 		var button: Button
 		match key.get_slice(":", 0):
@@ -3139,14 +3132,14 @@ func shortcuts(parent: Node, actor: Dictionary) -> void:
 						button = action(strip, entry[1], tabletop.racial_picker.bind(actor, entry), true, icon_path(entry[2]))
 						button.disabled = not Racials.problem(book, actor, entry).is_empty()
 		action(strip, "×", remove_shortcut.bind(actor, key)).tooltip_text = "Remove shortcut"
-	if actor.shortcuts.is_empty():
+	if actor.shortcuts.count("") == actor.shortcuts.size():
 		action(strip, "Pin abilities", go.bind("Spells"))
 		action(strip, "Pin supplies", go.bind("Pack"))
 	if actor.get("preparing", false):
 		action(strip, "Prepare toolkit", go.bind("Spells"), true)
 
 func remove_shortcut(actor: Dictionary, key: String) -> void:
-	actor.shortcuts.erase(key)
+	if key in actor.shortcuts: actor.shortcuts[actor.shortcuts.find(key)] = ""
 	book.save()
 	refresh(true)
 
