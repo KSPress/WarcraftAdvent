@@ -986,7 +986,7 @@ static func weapon_roll(book, actor: Dictionary, target: Dictionary, weapon: Dic
 	var effects := active(actor)
 	var natural: bool = weapon.get("natural", false)
 	var melee: bool = int(weapon.get("type", 13)) not in [15, 25, 26]
-	# Class rules select the attack check. Weapon family selects the damage bonus.
+	# The stat applies to the attack check. Abilities supply their own damage bonuses.
 	var weapon_stat: String = weapon.get("stat","Strength")
 	if natural or actor.get("class")=="Rogue": weapon_stat = "Agility"
 	elif actor.get("class")=="Warrior" and melee:
@@ -1044,6 +1044,10 @@ static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Ar
 		_:
 			var weapon: Dictionary = spell.get("weapon", weapon_at(book, actor, "main"))
 			var messages := PackedStringArray()
+			if id == "charge":
+				var before := int(state(actor).pool)
+				adjust_resource(actor,3)
+				messages.append("%d ft · +%d Rage" % [strength*5,int(state(actor).pool)-before])
 			var bonus: int = {"heroic_strike": strength, "execute": strength * 2, "mortal_strike": strength, "rampage": strength}.get(id, 0)
 			for target: Dictionary in targets.slice(0, 2 if id == "cleave" else targets.size()):
 				var rolled := (await weapon_roll(book, actor, target, weapon, bonus))
@@ -1054,7 +1058,6 @@ static func cast_warrior(book, actor: Dictionary, spell: Dictionary, targets: Ar
 					match id:
 						"ordinary_weapon":
 							adjust_resource(actor, 2 if effects.get("stance", {}).get("kind", "") == "berserker_stance" else 1)
-						"charge": adjust_resource(actor, 1)
 						"rend": timed_damage(target, actor, "bleeding", name, maxi(1, strength / 2), 3)
 						"mortal_strike": effect(target, id, name, {"rounds": 2})
 						"bloodthirst": heal(book, actor, 2 + strength / 2)

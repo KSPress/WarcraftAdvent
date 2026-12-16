@@ -1373,14 +1373,11 @@ func weapon_stat(item: Dictionary) -> String:
 func weapon_damage(actor: Dictionary, item: Dictionary) -> Dictionary:
 	var dice := item_dice(item,actor)
 	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true)
-	var stat := weapon_stat(item)
-	var bonus := effective_stat(actor,stat) if stat!="" else 0
-	result.total = 0 if result.fumble else maxi(0,int(result.total)+bonus)
+	if result.fumble: result.total = 0
 	result.icon = "Attack Icon"
 	result.owner = actor.get("identity","")
 	result.detail = "%dd%d (%s)" % [dice.y,dice.x,Rules.dice_text(result.groups)]
 	if result.fumble: result.detail += " · Miss"
-	elif stat!="": result.detail += " %+d %s" % [bonus,stat]
 	return result
 
 func item_dice(item: Dictionary, actor: Dictionary = {}) -> Vector2i:

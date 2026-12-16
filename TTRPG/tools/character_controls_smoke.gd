@@ -108,7 +108,7 @@ func run():
 		verify(miss.fumble and miss.total==0,"Weapon miss")
 		forced=[6,6,1]
 		var burst = await book.weapon_damage(a,test_item)
-		verify(burst.crit and burst.total==13+book.effective_stat(a,pair[1]) and book.weapon_stat(test_item)==pair[1],"Weapon burst "+str(pair))
+		verify(burst.crit and burst.total==13 and book.weapon_stat(test_item)==pair[1],"Weapon burst "+str(pair))
 	book.receive(a.bag,"2362",1)
 	hub.go("Pack")
 	await settle()

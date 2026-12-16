@@ -119,7 +119,7 @@
   "Warrior": {
     "Shared": [
       {"id":"heroic_strike","name":"Heroic Strike","school":"Weapon","target":"enemy","cost":2,"ap":1,"description":"Hit with a weapon and add Strength to its damage.","icon":"kit_heroic_strike"},
-      {"id":"charge","name":"Charge","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"Rush into melee at the table. A successful weapon attack grants 1 Rage.","icon":"kit_charge"},
+      {"id":"charge","name":"Charge","school":"Weapon","target":"enemy","cost":0,"ap":1,"description":"Charge a target up to 5 ft × STR, generate 3 Rage, and make a melee attack.","icon":"kit_charge"},
       {"id":"battle_shout","name":"Battle Shout","school":"Shout","target":"ally","cost":0,"ap":1,"description":"Add your Strength to the recipient’s next weapon attack roll.","icon":"kit_battle_shout"},
       {"id":"rend","name":"Rend","school":"Weapon","target":"enemy","cost":1,"ap":1,"description":"Strike and inflict Bleeding for three rounds on a hit.","icon":"kit_rend"},
       {"id":"victory_rush","name":"Victory Rush","school":"Weapon","target":"self","cost":0,"ap":1,"description":"After you defeat an enemy, spend the opening to heal 2 + half Strength.","icon":"kit_victory_rush"}

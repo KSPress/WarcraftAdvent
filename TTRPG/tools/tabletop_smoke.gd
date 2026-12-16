@@ -45,8 +45,16 @@ func run():
 	book.party.append(other)
 	var snapshot=other.duplicate(true)
 	var hp=actor.hp
+	Kit.state(actor).pool = 0
+	actor.equip.main = "25"
 	await cast_spell("charge")
-	verify(actor.hp==hp and Kit.state(actor).pool>0 and "takes" in book.notice and "(STR)" in book.notice,book.notice)
+	verify(actor.hp==hp and Kit.state(actor).pool==3 and "takes 2" in book.notice and "15 ft" in book.notice and "(STR)" in book.notice,book.notice)
+	await cast_spell("heroic_strike")
+	verify(Kit.state(actor).pool==1 and "takes 5" in book.notice, "Heroic Strike must add Strength once: "+book.notice)
+	book.rules.throw_faces = func(_side,_count): return [1]
+	await cast_spell("charge")
+	verify(Kit.state(actor).pool==4 and "Miss" in book.notice, "Charge must grant Rage before the attack: "+book.notice)
+	book.rules.throw_faces = faces
 	var stone=Race.entries(book,"Dwarf")[0]
 	await hub.tabletop.resolve_racial(actor,stone,"",[])
 	verify(Race.state(actor).used.has("stone_form"),"Stone Form cooldown missing")

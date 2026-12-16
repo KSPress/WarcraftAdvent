@@ -918,9 +918,7 @@ func explain(kind):
 	elif kind=="Attack":
 		var item = weapon()
 		var d = book.item_dice(item,hero)
-		var stat = book.weapon_stat(item)
-		var bonus = " + %d %s"%[book.effective_stat(hero,stat),stat] if stat!="" else ""
-		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+bonus,"A first roll of 1 misses. Roll again on each maximum.","Add the stat once to the sum of the dice.","Main hand first, then ranged or off hand."]
+		lines = [item.name+"  ·  %dd%d"%[d.y,d.x],"A first roll of 1 misses. Roll again on each maximum.","Only abilities and effects add damage bonuses.","Main hand first, then ranged or off hand."]
 	else:
 		var t = ui.tabletop
 		var agi = book.effective_stat(hero,"Agility")
@@ -970,17 +968,17 @@ func lookup(key):
 			if group!="" and book.ability_ready(hero,code):
 				for spell in book.class_kits[hero["class"]][group]:
 					if str(spell.id)==code and spell.school!="Passive":
-						return [spell.name,ui.spell_art(hero,spell),ui.run_dice_action.bind(ui.use_prepared.bind(hero,spell))]
+						return [spell.name,ui.spell_art(hero,spell),ui.run_dice_action.bind(ui.use_prepared.bind(hero,spell)),spell]
 		"item":
 			var idx = hero.bag.find_custom(func(stack): return str(stack.id)==code)
 			if idx>=0 and book.items.has(code):
 				var item = book.items[code]
 				var use = ui.open_bag_actions.bind(idx,ui.size/2) if Equipment.supply(item).is_empty() else ui.run_dice_action.bind(ui.use_supply_at.bind(idx))
-				return [item.name,ui.icon_path(item.icon),use]
+				return [item.name,ui.icon_path(item.icon),use,item]
 		"race":
 			for entry in Racials.entries(book,hero.race):
 				if entry[0]==code:
-					return [entry[1],ui.icon_path(entry[2]),use_racial.bind(entry)]
+					return [entry[1],ui.icon_path(entry[2]),use_racial.bind(entry),entry]
 	return []
 
 func use_racial(entry):
@@ -1049,6 +1047,106 @@ func set_slot(key,index):
 	dismiss()
 	ui.refresh()
 
+func item_quantity(code):
+	var total = 0
+	for stack in hero.bag:
+		if str(stack.id)==code: total += int(stack.qty)
+	return total
+
+func shortcut_text(key,entry):
+	var source = entry[3]
+	if key.begins_with("item:"):
+		var count = item_quantity(key.get_slice(":",1))
+		var use = "Tap to consume one." if not Equipment.supply(source).is_empty() else "Tap for item actions."
+		return "%d in bags · %s\n%s"%[count,use,"\n".join(ui.item_tooltip(source).split("\n").slice(1))]
+	if key.begins_with("race:"):
+		var issue = Racials.problem(book,hero,source)
+		return source[5]+"\n"+Racials.schedule(source)+("\n"+issue if issue!="" else "")
+	var description = Rules.formula(source.description,book.effective_stat(hero,source.get("stat",hero.primary)))
+	var cost = "%d AP"%int(source.ap)
+	if source.id=="charge":
+		description = description.replace("5 ft × STR","5 ft × STR (%d ft)"%maxi(0,5*book.effective_stat(hero,"Strength")))
+	if source.id in Kit.COMBO_SPENDERS: cost += " · Choose Combo Points"
+	elif source.id=="travel": cost += " · 1–5 Inspire"
+	elif int(source.cost)>0: cost += " · %d %s"%[int(source.cost),Kit.resource(hero)]
+	if Kit.cooling(hero,source.id): cost += " · Rest to recharge"
+	return description+"\n"+cost
+
+var shortcut_tip
+func hide_shortcut():
+	if is_instance_valid(shortcut_tip):
+		shortcut_tip.hide()
+		shortcut_tip.queue_free()
+	shortcut_tip = null
+
+func shortcut_info(b,key,held):
+	hide_shortcut()
+	var entry = lookup(key)
+	if not entry or not b.is_visible_in_tree(): return
+	var tip = PanelContainer.new()
+	tip.name = "HotbarTooltip"
+	tip.add_theme_stylebox_override("panel",ui.box(Color("#1b1019fc"),GOLD,9,2,13))
+	var host = ui.surface
+	if held:
+		var shade_layer = place(host,ColorRect.new(),0,0,ui.size.x,ui.size.y)
+		shade_layer.color = Color("#12090d66")
+		shade_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+		shade_layer.gui_input.connect(func(e):
+			if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed: hide_shortcut())
+		host = shade_layer
+	host.add_child(tip)
+	shortcut_tip = host if held else tip
+	var width = minf(340,ui.size.x-24)
+	tip.custom_minimum_size.x = width
+	var body = ui.column(tip,7)
+	var head = ui.row(body,8)
+	ui.picture(head,entry[1],Vector2(36,36))
+	var color = ui.item_color(entry[3],true) if key.begins_with("item:") else GOLD
+	ui.text(ui.column(head,0),entry[0],21,color,true)
+	var scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+	var text = ui.text(scroll,shortcut_text(key,entry),16,ui.CREAM)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size.x = width-45
+	scroll.custom_minimum_size.y = minf(text.get_minimum_size().y+6,maxf(65,ui.size.y-190))
+	if held:
+		var actions = ui.row(body,8)
+		ui.action(actions,"Edit hotbar",func():
+			hide_shortcut()
+			assign(key),true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ui.action(actions,"Close",hide_shortcut)
+	else:
+		for c in [tip]+tip.find_children("*","Control",true,false): c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var anchor = b.get_global_rect()
+	var align = func():
+		var y = anchor.position.y-tip.size.y-12
+		tip.position = Vector2(clampf(anchor.get_center().x-tip.size.x*.5,8,ui.size.x-tip.size.x-8),maxf(8,y))
+	tip.resized.connect(align)
+	# Autowrap initially measures at zero width. Fit once the container
+	# has assigned the actual label width, including any scrollbar.
+	tip.modulate.a = 0
+	await ui.get_tree().process_frame
+	if not is_instance_valid(tip) or tip.is_queued_for_deletion(): return
+	scroll.custom_minimum_size.y = minf(text.get_minimum_size().y+6,maxf(65,ui.size.y-190))
+	tip.reset_size()
+	align.call()
+	tip.modulate.a = 1
+
+func bind_shortcut(b,key,entry,clip):
+	b.tooltip_text = ""
+	var hover = Timer.new()
+	hover.one_shot = true
+	b.add_child(hover)
+	hover.timeout.connect(shortcut_info.bind(b,key,false))
+	b.mouse_entered.connect(func(): hover.start(.25))
+	var cancel = func():
+		hover.stop()
+		if is_instance_valid(shortcut_tip) and shortcut_tip is PanelContainer: hide_shortcut()
+	b.mouse_exited.connect(cancel)
+	b.button_down.connect(cancel)
+	bind_gesture(b,entry[2],shortcut_info.bind(b,key,true),shift.bind(clip))
+
 func render_hotbar():
 	var bar = strip(right,hero.faction+" Hotbar UI",Vector2(0,551) if wide else Vector2(360,459),712.0)
 	var clip = place(bar,Control.new(),135,78,387,82)
@@ -1076,15 +1174,22 @@ func create_row(clip,index):
 			var image = cell.get_node("SlotArt")
 			image.name = "ShortcutArt"+str(i)
 			var code = key.get_slice(":",1)
+			if key.begins_with("item:"):
+				var qty = label(cell,item_quantity(code),5,34,60,34,27)
+				qty.name = "Quantity"
+				qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				qty.add_theme_constant_override("outline_size",7)
 			if (key.begins_with("race:") and Racials.state(hero).used.has(code)) or (key.begins_with("spell:") and Kit.cooling(hero,code)):
 				shade(image)
 		else: plus_mark(cell)
 		var b = button(layer,entry[0] if entry else "Open spellbook",x-36,cy-36,72,72,Callable())
 		b.name = "Shortcut"+str(i)
-		bind_gesture(b,entry[2] if entry else ui.go.bind("Spells"),assign.bind(key) if entry else ui.go.bind("Pack"),shift.bind(clip))
+		if entry: bind_shortcut(b,key,entry,clip)
+		else: bind_gesture(b,ui.go.bind("Spells"),ui.go.bind("Pack"),shift.bind(clip))
 	return layer
 
 func shift(direction,clip):
+	hide_shortcut()
 	if clip.get_child_count()!=1: return
 	var old = clip.get_child(0)
 	hero.bar_row = posmod(int(hero.get("bar_row",0))+direction,3)

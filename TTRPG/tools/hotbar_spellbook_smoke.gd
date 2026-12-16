@@ -43,10 +43,28 @@ func run():
 		rolls.fill(side-1)
 		return rolls
 	hero.preparing = true
-	hero.shortcuts = ["spell:charge"]
+	book.receive(hero.bag,"117",23)
+	hero.shortcuts = ["spell:charge","item:117"]
 	hub.go("Party")
 	await settle()
-	hub.surface.find_child("Shortcut0",true,false).pressed.emit()
+	var qty = hub.panes.item_quantity("117")
+	check(qty>20 and hub.surface.find_child("Quantity",true,false).text==str(qty),"Multi-stack count")
+	var charge = hub.surface.find_child("Shortcut0",true,false)
+	charge.mouse_entered.emit()
+	await create_timer(.4).timeout
+	check(hub.surface.find_child("HotbarTooltip",true,false)!=null,"Missing hover tooltip")
+	charge.mouse_exited.emit()
+	var item = hub.surface.find_child("Shortcut1",true,false)
+	item.button_down.emit()
+	await create_timer(.6).timeout
+	item.button_up.emit()
+	item.pressed.emit()
+	await settle()
+	check(hub.panes.item_quantity("117")==qty and hub.surface.find_child("HotbarTooltip",true,false)!=null,"Hold should inspect without consuming")
+	hub.panes.hide_shortcut()
+	charge.button_down.emit()
+	charge.button_up.emit()
+	charge.pressed.emit()
 	await settle()
 	check(book.roll_log.size()>0 and book.roll_log.front().text.contains("Charge"),"Failed to cast Charge while preparing")
 	hub.go("Spells")
