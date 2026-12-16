@@ -353,8 +353,8 @@ func character():
 		bind_gesture(hit,edit,edit)
 	label(left,hero.race,208,218,157,50,34,Color("#66caff"),true)
 	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,PURPLE,true)
-	pic(left,"Rest Icon",604,210,86,60)
-	button(left,"Rest",598,209,102,65,ui.run_dice_action.bind(t.rest.bind(hero),0)).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
+	pic(left,"Rest Icon",604,219,86,60)
+	button(left,"Rest",598,218,102,65,ui.run_dice_action.bind(t.rest.bind(hero),0)).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
 	var diamonds = place(left,Control.new(),0,0,720,440)
 	if wide:
 		# Reserve the central gap for the rising result window.
@@ -1149,12 +1149,30 @@ func bind_shortcut(b,key,entry,clip):
 
 func render_hotbar():
 	var bar = strip(right,hero.faction+" Hotbar UI",Vector2(0,551) if wide else Vector2(360,459),712.0)
+	var steps = book.actions_for(hero)
+	var undo = frame(bar,35,-27,64,64)
+	undo.name = "UndoFrame"
+	var arrow = place(undo,Control.new(),0,0,64,64)
+	arrow.draw.connect(func():
+		arrow.draw_arc(Vector2(32,36),16,-PI/2,PI*.72,32,GOLD,5,true)
+		arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,20),Vector2(34,8),Vector2(34,32)]),GOLD))
+	var hint = "Nothing to undo" if steps.is_empty() else "Undo "+steps.back().title
+	var back = button(undo,hint,-5,-5,74,74,undo_last)
+	back.name = "UndoAction"
+	back.disabled = steps.is_empty()
+	if back.disabled: undo.modulate = Color(.64,.64,.64,.8)
 	var clip = place(bar,Control.new(),135,78,387,82)
 	clip.clip_contents = true
 	var row = create_row(clip,int(hero.get("bar_row",0)))
 	for i in range(2):
 		button(bar,"Previous bar" if i==0 else "Next bar",522,66+i*52,50,52,shift.bind(-1 if i==0 else 1,clip))
 	label(bar,int(hero.get("bar_row",0))+1,509,163,44,34,22,GOLD)
+
+func undo_last():
+	if ui.dice_action_active or ui.dice_tray.rolling: return
+	if ui.dice_tray.visible: ui.dice_tray.dismiss()
+	book.undo_action(hero)
+	ui.refresh(true)
 
 func create_row(clip,index):
 	var layer = place(clip,Control.new(),0,0,387,82)

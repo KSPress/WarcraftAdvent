@@ -21,6 +21,25 @@ var art_origin := ""
 var art_queue: Array[String] = []
 var art_active := 0
 
+# A bitmap fallback lets labels, buttons, menus and hover tips share coin art.
+func coin_font() -> FontFile:
+	var font := FontFile.new()
+	font.fixed_size = 16
+	font.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	font.set_cache_ascent(0,16,13)
+	font.set_cache_descent(0,16,3)
+	var size_key := Vector2i(16,0)
+	for i in range(3):
+		var glyph := 0xe810 + i
+		var coin: Texture2D = load("res://assets/ui/coin-%s.png" % ["gold","silver","copper"][i])
+		font.set_texture_image(0,size_key,i,coin.get_image())
+		font.set_glyph_texture_idx(0,size_key,glyph,i)
+		font.set_glyph_uv_rect(0,size_key,glyph,Rect2(0,0,16,16))
+		font.set_glyph_offset(0,size_key,glyph,Vector2(0,-13))
+		font.set_glyph_size(0,size_key,glyph,Vector2(16,16))
+		font.set_glyph_advance(0,16,glyph,Vector2(17,0))
+	return font
+
 func init_style() -> void:
 	if OS.has_feature("hosted_preview") and OS.has_feature("web"):
 		art_origin = str(JavaScriptBridge.eval("window.location.origin"))
@@ -28,8 +47,9 @@ func init_style() -> void:
 	display_font = load("res://assets/display.ttf")
 	reading_font = load("res://assets/reading.ttf")
 	var symbols: Font = load("res://assets/ui/ui-symbols.ttf")
-	display_font.fallbacks = [symbols]
-	reading_font.fallbacks = [symbols]
+	var coins := coin_font()
+	display_font.fallbacks = [coins,symbols]
+	reading_font.fallbacks = [coins,symbols]
 	parchment = load("res://assets/paper.webp")
 	var skin := Theme.new()
 	skin.default_font = reading_font

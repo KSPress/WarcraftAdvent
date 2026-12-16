@@ -1748,7 +1748,7 @@ func contact_screen(parent: VBoxContainer) -> void:
 				continue
 			if info.buy <= 0:
 				continue
-			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.coin_text(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
+			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.item_price(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
 			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
 			button.tooltip_text = item_tooltip(info)
 
@@ -2272,7 +2272,7 @@ func inventory(parent: VBoxContainer) -> void:
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
 		if ChronicleScript.vendor_price(item) > 0:
-			action(buttons, "Sell for " + ChronicleScript.coin_text(ChronicleScript.vendor_price(item)), sell_supply)
+			action(buttons, "Sell for " + ChronicleScript.item_price(ChronicleScript.vendor_price(item)), sell_supply)
 		action(buttons, "Destroy one", confirm_discard)
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
 			dice_action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
@@ -2372,9 +2372,9 @@ func item_tooltip(item: Dictionary) -> String:
 		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
 		lines.append(Rules.formula(item.description, score))
 	if int(item.get("buy", 0)) > 0:
-		lines.append("Purchase price " + ChronicleScript.coin_text(item.buy))
+		lines.append("Purchase price " + ChronicleScript.item_price(item.buy))
 	if ChronicleScript.vendor_price(item) > 0:
-		lines.append("Vendor value " + ChronicleScript.coin_text(ChronicleScript.vendor_price(item)))
+		lines.append("Vendor value " + ChronicleScript.item_price(ChronicleScript.vendor_price(item)))
 	return "\n".join(lines)
 
 func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
@@ -2803,8 +2803,8 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	menu.add_item("Trade to party member", 1)
 	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
 	var vendor_value := ChronicleScript.vendor_price(item)
-	menu.add_item("Sell for " + ChronicleScript.coin_text(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
-	menu.set_item_disabled(2, vendor_value <= 0)
+	menu.add_item("Sell for " + ChronicleScript.item_price(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
+	menu.set_item_disabled(menu.get_item_index(2), vendor_value <= 0)
 	for slot: String in book.gear_slots(book.hero(), item):
 		menu.add_item("Equip · " + ChronicleScript.SLOT_NAMES[slot], handlers.size())
 		menu.set_item_disabled(menu.item_count - 1, not Equipment.restriction(book.hero(), item).is_empty())
@@ -3379,7 +3379,10 @@ func class_options(actor: Dictionary, spell: Dictionary) -> void:
 	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
 
 func finish_class_cast(actor: Dictionary, spell: Dictionary, option: String = "", points: int = 1) -> void:
+	var checkpoint := book.action_start(actor)
 	book.notice = await Kit.table_cast(book,actor,spell,option,points)
+	if spell.id not in ["weapon_action","elemental_action"]:
+		book.action_finish(actor,checkpoint,spell.name)
 	refresh(true)
 
 func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
@@ -3396,6 +3399,7 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			var dice := book.item_dice(weapon, actor)
 			spell.die = dice.x
 			spell.diceCount = dice.y
+	var checkpoint := book.action_start(actor)
 	Kit.begin_spell(book, actor, spell)
 	match str(spell.id):
 		"17","1463":
@@ -3404,3 +3408,4 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			Kit.effect(actor,"arcane_intellect",spell.name,{"amount":book.effective_stat(actor,spell.stat)+Kit.spell_outcome(book,actor),"charges":1})
 	await tabletop.roll_item(actor, spell, str(int(spell.id)))
 	Kit.finish_spell(book)
+	book.action_finish(actor,checkpoint,spell.name)

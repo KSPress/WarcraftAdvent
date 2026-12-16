@@ -77,6 +77,8 @@ var retired_opponents: Array = []
 var table_notes: Array = []
 var resolving_table := false
 var roll_log: Array = []
+# Session only. Never serialize undo records into a character or cloud save.
+var action_history := {}
 var encounter := {}
 var save_path := SAVE
 var cloud_revision := 0
@@ -789,7 +791,7 @@ func sell_stack_item(index: int) -> bool:
 		return false
 	remove(member.bag, index)
 	member.coin += value
-	notice = "Sold %s for %s." % [item.name, coin_text(value)]
+	notice = "Sold %s for %s." % [item.name, item_price(value)]
 	save()
 	return true
 
@@ -1064,6 +1066,9 @@ func finish(id: String, choice: int, completion_voice: String = "", speaker: Str
 	save()
 	return true
 
+static func item_price(copper: int) -> String:
+	return "%d\ue810  %d\ue811  %d\ue812" % [copper / 10000, (copper / 100) % 100, copper % 100]
+
 static func coin_text(copper: int) -> String:
 	var parts: PackedStringArray = []
 	if copper >= 10000:
@@ -1228,6 +1233,77 @@ func migrate_loadout(actor: Dictionary) -> void:
 				actor.retired_gear = archived
 	actor.equip = loadout
 
+func action_start(actor: Dictionary) -> Dictionary:
+	return {"before":actor.duplicate(true), "turn":encounter,
+		"spent":int(encounter.get("spent",0)), "log":roll_log.front() if roll_log else null}
+
+func actions_for(actor: Dictionary) -> Array:
+	var history: Dictionary = action_history.get(actor.identity,{})
+	if not is_same(history.get("actor"),actor):
+		history = {"actor":actor,"steps":[]}
+		action_history[actor.identity] = history
+	return history.steps
+
+# Keep only fields changed by the action. Later coin, equipment and journal
+# changes must survive undo, and consuming one item must only refund one.
+func action_finish(actor: Dictionary, start: Dictionary, title: String, consumed := "") -> void:
+	if not roll_log or is_same(start.log,roll_log.front()):
+		return
+	var changes := []
+	collect_changes(start.before,actor,[],changes)
+	var step := {"title":title,"changes":changes,"item":consumed,"turn":start.turn,
+		"ap":int(encounter.get("spent",0))-start.spent,"slots":[]}
+	if consumed != "":
+		for i in range(start.before.shortcuts.size()):
+			if start.before.shortcuts[i]=="item:"+consumed:
+				step.slots.append(i)
+	actions_for(actor).append(step)
+
+func collect_changes(before: Dictionary, after: Dictionary, path: Array, changes: Array) -> void:
+	var keys := before.duplicate()
+	keys.merge(after)
+	for key in keys:
+		if path.is_empty() and key in ["bag","shortcuts","references"]: continue
+		var old = before.get(key)
+		var current = after.get(key)
+		if old == current and before.has(key)==after.has(key): continue
+		if old is Dictionary and current is Dictionary:
+			collect_changes(old,current,path+[key],changes)
+		else:
+			changes.append([path,key,before.has(key),old,current.duplicate(true) if current is Array or current is Dictionary else current])
+
+func undo_action(actor: Dictionary) -> void:
+	var steps := actions_for(actor)
+	if steps.is_empty(): return
+	var step: Dictionary = steps.back()
+	if step.item != "":
+		var bag: Array = actor.bag.duplicate(true)
+		receive(bag,step.item,1)
+		if bag.size()>bag_capacity(actor):
+			notice = "Free a bag slot to undo " + step.title + "."
+			return
+		actor.bag = bag
+		place_bag_stacks(actor)
+		for i in step.slots:
+			if i<actor.shortcuts.size() and actor.shortcuts[i]=="" and not actor.shortcuts.has("item:"+step.item):
+				actor.shortcuts[i] = "item:"+step.item
+	for edit in step.changes:
+		var target := actor
+		for part in edit[0]:
+			target = target.get(part,{})
+		var key = edit[1]
+		if key in ["pool","hp"] and edit[2] and target.has(key) and edit[4]!=null:
+			var cap := ClassKit.resource_max(actor) if key=="pool" else max_health(actor)
+			target[key] = clampi(int(target[key])+int(edit[3])-int(edit[4]),0,cap)
+		elif target.get(key)==edit[4]:
+			if edit[2]: target[key] = edit[3]
+			else: target.erase(key)
+	if encounter and is_same(encounter,step.turn):
+		encounter.spent = maxi(0,int(encounter.spent)-int(step.ap))
+	steps.pop_back()
+	notice = "Undid " + step.title
+	log_roll(actor.name+" · "+notice,{"owner":actor.identity})
+
 func use_consumable(index: int) -> bool:
 	var actor := hero()
 	if actor.is_empty() or index < 0 or index >= actor.bag.size():
@@ -1243,6 +1319,7 @@ func use_consumable(index: int) -> bool:
 	if not problem.is_empty():
 		notice = problem
 		return false
+	var checkpoint := action_start(actor)
 	var target_type: String = effect.get("target", "")
 	var targets := [ClassKit.table_result()] if target_type.begins_with("enem") else [actor]
 	var outcomes := PackedStringArray()
@@ -1259,6 +1336,7 @@ func use_consumable(index: int) -> bool:
 	remove(actor.bag, index)
 	notice = item.name + " · " + " / ".join(outcomes)
 	log_roll("%s used %s" % [actor.name, notice], {"icon":"res://assets/icons/%s.webp" % item.get("icon","")}, false)
+	action_finish(actor,checkpoint,item.name,str(checkpoint.before.bag[index].id))
 	save()
 	return true
 

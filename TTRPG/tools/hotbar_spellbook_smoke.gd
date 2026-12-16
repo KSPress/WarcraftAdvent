@@ -67,6 +67,26 @@ func run():
 	charge.pressed.emit()
 	await settle()
 	check(book.roll_log.size()>0 and book.roll_log.front().text.contains("Charge"),"Failed to cast Charge while preparing")
+	check(book.item_price(35000)=="3\ue810  50\ue811  0\ue812","Three currency icons")
+	check(book.actions_for(hero).size()==1 and hero.kit.pool==3,"Charge undo checkpoint")
+	var saved_bag = hero.bag
+	hero.bag = [{"id":"117","qty":1,"slot":0}]
+	hero.hp = 1
+	await hub.use_supply_at(0)
+	await settle()
+	check(hero.hp>1 and hero.bag.is_empty() and hero.shortcuts[1]=="","Last ration consumed")
+	var funds = hero.coin
+	hero.coin += 11
+	for title in ["Tough Jerky","Charge"]:
+		var undo = hub.surface.find_child("UndoAction",true,false)
+		check(not undo.disabled and undo.tooltip_text.contains(title),"Undo "+title)
+		undo.pressed.emit()
+		await settle()
+		check(hero.bag.size()==1 and hero.bag[0].qty==1 and hero.shortcuts[1]=="item:117","Refund and restore shortcut")
+		check(hero.hp==1 and hero.coin==funds+11,"Preserve unrelated changes")
+	check(hero.kit.pool==0 and hub.surface.find_child("UndoAction",true,false).disabled,"Undo charge and empty history")
+	hero.bag = saved_bag
+	hero.coin = funds
 	hub.go("Spells")
 	await settle()
 	check(has_button("Stone Form") and not has_button("Charge"),"General racial list")

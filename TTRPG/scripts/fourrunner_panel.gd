@@ -283,6 +283,7 @@ func adjust_actor(actor: Dictionary, amount: int) -> void:
 func rest(actor: Dictionary) -> void:
 	if not book.encounter.is_empty():
 		return
+	book.actions_for(actor).clear()
 	var result := (await Kit.rest(book, actor))
 	Racials.reset(book, actor, "rest")
 	Racials.reset(book,actor,"combat")
@@ -402,7 +403,9 @@ func racial_picker(actor: Dictionary, ability: Array) -> void:
 	popup.popup_centered(Vector2i(mini(int(ui.size.x) - 26, 430), 130))
 
 func resolve_racial(actor: Dictionary, ability: Array, choice: String, targets: Array) -> void:
+	var checkpoint: Dictionary = book.action_start(actor)
 	book.notice = await Racials.use_ability(book, actor, ability, choice, targets)
+	book.action_finish(actor,checkpoint,ability[1])
 	refresh()
 
 func proficient(actor: Dictionary, skill: String) -> bool:
