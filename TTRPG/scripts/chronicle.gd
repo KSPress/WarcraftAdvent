@@ -73,6 +73,9 @@ var seed_items := {}
 var item_overrides := {}
 var imported_items := {}
 var archived_vehicles: Array = []
+var retired_opponents: Array = []
+var table_notes: Array = []
+var resolving_table := false
 var roll_log: Array = []
 var encounter := {}
 var save_path := SAVE
@@ -197,8 +200,8 @@ func snapshot() -> Dictionary:
 		"party": party, "active": active, "location": location, "visited": visited, "marked_regions": marked_regions,
 		"met": met, "journal": journal, "table_mode": table_mode,
 		"audio": audio_enabled, "notes": notes, "item_overrides": item_overrides,
-		"imported_items": imported_items, "vehicles": archived_vehicles,
-		"roll_log": roll_log, "encounter": encounter
+		"imported_items": imported_items, "vehicles": archived_vehicles, "retired_opponents": retired_opponents,
+		"roll_log": roll_log
 	}
 
 func record_discoveries(actor: Dictionary) -> void:
@@ -274,7 +277,13 @@ func apply_snapshot(stored: Dictionary) -> void:
 				items[id] = normalize_item(records[id])
 	archived_vehicles = stored.get("vehicles", [])
 	roll_log = stored.get("roll_log", [])
-	encounter = stored.get("encounter", {})
+	encounter = {}
+	retired_opponents = stored.get("retired_opponents", []).duplicate()
+	var current = hero()
+	for member in party:
+		if member.get("kind") == "Opponent": retired_opponents.append(member)
+	party = party.filter(func(member): return member.get("kind") != "Opponent")
+	active = maxi(0,party.find(current))
 	for member: Dictionary in party:
 		setup_actor(member)
 		if not member.has("current_zone"):
@@ -440,7 +449,7 @@ func sync_prepared(actor: Dictionary) -> void:
 		actor.shortcuts = []
 
 func toggle_prepared(actor: Dictionary, id: String) -> bool:
-	if not encounter.is_empty() or not actor.get("preparing", false) or ability_group(actor, id).is_empty() or not ability_known(actor, id) or not ability_lock(actor, id).is_empty():
+	if not encounter.is_empty() or not (actor.get("preparing", false) or actor.get("rested",false)) or ability_group(actor, id).is_empty() or not ability_known(actor, id) or not ability_lock(actor, id).is_empty():
 		return false
 	if id in actor.prepared:
 		if id == "titans_grip" and not reconcile_grip(actor):
@@ -1180,7 +1189,7 @@ func migrate_loadout(actor: Dictionary) -> void:
 				actor.retired_gear = archived
 	actor.equip = loadout
 
-func use_consumable(index: int, chosen: Array = []) -> bool:
+func use_consumable(index: int) -> bool:
 	var actor := hero()
 	if actor.is_empty() or index < 0 or index >= actor.bag.size():
 		return false
@@ -1196,24 +1205,14 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 		notice = problem
 		return false
 	var target_type: String = effect.get("target", "")
-	var targets: Array = []
-	if target_type.is_empty():
-		targets.append(actor)
-	else:
-		for target: Dictionary in chosen:
-			var legal := ClassKit.is_enemy(actor, target) == target_type.begins_with("enem")
-			if legal and not target in targets and not actor_by_id(target.get("identity", "")).is_empty():
-				targets.append(target)
-		if targets.is_empty():
-			notice = "Choose a target for " + item.name + "."
-			return false
-		if target_type in ["ally", "enemy"]:
-			targets.resize(1)
+	var targets := [ClassKit.table_result()] if target_type.begins_with("enem") else [actor]
 	var outcomes := PackedStringArray()
 	for target: Dictionary in targets:
 		var outcome := (await apply_supply(target, effect, actor))
 		if not outcome.is_empty():
 			outcomes.append(target.name + " · " + outcome)
+	if target_type.begins_with("all"):
+		outcomes.append("At the table · "+Equipment.supply_effect_text(effect))
 	if outcomes.is_empty():
 		notice = "This item would have no effect right now."
 		return false
@@ -1225,7 +1224,7 @@ func use_consumable(index: int, chosen: Array = []) -> bool:
 	return true
 
 func apply_supply(target: Dictionary, effect: Dictionary, source: Dictionary = {}) -> String:
-	var temporary: Dictionary = target.temporary
+	var temporary: Dictionary = target.get("temporary",{})
 	match effect.get("kind", ""):
 		"heal", "mana", "rejuvenate":
 			var restored := PackedStringArray()
@@ -1312,6 +1311,9 @@ func slot_use(bag: Array, _worn: Dictionary = {}) -> int:
 	return bag.size()
 
 func log_roll(message: String, result: Dictionary = {}, persist: bool = true) -> void:
+	if resolving_table and table_notes:
+		var details := table_notes.filter(func(note): return not (note.ends_with(" damage") and ("takes " in message or "damage rolled" in message)))
+		if details: message += " · " + " · ".join(details)
 	var entry := {"owner":result.get("owner", hero().get("identity","")), "time":Time.get_datetime_string_from_system(false,true), "icon":result.get("icon",""), "text": message, "crit": result.get("crit", false), "fumble": result.get("fumble", false)}
 	if result.has("spell"): entry.spell = result.spell
 	roll_log.push_front(entry)
@@ -1510,51 +1512,8 @@ func erase_item(id: String) -> bool:
 	save()
 	return true
 
-func start_encounter(side: String, opener: String, groups: bool) -> void:
-	var queue: Array = []
-	for actor: Dictionary in party:
-		actor.preparing = false
-		Racials.reset(self, actor, "combat")
-		Racials.provoke(actor)
-		ClassKit.combat_reset(actor)
-		if not actor.owner.is_empty() and not actor_by_id(actor.owner).is_empty():
-			continue
-		var rolled: Dictionary = (await rules.check(effective_stat(actor, "Agility") + ClassKit.d20_bonus(actor, "Agility"))) if groups or actor.identity == opener else {"total": -1}
-		queue.append({"id": actor.identity, "initiative": rolled.total, "side": "Opponents" if actor.kind == "Opponent" else "Party"})
-	if groups:
-		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.initiative > b.initiative)
-	elif not opener.is_empty():
-		queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.side == side and b.side != side)
-		for index in range(queue.size()):
-			if queue[index].id == opener:
-				queue.push_front(queue.pop_at(index))
-				break
-	var sequenced: Array = []
-	for entry: Dictionary in queue:
-		sequenced.append(entry)
-		for actor: Dictionary in party:
-			if actor.owner == entry.id:
-				sequenced.append({"id": actor.identity, "initiative": entry.initiative})
-	encounter = {"entries": sequenced, "round": 1, "turn": 0, "spent": 0, "side": side}
-	if not turn_actor().is_empty():
-		ClassKit.begin_turn(self, turn_actor())
-	save()
-
 func turn_actor() -> Dictionary:
 	if encounter.is_empty() or encounter.entries.is_empty():
 		return {}
 	return actor_by_id(encounter.entries[encounter.turn].id)
 
-func next_turn() -> void:
-	if turn_actor().is_empty():
-		return
-	ClassKit.end_supply_turn(turn_actor())
-	encounter.turn += 1
-	if encounter.turn >= encounter.entries.size():
-		encounter.turn = 0
-		encounter.round += 1
-		await ClassKit.tick(self, 1)
-	encounter.spent = 0
-	if not turn_actor().is_empty():
-		ClassKit.begin_turn(self, turn_actor())
-	save()

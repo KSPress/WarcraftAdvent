@@ -54,8 +54,8 @@ func run() -> void:
 	book.active = 0
 	actor.hp = 3
 	ally.hp = 4
-	verify((await book.use_consumable(0, [actor, ally])), "Splash potion should affect two targets")
-	verify(actor.hp == 7 and ally.hp == 8 and actor.bag.is_empty(), "One splash potion should heal both targets and be consumed once")
+	verify((await book.use_consumable(0)), "Splash potion works without a selection")
+	verify(actor.hp == 7 and ally.hp == 4 and actor.bag.is_empty(), "Heal only the current character and consume once")
 	actor.bag.clear()
 	var assignments := Chronicle.load_json("res://data/quest_supplies.json")
 	verify(not assignments.is_empty(), "Fixed quest rewards must be loaded")

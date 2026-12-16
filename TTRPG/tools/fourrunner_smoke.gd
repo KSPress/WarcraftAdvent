@@ -89,8 +89,7 @@ func run() -> void:
 	book.add_companion("Gale", "Beast", hero.identity)
 	var pet: Dictionary = book.hero()
 	expect(pet.bag[0].id == "fr-claws", "Beast did not gain its natural weapon")
-	await book.start_encounter("Party", hero.identity, false)
-	expect(book.encounter.entries[0].id == hero.identity and book.encounter.entries[1].id == pet.identity, "Companion did not follow its owner")
+	expect(pet.owner==hero.identity and book.encounter.is_empty(),"Companion needs its owner without a turn queue")
 	var ship := {"identity": "old-vessel", "name": "Moonwake", "capacity": 20, "bag": [], "systems": [["Deck Gun", 4]]}
 	book.archived_vehicles.append(ship)
 	expect(book.transfers(hero).size() == 1 and not book.transfer(hero, 0, ship, 1), "Archived vessels must not be transfer targets")

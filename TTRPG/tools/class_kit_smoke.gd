@@ -64,7 +64,7 @@ func run() -> void:
 		"Blessing of Might must be consumed only by the next Strength roll.")
 	await Kit.cast(book, primalist, spell(book, primalist, "fire_elemental"), [])
 	expect(Kit.state(primalist).elemental.hp == 15 and Kit.action_limit(primalist) == 4, "An elemental must have its micro stats and share 4 AP.")
-	await book.start_encounter("Party", primalist.identity, false)
+	book.encounter = {"entries":[{"id":primalist.identity}],"turn":0,"spent":0,"pet_spent":0}
 	Kit.spend_ap(book, 3)
 	expect(not Kit.ap_error(book, primalist, 1).is_empty() and Kit.ap_error(book, primalist, 1, true).is_empty(),
 		"The owner may spend 3 AP and leave the fourth for the elemental.")

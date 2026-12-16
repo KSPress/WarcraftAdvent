@@ -75,13 +75,9 @@ func run() -> void:
 	var stone: Dictionary = book.class_kits.Primalist.Elemental[1]
 	verify((await Kit.cast(book, actor, stone, [actor])).contains("trainer"), "Unlearned abilities must be unusable")
 
-	await book.create_hero("Target", "Alliance", book.origins.Alliance[0], job, stats, "9")
-	var enemy := book.hero()
-	enemy.kind = "Opponent"
-	book.active = 0
 	actor.hp = 2
 	Kit.state(actor).pool = 1
-	book.encounter = {"entries": [{"id": actor.identity}, {"id": enemy.identity}], "turn": 0, "round": 1, "spent": 1}
+	book.encounter = {"entries": [{"id": actor.identity}], "turn": 0, "round": 1, "spent": 1}
 	verify(not (await book.use_consumable(pack_index(actor, "117"))) and actor.hp == 2, "Food requires all three AP in an encounter")
 	book.encounter.spent = 0
 	verify((await book.use_consumable(pack_index(actor, "117"))) and actor.hp == 4 and book.encounter.spent == 3, "Food restores converted HP for three AP")
@@ -92,14 +88,10 @@ func run() -> void:
 		"Scripted Fish Feast must restore health and mana for three AP")
 	verify(book.Equipment.supply(book.items["22826"]).get("kind") == "conceal", "Sneaking Potion must grant its next-check effect")
 	book.receive(actor.bag, "wa-scroll-frost", 1)
-	var normal := Kit.movement(enemy)
-	verify(await book.use_consumable(pack_index(actor, "wa-scroll-frost"), [enemy]), "Frost Snare must be usable without a damage roll")
-	verify(Kit.movement(enemy) == normal, "Frost Snare waits for the enemy’s next turn")
-	await book.next_turn()
-	verify(Kit.movement(enemy) == normal / 2, "Frost Snare halves that turn’s movement")
-	await book.next_turn()
-	verify(Kit.movement(enemy) == normal, "Frost Snare clears when that turn ends")
 	book.encounter = {}
+	var normal := Kit.movement(actor)
+	verify(await book.use_consumable(pack_index(actor, "wa-scroll-frost")), "Frost Snare needs no character selection")
+	verify(Kit.movement(actor)==normal and not Kit.active(actor).has("supply_snare") and pack_index(actor,"wa-scroll-frost")==-1, "External snare consumes the scroll without slowing the caster")
 	book.receive(actor.bag, "954", 1)
 	var strength := book.effective_stat(actor, "Strength")
 	verify(await book.use_consumable(pack_index(actor, "954")), "Strength scroll must work out of combat")

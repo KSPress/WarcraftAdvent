@@ -25,7 +25,7 @@ var caption: Label
 var readouts: ScrollContainer
 var close_button: Button
 var card: Control
-var readout_anchor: CenterContainer
+var readout_anchor: Control
 var world_width := 8.0
 var movers: Array[Dictionary] = []
 
@@ -80,18 +80,23 @@ func fit() -> void:
 		camera.size = size.y / maxf(.01,pixels_per_unit)
 		world_width = size.x / maxf(.01,pixels_per_unit)
 		var sheet = ui.panes.panel if ui.tab=="Party" and not ui.panes.detailed else null
-		var origin = Vector2(0,size.y*.48)
-		var factor = 1.0
+		var factor = minf(1,size.x/450)
+		var origin = Vector2((size.x-408*factor)/2,size.y-165*factor)
 		if is_instance_valid(sheet) and sheet.is_inside_tree():
 			var landscape = ui.panes.wide
-			origin = (sheet.get_global_transform_with_canvas()*Vector2(720 if landscape else 0,115 if landscape else 540))
+			origin = sheet.get_global_transform_with_canvas()*Vector2(516 if landscape else 156,385 if landscape else 833)
 			factor = sheet.scale.x
-		else:
-			factor = minf(1,size.x/480)
-		card.custom_minimum_size.x = 106
+		card.custom_minimum_size = Vector2(408,112)
 		readout_anchor.scale = Vector2.ONE*factor
 		readout_anchor.position = origin
-		readout_anchor.size = Vector2(106,182)
+		readout_anchor.size = Vector2(408,112)
+
+func summary(message: String) -> void:
+	var prefix = str(ui.book.hero().get("name",""))+" · "
+	var line := message.trim_prefix(prefix)
+	caption.text = line.replace(" · ","\n") if line.count(" · ") == 1 else line
+	readouts.scroll_vertical = 0
+	linger.start(6)
 
 func build() -> void:
 	viewport_ui = SubViewportContainer.new()
@@ -139,7 +144,8 @@ func build() -> void:
 	rim.light_color = Color("#a6cbff")
 	rim.light_energy = 0.43
 	viewport.add_child(rim)
-	readout_anchor = CenterContainer.new()
+	readout_anchor = Control.new()
+	readout_anchor.clip_contents = true
 	readout_anchor.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(readout_anchor)
 	readout_anchor.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -147,24 +153,23 @@ func build() -> void:
 	var panel: VBoxContainer = ui.wood(readout_anchor, 7)
 	panel.add_theme_constant_override("separation", 3)
 	card = panel.get_parent()
+	var line = ui.row(panel,4)
 	readouts = ScrollContainer.new()
 	readouts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	readouts.custom_minimum_size.y = 105
-	panel.add_child(readouts)
+	readouts.custom_minimum_size = Vector2(280,92)
+	readouts.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.add_child(readouts)
 	caption = ui.text(readouts, "", 16, ui.CREAM)
 	caption.name = "DiceResults"
 	caption.add_theme_font_size_override("font_size",21)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
-	var controls: HBoxContainer = ui.row(panel, 6)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-	controls.add_child(spacer)
-	close_button = ui.action(controls, "×", dismiss)
+	close_button = ui.action(line, "×", dismiss)
+	close_button.size_flags_vertical = SIZE_SHRINK_CENTER
 	close_button.name = "ClearDice"
 	close_button.accessibility_name = "Clear dice"
-	close_button.custom_minimum_size = Vector2(80, 48)
+	close_button.custom_minimum_size = Vector2(56, 52)
 	linger = Timer.new()
 	linger.one_shot = true
 	linger.timeout.connect(dismiss)
@@ -178,9 +183,8 @@ func throw_batch(sides: Array) -> Array:
 	viewport_ui.modulate.a = 1.0
 	fit()
 	if slide and motion:
-		var end := readout_anchor.position.x
-		readout_anchor.position.x = -112
-		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(readout_anchor,"position:x",end,.22)
+		card.position.y = 112
+		create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(card,"position:y",0,.25)
 	rolling = true
 	close_button.disabled = true
 	linger.stop()

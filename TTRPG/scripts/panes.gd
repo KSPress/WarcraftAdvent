@@ -316,12 +316,17 @@ func character():
 	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,PURPLE,true)
 	pic(left,"Rest Icon",604,210,86,60)
 	button(left,"Rest",598,209,102,65,ui.run_dice_action.bind(t.rest.bind(hero),0)).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
+	var diamonds = place(left,Control.new(),0,0,720,440)
+	if wide:
+		# Reserve the central gap for the rising result window.
+		diamonds.scale = Vector2.ONE * .74
+		diamonds.position.y = 76
 	for i in range(4):
 		var stat = ["Intellect","Strength","Agility","Spirit"][i]
 		var x = 40+i*161
-		pic(left,stat+" Stat Icon",x,285,132,132)
-		label(left,book.effective_stat(hero,stat),x+93,361,59,69,53,[Color("#59acff"),Color("#f05d47"),Color("#9bd535"),GOLD][i],true)
-		bind_gesture(button(left,stat,x,280,155,151,Callable()),ui.run_dice_action.bind(t.stat_roll.bind(hero,stat)),skills.bind(stat))
+		pic(diamonds,stat+" Stat Icon",x,285,132,132)
+		label(diamonds,book.effective_stat(hero,stat),x+93,361,59,69,53,[Color("#59acff"),Color("#f05d47"),Color("#9bd535"),GOLD][i],true)
+		bind_gesture(button(diamonds,stat,x,280,155,151,Callable()),ui.run_dice_action.bind(t.stat_roll.bind(hero,stat)),skills.bind(stat))
 	dodge_track()
 	combat_rows()
 	render_hotbar()
@@ -487,8 +492,9 @@ func spells():
 	label(body,heading,33,29,w-226,56,36,INK,true)
 	var resource = Kit.resource(hero)+" "+str(Kit.state(hero).pool)+" / "+str(Kit.resource_max(hero)) if Kit.resource_max(hero)>0 else "Details"
 	if hero.get("preparing",false): resource = "Finish prep"
+	elif hero.get("rested",false): resource = "Prepare"
 	label(body,resource,w-218,31,185,52,22,INK).name = "ClassResource"
-	button(body,resource,w-192,23,162,65,finish_prep if hero.get("preparing",false) else details)
+	button(body,resource,w-192,23,162,65,finish_prep if hero.get("preparing",false) else start_prep if hero.get("rested",false) else details)
 	pic(body,"trim",38,83,w-76,20)
 	pic(body,"trim",38,height-100,w-76,20).flip_v = true
 	listing.call()
@@ -520,6 +526,7 @@ func fill_book(grid,spells_in_lane):
 		var icon = socket(grid,x if wide else x+w/2-35,y+(h-66)/2 if wide else y+1,66 if wide else 70,ui.spell_art(hero,spell))
 		if not known: icon.modulate = Color("#85818b")
 		if ready: icon.modulate = Color(1.32,1.22,1.1)
+		if Kit.cooling(hero,spell.id): shade(icon.get_node("SlotArt"))
 		var area = Rect2(x+73,y,w-77,h) if wide else Rect2(x+3,y+70,w-6,h-70)
 		spell_caption(grid,spell.name,area)
 		bind_gesture(button(grid,spell.name,x,y,w,h,Callable()),spell_info.bind(spell),assign.bind("spell:"+str(spell.id)))
@@ -576,9 +583,10 @@ func spell_info(spell):
 			popup.hide()
 			ui.toggle_spell(hero,spell.id),true).disabled = not ready and hero.prepared.size()>=book.class_capacity(hero)
 	elif book.ability_ready(hero,spell.id) and spell.school!="Passive":
-		ui.dice_action(body,"Use ability",func():
+		var use_button = ui.dice_action(body,"Rest to recharge" if Kit.cooling(hero,spell.id) else "Use ability",func():
 			popup.hide()
 			await ui.use_prepared(hero,spell),true)
+		use_button.disabled = Kit.cooling(hero,spell.id)
 		ui.pin_button(body,hero,"spell:"+spell.id)
 		body.get_child(-1).pressed.connect(popup.hide)
 	else: ui.text(body,"Passive" if spell.school=="Passive" else "Rest to prepare this ability.",17,GOLD)
@@ -804,7 +812,16 @@ func strike():
 		ui.refresh()
 		return
 	var r = await book.weapon_damage(hero,item)
-	if not r.fumble: r.total = Racials.outgoing(book,hero,int(r.total)+Kit.spell_outcome(book,hero))
+	if not r.fumble:
+		var extra = Kit.spell_outcome(book,hero)
+		if int(item.get("type",13)) not in [15,25,26]:
+			extra += await Kit.melee_extra(book,hero)
+			if Kit.state(hero).seal=="wisdom": Kit.adjust_resource(hero,await Kit.scale_roll(book,hero))
+		if hero["class"]=="Warrior":
+			Kit.adjust_resource(hero,2 if Kit.active(hero).get("stance",{}).get("kind")=="berserker_stance" else 1)
+		var damage = Racials.outgoing(book,hero,int(r.total)+extra)
+		if damage!=r.total: r.detail += " %+d (Spell)" % (damage-r.total)
+		r.total = damage
 	r.icon = "Attack Icon"
 	show_total("Attack","Miss" if r.fumble else r.total)
 	ui.tabletop.report("%s · %s = %d%s"%[item.name,r.detail,r.total,Kit.finish_spell(book)],r)
@@ -838,10 +855,6 @@ func explain(kind):
 		var stat = book.weapon_stat(item)
 		var bonus = " + %d %s"%[book.effective_stat(hero,stat),stat] if stat!="" else ""
 		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+bonus,"A first roll of 1 misses. Roll again on each maximum.","Add the stat once to the sum of the dice.","Main hand first, then ranged or off hand."]
-		if item.has("icon"):
-			tab(p,"Choose target",177,458,366,74,func():
-				dismiss()
-				ui.class_weapon_picker(hero,item))
 	else:
 		var t = ui.tabletop
 		var agi = book.effective_stat(hero,"Agility")
@@ -982,16 +995,25 @@ func render_hotbar():
 func create_row(clip,index):
 	var layer = place(clip,Control.new(),0,0,387,82)
 	var horde = hero.faction=="Horde"
-	var centers = [183,262,336,409,483] if horde else [179,256,332,409,484]
+	var centers = [182,258,334,410,486] if horde else [179,255,331,407,483]
+	var back = ColorRect.new()
+	back.color = Color("#0f0b09")
+	place(layer,back,5,0,384-5,82)
 	var cy = 42 if horde else 40
 	var keys = slots()
 	for i in range(5):
 		var x = centers[i]-135
 		var key = keys[index*5+i]
 		var entry = lookup(key)
-		if entry: square(layer,entry[1],x,cy,60).name = "ShortcutArt"+str(i)
+		var cell = socket(layer,x-36,cy-36,72,entry[1] if entry else "",5)
+		if entry:
+			var image = cell.get_node("SlotArt")
+			image.name = "ShortcutArt"+str(i)
+			var code = key.get_slice(":",1)
+			if (key.begins_with("race:") and Racials.state(hero).used.has(code)) or (key.begins_with("spell:") and Kit.cooling(hero,code)):
+				shade(image)
 		else: label(layer,"+",x-32,cy-32,64,64,43,GOLD)
-		var b = button(layer,entry[0] if entry else "Open spellbook",x-36,cy-40,72,80,Callable())
+		var b = button(layer,entry[0] if entry else "Open spellbook",x-36,cy-36,72,72,Callable())
 		b.name = "Shortcut"+str(i)
 		bind_gesture(b,entry[2] if entry else ui.go.bind("Spells"),assign.bind(key) if entry else ui.go.bind("Pack"),shift.bind(clip))
 	return layer
@@ -1146,7 +1168,11 @@ func skills(stat,editing=false,selected="",spend=0):
 	if not hero.has("skill_ranks"): hero.skill_ranks = {}
 	if not hero.has("skill_spent"): hero.skill_spent = {}
 	label(p,"Set your trained rank" if editing else (selected+"  ·  "+str(spend)+" ADV" if selected!="" else "Choose ADV, then tap a skill to roll"),20,height-5,680,58,30,GOLD)
-	tab(p,"Done" if editing else "Edit ranks",190,height+57,340,70,skills.bind(stat,not editing))
+	var amount_now = int(hero.stats.get(stat,0))
+	tab(p,"−",43,height+57,84,70,adjust_stat.bind(stat,-1)).disabled = amount_now<=0
+	label(p,stat+" "+str(amount_now),129,height+57,192,70,32,GOLD)
+	tab(p,"+",322,height+57,84,70,adjust_stat.bind(stat,1)).disabled = amount_now>=10 or Equipment.total_points(hero)>=25
+	tab(p,"Done" if editing else "Edit ranks",426,height+57,245,70,skills.bind(stat,not editing))
 	for row in range(data[3].size()):
 		var y = data[3][row]*k
 		var skill = data[4][row]
@@ -1246,4 +1272,34 @@ func portrait_editor():
 		book.save()
 		dismiss()
 		ui.refresh(),true)
+
+
+func start_prep():
+	hero.preparing = true
+	hero.rested = false
+	book.save()
+	ui.refresh()
+
+func shade(image):
+	var shader = Shader.new()
+	shader.code = """shader_type canvas_item;
+	void fragment(){
+		float grey = dot(COLOR.rgb,vec3(0.299,0.587,0.114));
+		COLOR.rgb = vec3(grey*0.64);
+	}"""
+	image.material = ShaderMaterial.new()
+	image.material.shader = shader
+
+func adjust_stat(stat,delta):
+	var next = int(hero.stats[stat])+delta
+	if next<0 or next>book.stat_ceiling(hero,stat) or Equipment.total_points(hero)+delta>book.training_budget(hero): return
+	var old = book.max_health(hero)
+	hero.stats[stat] = next
+	var limit = book.max_health(hero)
+	if hero.hp>0: hero.hp = clampi(hero.hp+limit-old,1,limit)
+	book.sync_prepared(hero)
+	book.save()
+	dismiss()
+	ui.refresh()
+	skills.call_deferred(stat)
 

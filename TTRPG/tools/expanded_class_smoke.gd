@@ -127,7 +127,7 @@ func run() -> void:
 	expect(Kit.state(rogue).pool == 3, "A missed weapon attack should preserve points")
 	book.rules.throw_faces = Callable()
 	rogue.stats.Agility = 20
-	await book.start_encounter("Party", warrior.identity, false)
+	Kit.combat_reset(rogue)
 	expect(Kit.state(rogue).pool == 0 and Kit.action_limit(warrior) == 3, "Combat starts with empty Combo Points and three Warrior AP")
 	book.encounter = {}
 	book.active = 3

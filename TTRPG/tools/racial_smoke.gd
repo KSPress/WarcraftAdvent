@@ -36,11 +36,6 @@ func run() -> void:
 	var forgotten := await recruit(book, "Forgotten")
 	var elf := await recruit(book, "High Elf", "Mage")
 	var forsaken := await recruit(book, "Forsaken")
-	var corpse := await recruit(book, "Human")
-	corpse.hp = 0
-	corpse.kind = "Opponent"
-	var enemy := await recruit(book, "Human", "Mage")
-	enemy.kind = "Opponent"
 	Racial.remember_check(human, "Strength", 1, 0, {"crit": false, "total": 2})
 	expect((await activate(book, human, "endurance")).contains("= 13"), "Endurance must reroll with the original modifier")
 	Racial.reset(book, human, "rest")
@@ -54,23 +49,21 @@ func run() -> void:
 	expect(not Kit.active(dwarf).has("racial_stone"), "Stone Form expires after 10 rounds")
 	await activate(book, worgen, "calm_wolf")
 	expect(Racial.appearance(worgen).get("race") == "Human", "Calm the Wolf must apply the human visage")
-	await book.start_encounter("Party", tauren.identity, false)
+	hub.tabletop.new_combat(worgen)
 	expect(Racial.appearance(worgen).is_empty(), "Combat must restore the Worgen form")
-	expect((await activate(book, tauren, "war_stomp", "", [enemy])).contains("20 ft") and book.encounter.spent == 1,
-		"War Stomp must spend one AP and scale its radius")
-	Kit.begin_turn(book, enemy)
-	expect(book.encounter.class_ap_loss == 1, "War Stomp must cost the enemy one AP on its next turn")
-	book.encounter = {"entries": [{"id": gnome.identity}], "turn": 0, "round": 1, "spent": 0}
+	var stomp := await activate(book,tauren,"war_stomp")
+	expect("20 ft" in stomp and "lose 1 AP" in stomp and Racial.state(tauren).used.has("war_stomp"), "Report War Stomp radius and AP at the table")
 	await activate(book, gnome, "escape_artist", "Dodge Window")
 	expect(Racial.dodge_window(gnome, 2, 10) == Vector2i(6, 14), "Escape Artist must widen the Dodge Window")
 	book.encounter = {}
-	var skin := await activate(book, forgotten, "skinwalker", "", [corpse])
-	expect(skin.contains("12 hours") and Racial.appearance(forgotten).get("race") == "Human" and corpse.corpse_used,
-		"Skinwalker must transfer appearance and use the corpse once")
-	expect((await activate(book, forsaken, "forsaken_will", "", [corpse])).contains("corpse"), "A used corpse must be unavailable")
+	var skin := await activate(book, forgotten, "skinwalker")
+	expect(skin.contains("12 hours") and Racial.appearance(forgotten).get("race") == "Human","Narrative Skinwalker")
+	forsaken.hp = 1
+	await activate(book,forsaken,"forsaken_will")
+	expect(forsaken.hp>1,"Forsaken can heal without a corpse record")
 	await activate(book, elf, "arcane_affinity")
 	var fireball: Dictionary = book.class_kits.Mage.Shared[0]
-	var result := await Kit.cast(book, elf, fireball, [enemy])
+	var result := await Kit.table_cast(book, elf, fireball)
 	expect(result.contains("Arcane Affinity +4") and not Kit.active(elf).has("racial_arcane") and book.racial_spell.is_empty(),
 		"Arcane Affinity must apply to one successful cast")
 	book.save()
