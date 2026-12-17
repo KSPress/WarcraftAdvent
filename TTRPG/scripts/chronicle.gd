@@ -109,6 +109,8 @@ func load_catalog() -> void:
 			quests[id].rewards.append_array(quest_supplies[id])
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
+	items["wa-crude-dagger"] = items["2092"].duplicate(true)
+	items["wa-crude-dagger"].name = "Crude Dagger"
 	# Optional transparent PNGs stored verbatim in the shared data export.
 	# Name each file item-art-<catalog ID>.bin. The slot icon stays independent.
 	for file in DirAccess.get_files_at("res://data"):

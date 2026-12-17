@@ -161,7 +161,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		book.rules.throw_faces = dice_tray.throw_faces
 		book.rules.play_d20_critical = dice_tray.play_critical
-		book.rules.play_weapon_critical = dice_tray.play_critical
+		book.rules.play_weapon_critical = dice_tray.play_bursts
 		book.rules.rolled.connect(dice_tray.record)
 	tabletop = RunnerPanel.new(self, book)
 	front = FrontDoor.new(self)
@@ -1635,8 +1635,8 @@ func fill_contacts(npcs: Array) -> void:
 		var label := ("!   " if not npc.start.is_empty() else "") + str(npc.name)
 		var button := action(contact_results, label, open_contact.bind(npc), int(npc.id) == 197)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if int(npc.id)==10176:
-			button.icon = kaltunk_face()
+		if NPC_ART.has(npc.name):
+			button.icon = npc_face(npc.name)
 			button.add_theme_constant_override("icon_max_width",48)
 		button.tooltip_text = npc.role
 		found += 1
@@ -1701,22 +1701,36 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 	corner_trim(surface_frame)
 
 func open_contact(npc: Dictionary) -> void:
+	if zone_id == book.location and not book.met.has(str(int(npc.id))):
+		book.meet(npc)
 	contact = npc
 	quest_id = ""
 	refresh()
 
-func kaltunk_face() -> Texture2D:
+# Source and square portrait within the trimmed full-body illustration.
+const NPC_ART := {
+	"Kaltunk": ["kaltunk", .425, .075, .258],
+	"Gornek": ["npc-3143", .36, .06, .30],
+	"King Varian Wrynn": ["npc-29611", .59, .01, .22],
+	"King Magni Bronzebeard": ["npc-2784", .43, .035, .25],
+	"Thrall": ["npc-4949", .39, 0, .235],
+	"High Overlord Saurfang": ["npc-25256", .337, .08, .175]
+}
+
+func npc_face(speaker: String) -> Texture2D:
+	var spec: Array = NPC_ART[speaker]
 	var face := AtlasTexture.new()
-	face.atlas = illustration_texture("res://data/kaltunk.bin")
+	face.atlas = illustration_texture("res://data/%s.bin"%spec[0])
 	var dim := face.atlas.get_size()
-	face.region = Rect2(dim.x*.425,dim.y*.075,dim.x*.258,dim.x*.258)
+	face.region = Rect2(dim.x*spec[1],dim.y*spec[2],dim.x*spec[3],dim.x*spec[3])
 	face.filter_clip = true
 	return face
 
-func show_kaltunk(parent: Control) -> void:
+func show_npc_art(parent: Control, speaker: String) -> void:
+	if not NPC_ART.has(speaker): return
 	var body := TextureRect.new()
-	body.name = "Kaltunk"
-	body.texture = illustration_texture("res://data/kaltunk.bin")
+	body.name = speaker
+	body.texture = illustration_texture("res://data/%s.bin"%NPC_ART[speaker][0])
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1736,18 +1750,14 @@ func contact_screen(parent: VBoxContainer) -> void:
 	text(conversation, contact.name, 32, INK, true)
 	text(conversation, contact.role, 14, INK)
 	rule(conversation, INK)
-	if int(contact.id)==10176: show_kaltunk(conversation)
-	if not str(contact.greeting).is_empty():
-		text(conversation, ChronicleScript.dialogue(contact.greeting, book.hero()), 17, INK)
-	if not book.met.has(str(int(contact.id))):
-		action(conversation, "Record meeting", func() -> void:
-			book.meet(contact)
-			book.notice = "%s is now visible in Player view." % contact.name
-			refresh(true), true)
-	else:
-		text(conversation, "Met by the party", 14, INK)
+	show_npc_art(conversation, contact.name)
+	# The catalog joins alternative gossip records with blank lines.
+	var greeting := str(contact.get("greeting","")).strip_edges().get_slice("\n\n",0)
+	if greeting.is_empty():
+		greeting = "Greetings, $n." # npc_text 68
+	text(conversation, ChronicleScript.dialogue(greeting, book.hero()), 17, INK)
 	var board := wood(split[1])
-	text(board, "Quests", 25, GOLD, true)
+	text(board, "Discuss a quest", 25, GOLD, true)
 	var count := 0
 	var listed := {}
 	for id in contact.start + contact.end:
@@ -1997,7 +2007,7 @@ func quest_page(parent: VBoxContainer) -> void:
 	var letter := paper(split[0])
 	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Turn-in dialogue"}[phase], 26, INK, true)
 	rule(letter, INK)
-	if speaker=="Kaltunk": show_kaltunk(letter)
+	show_npc_art(letter,speaker)
 	var source: String = quest.get({"accept": "dialogue", "progress": "progress", "complete": "finish"}[phase], "")
 	if source.is_empty() and phase == "accept":
 		source = quest.brief

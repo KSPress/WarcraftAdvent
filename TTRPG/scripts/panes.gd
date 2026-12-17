@@ -732,7 +732,7 @@ func fill_zone(rows,npcs):
 		label(row,"?" if status=="silver" else status,8,5,58,69,41,Color.SILVER if status=="silver" else GOLD)
 		var role = npc.role if npc.role!="" else ("Quest giver" if status!="" else "Contact")
 		var icon = "inv_misc_coin_01" if "Vendor" in role else "inv_misc_book_09" if "Trainer" in role else "inv_misc_note_01"
-		socket(row,67,5,69,ui.kaltunk_face() if int(npc.id)==10176 else ui.icon_path(icon))
+		socket(row,67,5,69,ui.npc_face(npc.name) if ui.NPC_ART.has(npc.name) else ui.icon_path(icon))
 		label(row,npc.name,153,5,355,38,27).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,role,153,40,355,32,21,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,"›",510,5,39,66,42,GOLD)

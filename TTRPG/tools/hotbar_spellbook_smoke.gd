@@ -112,10 +112,10 @@ func run():
 	var test_rules = book.Rules.new()
 	test_rules.mode_override = 1
 	test_rules.throw_faces = func(_side,_n): return face_queue.pop_front()
-	test_rules.play_weapon_critical = func(i,side,attack): fires.append([i,side,attack])
+	test_rules.play_weapon_critical = func(events): fires.append(events)
 	var crit = await test_rules.dice_roll(6,1,true,true,false,false,true)
-	check(crit.total==14 and fires==[[1,6,true],[0,6,true]],"Every kept maximum should trigger once")
-	check(hub.kaltunk_face().atlas!=null and hub.surface.find_child("UndoFrame",true,false).texture!=null,"Attached art loaded")
+	check(crit.total==14 and fires==[{0:1,1:6},{0:6},{1:1}],"All ones and kept maximums, including extra dice")
+	check(hub.npc_face("Kaltunk").atlas!=null and hub.surface.find_child("UndoFrame",true,false).texture!=null,"Attached art loaded")
 	hub.go("Spells")
 	await settle()
 	check(has_button("Stone Form") and not has_button("Charge"),"General racial list")
@@ -157,7 +157,11 @@ func run():
 	check(book.vendor_price(book.items["10683"])==26250,"Bag resale")
 	var hammer = book.items["2361"]
 	check(hammer.icon=="inv_hammer_15" and hub.item_art(hammer)!=null,"Hammer illustration and icon")
-	check(hub.item_art(book.items["25"])==null,"Unillustrated weapon fallback")
+	for speaker in hub.NPC_ART:
+		check(hub.npc_face(speaker).atlas!=null,speaker)
+	for id in ["25","2092","2490","12282","17076","18608","wa-crude-dagger"]:
+		check(hub.item_art(book.items[id])!=null,id)
+	check(hub.item_art(book.items["36"])==null,"Unillustrated weapon fallback")
 	hero.equip.main = "2361"
 	hub.go("Party")
 	await settle()
