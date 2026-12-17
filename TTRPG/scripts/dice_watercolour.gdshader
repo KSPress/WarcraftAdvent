@@ -4,6 +4,7 @@ render_mode unshaded;
 uniform vec4 first_ink : source_color;
 uniform vec4 second_ink : source_color;
 uniform float direction;
+uniform bool fire = false;
 uniform float progress : hint_range(0.0, 1.0);
 
 float grain(vec2 point) {
@@ -73,5 +74,19 @@ void fragment() {
 	vec3 pigment = mix(first_ink.rgb, second_ink.rgb, mix_ink);
 	pigment *= 0.81 + fibers * 0.21;
 	float opacity = min(0.96, first + second * (1.0 - first * 0.44)) * fade;
+	if (fire) {
+		// A hot expanding core breaks into pigment streaks and rising embers.
+		vec2 flame = pixel + warp * 0.55 + vec2(0.0, 0.18 * progress);
+		float r = length(flame);
+		float angle = atan(flame.y, flame.x + 0.00001);
+		float licks = 0.5 + 0.26*sin(11.0*angle + rock*5.0) + 0.23*sin(19.0*angle + tint*6.0);
+		float radius = flow*(0.46 + 0.36*licks + 0.16*rock);
+		float heat = 1.0-smoothstep(radius*0.24, radius+0.055, r);
+		float edge = 1.0-smoothstep(radius-0.08,radius+0.055,r);
+		vec3 fire_color = mix(first_ink.rgb,second_ink.rgb,smoothstep(0.05,0.69,heat));
+		fire_color = mix(fire_color,vec3(1.0,0.97,0.76),smoothstep(0.68,1.0,heat));
+		pigment = mix(pigment,fire_color,edge) * (0.84+fibers*0.26);
+		opacity = max(opacity,fade*(edge*(0.72+0.25*bleed)+speck*0.96));
+	}
 	COLOR = vec4(pigment, opacity * (1.0 - smoothstep(0.85, 0.99, length(pixel))));
 }

@@ -62,31 +62,60 @@ func run():
 	await settle()
 	check(hub.panes.item_quantity("117")==qty and hub.surface.find_child("HotbarTooltip",true,false)!=null,"Hold should inspect without consuming")
 	hub.panes.hide_shortcut()
+	book.save()
+	var count_before = book.actions_for(hero).size()
 	charge.button_down.emit()
 	charge.button_up.emit()
 	charge.pressed.emit()
 	await settle()
 	check(book.roll_log.size()>0 and book.roll_log.front().text.contains("Charge"),"Failed to cast Charge while preparing")
 	check(book.item_price(35000)=="3\ue810  50\ue811  0\ue812","Three currency icons")
-	check(book.actions_for(hero).size()==1 and hero.kit.pool==3,"Charge undo checkpoint")
-	var saved_bag = hero.bag
-	hero.bag = [{"id":"117","qty":1,"slot":0}]
+	check(book.actions_for(hero).size()==count_before+1 and hero.kit.pool==3,"Charge undo checkpoint")
+	var original_hp = hero.hp
 	hero.hp = 1
-	await hub.use_supply_at(0)
+	book.save()
+	await hub.use_supply_at(hero.bag.find_custom(func(s):return s.id=="117"))
 	await settle()
-	check(hero.hp>1 and hero.bag.is_empty() and hero.shortcuts[1]=="","Last ration consumed")
+	check(hero.hp>1 and hub.panes.item_quantity("117")==qty-1,"Last ration consumed")
 	var funds = hero.coin
 	hero.coin += 11
-	for title in ["Tough Jerky","Charge"]:
+	book.save()
+	hub.refresh()
+	await settle()
+	for i in range(4):
 		var undo = hub.surface.find_child("UndoAction",true,false)
-		check(not undo.disabled and undo.tooltip_text.contains(title),"Undo "+title)
+		check(not undo.disabled,"Undo available")
 		undo.pressed.emit()
 		await settle()
-		check(hero.bag.size()==1 and hero.bag[0].qty==1 and hero.shortcuts[1]=="item:117","Refund and restore shortcut")
-		check(hero.hp==1 and hero.coin==funds+11,"Preserve unrelated changes")
-	check(hero.kit.pool==0 and hub.surface.find_child("UndoAction",true,false).disabled,"Undo charge and empty history")
-	hero.bag = saved_bag
-	hero.coin = funds
+		if i==0: check(hero.coin==funds and hero.hp>1,"Undo currency separately")
+		if i==1: check(hero.hp==1 and hub.panes.item_quantity("117")==qty,"Undo ration")
+		if i==2: check(hero.hp==original_hp and hero.kit.pool==3,"Undo health independently")
+	check(hero.kit.pool==0 and book.actions_for(hero).size()==count_before,"Undo Charge")
+	var initial_stat = hero.stats.Strength
+	hero.stats.Strength += 1
+	book.save()
+	var logs = book.roll_log.size()
+	await hub.panes.roll_die()
+	await settle()
+	var key := InputEventKey.new()
+	key.keycode = KEY_Z
+	key.ctrl_pressed = true
+	key.pressed = true
+	hub._input(key)
+	await settle()
+	check(book.roll_log.size()==logs and hero.stats.Strength==initial_stat+1,"Undo roll independently")
+	hub._input(key)
+	await settle()
+	check(hero.stats.Strength==initial_stat,"Ctrl-Z stat")
+	var face_queue = [[1,6],[6,3],[2,1]]
+	var fires = []
+	var test_rules = book.Rules.new()
+	test_rules.mode_override = 1
+	test_rules.throw_faces = func(_side,_n): return face_queue.pop_front()
+	test_rules.play_weapon_critical = func(i,side,attack): fires.append([i,side,attack])
+	var crit = await test_rules.dice_roll(6,1,true,true,false,false,true)
+	check(crit.total==14 and fires==[[1,6,true],[0,6,true]],"Every kept maximum should trigger once")
+	check(hub.kaltunk_face().atlas!=null and hub.surface.find_child("UndoFrame",true,false).texture!=null,"Attached art loaded")
 	hub.go("Spells")
 	await settle()
 	check(has_button("Stone Form") and not has_button("Charge"),"General racial list")

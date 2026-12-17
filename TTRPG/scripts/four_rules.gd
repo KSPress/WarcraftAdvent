@@ -56,6 +56,7 @@ const BACKGROUNDS = [
 var random := RandomNumberGenerator.new()
 var throw_faces: Callable
 var play_d20_critical: Callable
+var play_weapon_critical: Callable
 var mode_override := -1
 
 func uniform_face(sides: int) -> int:
@@ -81,7 +82,7 @@ static func mode_count(mode: int) -> int:
 static func kept_face(faces: Array, mode: int) -> int:
 	return int(faces.max() if mode in [1, 3, 5] else faces.min() if mode in [2, 4, 6] else faces[0])
 
-func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false) -> Dictionary:
+func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false, weapon: bool = false) -> Dictionary:
 	var groups: Array = []
 	var total := 0
 	var critical := always_crit and explode and can_crit
@@ -94,12 +95,16 @@ func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool =
 	var rolled_faces := await faces_for(die, clampi(count, 1, 24) * copies)
 	for index in range(0, rolled_faces.size(), copies):
 		var number := kept_face(rolled_faces.slice(index, index + copies), mode)
+		var selected_die := rolled_faces.find(number,index)
 		var group := [number]
 		total += number
 		fumble = fumble and number == 1
 		while explode and can_crit and number == die:
 			critical = true
+			if weapon and play_weapon_critical.is_valid():
+				await play_weapon_critical.call(selected_die,die,true)
 			var extra := await faces_for(die, copies)
+			selected_die = extra.find(die)
 			rolled_faces.append_array(extra)
 			number = kept_face(extra, mode)
 			group.append(number)

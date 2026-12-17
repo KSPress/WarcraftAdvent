@@ -271,20 +271,21 @@ func throw_batch(sides: Array) -> Array:
 func critical_label(value: int) -> String:
 	return "Critical success · Natural 20" if value == 20 else "Critical failure · Natural 1"
 
-func play_critical(index: int, value: int) -> void:
+func play_critical(index: int, value: int, weapon := false) -> void:
 	if not motion or not visible or index < 0 or index >= movers.size():
 		return
 	var move := movers[index]
-	if move.sides != 20 or move.value != value:
+	if move.sides != (value if weapon else 20) or move.value != value:
 		return
 	rolling = true
 	close_button.disabled = true
 	linger.stop()
-	caption.text = critical_label(value)
+	caption.text = "Critical hit · %d! Roll again"%value if weapon else critical_label(value)
 	var burst := CriticalBurst.new()
 	burst.mouse_filter = MOUSE_FILTER_IGNORE
 	burst.camera = camera
 	burst.die = move.die
+	burst.fire = weapon
 	burst.failure = value == 1
 	burst.horde = horde
 	add_child(burst)

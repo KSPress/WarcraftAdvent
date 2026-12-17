@@ -146,6 +146,7 @@ func _ready() -> void:
 	bag_input = BagInteraction.new()
 	bag_input.ui = self
 	add_child(bag_input)
+	panes.ui = self
 	book.load_catalog()
 	book.restore()
 	reference_page = int(book.hero().get("portrait_page",0))
@@ -160,6 +161,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		book.rules.throw_faces = dice_tray.throw_faces
 		book.rules.play_d20_critical = dice_tray.play_critical
+		book.rules.play_weapon_critical = dice_tray.play_critical
 		book.rules.rolled.connect(dice_tray.record)
 	tabletop = RunnerPanel.new(self, book)
 	front = FrontDoor.new(self)
@@ -197,6 +199,13 @@ func run_dice_action(call: Callable, mode: int = -1) -> void:
 	dice_action_active = false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Z and event.is_command_or_control_pressed() and not event.shift_pressed:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit: return
+		if stage<0 and tab in ["Party","Pack","Atlas","Spells","Log","Journal","World"] and book.hero():
+			get_viewport().set_input_as_handled()
+			panes.undo_last()
+			return
 	if dice_action_active or (is_instance_valid(dice_tray) and dice_tray.rolling):
 		if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
 			get_viewport().set_input_as_handled()
@@ -1626,6 +1635,9 @@ func fill_contacts(npcs: Array) -> void:
 		var label := ("!   " if not npc.start.is_empty() else "") + str(npc.name)
 		var button := action(contact_results, label, open_contact.bind(npc), int(npc.id) == 197)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if int(npc.id)==10176:
+			button.icon = kaltunk_face()
+			button.add_theme_constant_override("icon_max_width",48)
 		button.tooltip_text = npc.role
 		found += 1
 	if not found:
@@ -1693,6 +1705,25 @@ func open_contact(npc: Dictionary) -> void:
 	quest_id = ""
 	refresh()
 
+func kaltunk_face() -> Texture2D:
+	var face := AtlasTexture.new()
+	face.atlas = illustration_texture("res://data/kaltunk.bin")
+	var dim := face.atlas.get_size()
+	face.region = Rect2(dim.x*.425,dim.y*.075,dim.x*.258,dim.x*.258)
+	face.filter_clip = true
+	return face
+
+func show_kaltunk(parent: Control) -> void:
+	var body := TextureRect.new()
+	body.name = "Kaltunk"
+	body.texture = illustration_texture("res://data/kaltunk.bin")
+	body.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	body.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	body.custom_minimum_size.y = clampf(size.y*.30,132,310)
+	body.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(body)
+
 func contact_screen(parent: VBoxContainer) -> void:
 	var split := half(parent)
 	var conversation := paper(split[0])
@@ -1705,6 +1736,7 @@ func contact_screen(parent: VBoxContainer) -> void:
 	text(conversation, contact.name, 32, INK, true)
 	text(conversation, contact.role, 14, INK)
 	rule(conversation, INK)
+	if int(contact.id)==10176: show_kaltunk(conversation)
 	if not str(contact.greeting).is_empty():
 		text(conversation, ChronicleScript.dialogue(contact.greeting, book.hero()), 17, INK)
 	if not book.met.has(str(int(contact.id))):
@@ -1965,6 +1997,7 @@ func quest_page(parent: VBoxContainer) -> void:
 	var letter := paper(split[0])
 	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Turn-in dialogue"}[phase], 26, INK, true)
 	rule(letter, INK)
+	if speaker=="Kaltunk": show_kaltunk(letter)
 	var source: String = quest.get({"accept": "dialogue", "progress": "progress", "complete": "finish"}[phase], "")
 	if source.is_empty() and phase == "accept":
 		source = quest.brief
@@ -2316,7 +2349,9 @@ func item_color(item: Dictionary, dark_background: bool) -> Color:
 	return Color(["#654a3d", "#452c1a", "#275e27", "#114e85", "#65348a", "#9f410d", "#6e4b05", "#155f61"][quality])
 
 func item_art(item: Dictionary) -> Texture2D:
-	var path: String = item.get("illustration","")
+	return illustration_texture(item.get("illustration",""))
+
+func illustration_texture(path: String) -> Texture2D:
 	if path.is_empty(): return null
 	if not art.has(path):
 		var source := Image.new()
@@ -3430,10 +3465,7 @@ func class_options(actor: Dictionary, spell: Dictionary) -> void:
 	dialog.popup_centered(Vector2i(mini(int(size.x) - 26, 420), 180))
 
 func finish_class_cast(actor: Dictionary, spell: Dictionary, option: String = "", points: int = 1) -> void:
-	var checkpoint := book.action_start(actor)
 	book.notice = await Kit.table_cast(book,actor,spell,option,points)
-	if spell.id not in ["weapon_action","elemental_action"]:
-		book.action_finish(actor,checkpoint,spell.name)
 	refresh(true)
 
 func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
@@ -3450,7 +3482,6 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			var dice := book.item_dice(weapon, actor)
 			spell.die = dice.x
 			spell.diceCount = dice.y
-	var checkpoint := book.action_start(actor)
 	Kit.begin_spell(book, actor, spell)
 	match str(spell.id):
 		"17","1463":
@@ -3459,4 +3490,3 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 			Kit.effect(actor,"arcane_intellect",spell.name,{"amount":book.effective_stat(actor,spell.stat)+Kit.spell_outcome(book,actor),"charges":1})
 	await tabletop.roll_item(actor, spell, str(int(spell.id)))
 	Kit.finish_spell(book)
-	book.action_finish(actor,checkpoint,spell.name)

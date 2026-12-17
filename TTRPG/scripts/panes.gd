@@ -113,7 +113,7 @@ func plus_mark(cell):
 func socket(p,x,y,side,key="",inset=6):
 	var cell = frame(p,x,y,side,side,"slot",9,Color("#211713"))
 	cell.set_meta("icon_socket",true)
-	if key!="":
+	if key is Texture2D or key!="":
 		square(cell,key,side*0.5,side*0.5,side-2*inset).name = "SlotArt"
 		cell.move_child(cell.get_node("SlotArt"),0)
 	return cell
@@ -322,6 +322,19 @@ func character():
 	portrait(left,68,37,136,207)
 	pic(left,hero.faction+" Hex Icon",18,6,100,110)
 	bind_gesture(button(left,"Renown",18,6,100,110,Callable()),renown,renown)
+	var undo = pic(left,ui.illustration_texture("res://data/undo.bin"),44,118,54,71)
+	undo.name = "UndoFrame"
+	var back = button(left,"Undo",32,116,78,74,undo_last)
+	back.name = "UndoAction"
+	var update_undo = func():
+		if not is_instance_valid(back) or not back.is_inside_tree(): return
+		var steps = book.actions_for(hero)
+		back.disabled = steps.is_empty()
+		back.tooltip_text = "Nothing to undo" if steps.is_empty() else "Undo "+steps.back().title
+		undo.modulate = Color(.65,.65,.65,.8) if back.disabled else Color.WHITE
+	update_undo.call()
+	book.history_changed.connect(update_undo)
+	back.tree_exiting.connect(func(): book.history_changed.disconnect(update_undo))
 	var points = Equipment.total_points(hero)
 	var badge = AtlasTexture.new()
 	badge.atlas = art("Stat Total UI")
@@ -719,7 +732,7 @@ func fill_zone(rows,npcs):
 		label(row,"?" if status=="silver" else status,8,5,58,69,41,Color.SILVER if status=="silver" else GOLD)
 		var role = npc.role if npc.role!="" else ("Quest giver" if status!="" else "Contact")
 		var icon = "inv_misc_coin_01" if "Vendor" in role else "inv_misc_book_09" if "Trainer" in role else "inv_misc_note_01"
-		socket(row,67,5,69,ui.icon_path(icon))
+		socket(row,67,5,69,ui.kaltunk_face() if int(npc.id)==10176 else ui.icon_path(icon))
 		label(row,npc.name,153,5,355,38,27).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,role,153,40,355,32,21,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,"›",510,5,39,66,42,GOLD)
@@ -1163,18 +1176,6 @@ func bind_shortcut(b,key,entry,clip):
 
 func render_hotbar():
 	var bar = strip(right,hero.faction+" Hotbar UI",Vector2(0,551) if wide else Vector2(360,459),712.0)
-	var steps = book.actions_for(hero)
-	var undo = frame(bar,35,-27,64,64)
-	undo.name = "UndoFrame"
-	var arrow = place(undo,Control.new(),0,0,64,64)
-	arrow.draw.connect(func():
-		arrow.draw_arc(Vector2(32,36),16,-PI/2,PI*.72,32,GOLD,5,true)
-		arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,20),Vector2(34,8),Vector2(34,32)]),GOLD))
-	var hint = "Nothing to undo" if steps.is_empty() else "Undo "+steps.back().title
-	var back = button(undo,hint,-5,-5,74,74,undo_last)
-	back.name = "UndoAction"
-	back.disabled = steps.is_empty()
-	if back.disabled: undo.modulate = Color(.64,.64,.64,.8)
 	var clip = place(bar,Control.new(),135,78,387,82)
 	clip.clip_contents = true
 	var row = create_row(clip,int(hero.get("bar_row",0)))
@@ -1185,7 +1186,15 @@ func render_hotbar():
 func undo_last():
 	if ui.dice_action_active or ui.dice_tray.rolling: return
 	if ui.dice_tray.visible: ui.dice_tray.dismiss()
-	book.undo_action(hero)
+	if not ui.book.hero() or not ui.book.actions_for(ui.book.hero()): return
+	dismiss()
+	reopen = Callable()
+	totals.clear()
+	ui.book.undo_action(ui.book.hero())
+	ui.reference_page = int(ui.book.hero().get("portrait_page",0))
+	ui.selected_stack = -1
+	ui.selected_slot = ""
+	ui.backpack_index = 0
 	ui.refresh(true)
 
 func create_row(clip,index):

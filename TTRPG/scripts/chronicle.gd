@@ -79,6 +79,7 @@ var resolving_table := false
 var roll_log: Array = []
 # Session only. Never serialize undo records into a character or cloud save.
 var action_history := {}
+signal history_changed
 var encounter := {}
 var save_path := SAVE
 var cloud_revision := 0
@@ -226,6 +227,7 @@ func save(track_cloud_change: bool = true) -> void:
 	for member: Dictionary in party:
 		record_discoveries(member)
 		place_bag_stacks(member)
+	if track_cloud_change: remember_changes()
 	if track_cloud_change and save_path != SAVE:
 		cloud_dirty = true
 	var cfg := ConfigFile.new()
@@ -264,6 +266,10 @@ func open_profile(path: String, state: Dictionary, revision: int = 0, pending: b
 	apply_snapshot(state)
 
 func apply_snapshot(stored: Dictionary) -> void:
+	action_history.clear()
+	undo_world = {}
+	world_steps.clear()
+	last_roll = {}
 	for id in imported_items.keys() + item_overrides.keys():
 		if seed_items.has(id):
 			items[id] = normalize_item(seed_items[id])
@@ -299,6 +305,7 @@ func apply_snapshot(stored: Dictionary) -> void:
 		if not member.has("current_zone"):
 			member.current_zone = location
 		place_bag_stacks(member)
+	remember_changes()
 
 func hero() -> Dictionary:
 	return party[active] if not party.is_empty() else {}
@@ -1240,76 +1247,90 @@ func migrate_loadout(actor: Dictionary) -> void:
 				actor.retired_gear = archived
 	actor.equip = loadout
 
-func action_start(actor: Dictionary) -> Dictionary:
-	return {"before":actor.duplicate(true), "turn":encounter,
-		"spent":int(encounter.get("spent",0)), "log":roll_log.front() if roll_log else null}
+# A save is the transaction boundary for both button actions and dice rolls.
+# Store old values only for changed fields. A trade belongs to both characters.
+var undo_world := {}
+var last_roll: Dictionary = {}
+var world_steps := []
+var restoring_step := false
 
 func actions_for(actor: Dictionary) -> Array:
 	var history: Dictionary = action_history.get(actor.identity,{})
 	if not is_same(history.get("actor"),actor):
-		history = {"actor":actor,"steps":[]}
+		history = {"actor":actor,"steps":[],"previous":actor.duplicate(true)}
 		action_history[actor.identity] = history
 	return history.steps
 
-# Keep only fields changed by the action. Later coin, equipment and journal
-# changes must survive undo, and consuming one item must only refund one.
-func action_finish(actor: Dictionary, start: Dictionary, title: String, consumed := "") -> void:
-	if not roll_log or is_same(start.log,roll_log.front()):
-		return
-	var changes := []
-	collect_changes(start.before,actor,[],changes)
-	var step := {"title":title,"changes":changes,"item":consumed,"turn":start.turn,
-		"ap":int(encounter.get("spent",0))-start.spent,"slots":[]}
-	if consumed != "":
-		for i in range(start.before.shortcuts.size()):
-			if start.before.shortcuts[i]=="item:"+consumed:
-				step.slots.append(i)
-	actions_for(actor).append(step)
-
-func collect_changes(before: Dictionary, after: Dictionary, path: Array, changes: Array) -> void:
+func undo_fields(before: Dictionary, after: Dictionary) -> Array:
+	var result := []
 	var keys := before.duplicate()
 	keys.merge(after)
 	for key in keys:
-		if path.is_empty() and key in ["bag","shortcuts","references"]: continue
-		var old = before.get(key)
-		var current = after.get(key)
-		if old == current and before.has(key)==after.has(key): continue
-		if old is Dictionary and current is Dictionary:
-			collect_changes(old,current,path+[key],changes)
-		else:
-			changes.append([path,key,before.has(key),old,current.duplicate(true) if current is Array or current is Dictionary else current])
+		if key=="bar_row": continue # Page navigation is not a character edit.
+		if before.has(key)!=after.has(key) or before.get(key)!=after.get(key):
+			result.append([key,before.has(key),before.get(key)])
+	return result
+
+func remember_changes() -> void:
+	var world := {"journal":journal,"met":met,"marked_regions":marked_regions,"visited":visited,"encounter":encounter}
+	var current: Dictionary = roll_log.front() if roll_log else {}
+	var rolled := not current.is_empty() and not is_same(current,last_roll)
+	last_roll = current
+	var step := {"title":"character change","actors":[],"fields":{},"world":[],"roll":current if rolled else {}}
+	if undo_world and not restoring_step:
+		step.world = undo_fields(undo_world,world)
+	undo_world = world.duplicate(true)
+	for member: Dictionary in party:
+		if not member.has("identity"): continue
+		var id: String = member.identity
+		var known := action_history.has(id) and is_same(action_history[id].actor,member)
+		actions_for(member)
+		var history: Dictionary = action_history[id]
+		var edits := undo_fields(history.previous,member)
+		history.previous = member.duplicate(true)
+		if not known or restoring_step: continue
+		if edits or (rolled and current.get("owner","")==id) or (step.world and is_same(member,hero())):
+			step.actors.append(id)
+			step.fields[id] = edits
+			if edits: step.title = str(edits[0][0]).capitalize()
+	if rolled: step.title = current.get("text","roll")
+	if step.world and step.actors: world_steps.append(step)
+	for id in step.actors:
+		action_history[id].steps.append(step)
+	history_changed.emit()
+
+func restore_fields(target: Dictionary, edits: Array) -> void:
+	for edit in edits:
+		if edit[1]: target[edit[0]] = edit[2]
+		else: target.erase(edit[0])
 
 func undo_action(actor: Dictionary) -> void:
 	var steps := actions_for(actor)
 	if steps.is_empty(): return
 	var step: Dictionary = steps.back()
-	if step.item != "":
-		var bag: Array = actor.bag.duplicate(true)
-		receive(bag,step.item,1)
-		if bag.size()>bag_capacity(actor):
-			notice = "Free a bag slot to undo " + step.title + "."
+	if step.world and not is_same(world_steps.back(),step):
+		notice = "Undo the party’s newer journal or travel change first."
+		return
+	for id in step.actors:
+		var history: Dictionary = action_history.get(id,{})
+		if not history or not party.has(history.actor) or not history.steps or not is_same(history.steps.back(),step):
+			notice = "Undo the other character’s newer changes first."
 			return
-		actor.bag = bag
-		place_bag_stacks(actor)
-		for i in step.slots:
-			if i<actor.shortcuts.size() and actor.shortcuts[i]=="" and not actor.shortcuts.has("item:"+step.item):
-				actor.shortcuts[i] = "item:"+step.item
-	for edit in step.changes:
-		var target := actor
-		for part in edit[0]:
-			target = target.get(part,{})
-		var key = edit[1]
-		if key in ["pool","hp"] and edit[2] and target.has(key) and edit[4]!=null:
-			var cap := ClassKit.resource_max(actor) if key=="pool" else max_health(actor)
-			target[key] = clampi(int(target[key])+int(edit[3])-int(edit[4]),0,cap)
-		elif target.get(key)==edit[4]:
-			if edit[2]: target[key] = edit[3]
-			else: target.erase(key)
-	if encounter and is_same(encounter,step.turn):
-		encounter.spent = maxi(0,int(encounter.spent)-int(step.ap))
-	steps.pop_back()
+	for id in step.actors:
+		var history: Dictionary = action_history[id]
+		restore_fields(history.actor,step.fields[id])
+		history.steps.pop_back()
+	if step.world: world_steps.pop_back()
+	for edit in step.world:
+		if edit[1]: set(edit[0],edit[2])
+	if step.roll:
+		var index := roll_log.find_custom(func(entry): return is_same(entry,step.roll))
+		if index>=0: roll_log.remove_at(index)
+	location = character_zone(hero())
 	notice = "Undid " + step.title
-	log_roll(actor.name+" · "+notice,{"owner":actor.identity})
+	restoring_step = true
+	save()
+	restoring_step = false
 
 func use_consumable(index: int) -> bool:
 	var actor := hero()
@@ -1326,7 +1347,6 @@ func use_consumable(index: int) -> bool:
 	if not problem.is_empty():
 		notice = problem
 		return false
-	var checkpoint := action_start(actor)
 	var target_type: String = effect.get("target", "")
 	var targets := [ClassKit.table_result()] if target_type.begins_with("enem") else [actor]
 	var outcomes := PackedStringArray()
@@ -1343,7 +1363,6 @@ func use_consumable(index: int) -> bool:
 	remove(actor.bag, index)
 	notice = item.name + " · " + " / ".join(outcomes)
 	log_roll("%s used %s" % [actor.name, notice], {"icon":"res://assets/icons/%s.webp" % item.get("icon","")}, false)
-	action_finish(actor,checkpoint,item.name,str(checkpoint.before.bag[index].id))
 	save()
 	return true
 
@@ -1457,7 +1476,7 @@ func weapon_stat(item: Dictionary) -> String:
 
 func weapon_damage(actor: Dictionary, item: Dictionary) -> Dictionary:
 	var dice := item_dice(item,actor)
-	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true)
+	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true,true,false,false,true)
 	if result.fumble: result.total = 0
 	result.icon = "Attack Icon"
 	result.owner = actor.get("identity","")
