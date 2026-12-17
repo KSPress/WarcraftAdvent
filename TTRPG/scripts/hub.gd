@@ -874,15 +874,31 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			refresh(true))
 	var preview := paper(workbench, 14 if wide else 12)
 	preview.size_flags_stretch_ratio = 0.85
-	text(preview, selected[0], 29 if wide else 25, INK, true)
+	var description := preview
+	var compact := false
+	if stage == 1 and RACE_LEADERS.has(race_key):
+		var layout := row(preview,8)
+		layout.name = "RaceIntroduction"
+		description = column(layout,9)
+		compact = (size.x < 1350 if wide else size.x < 480)
+		var portrait := column(layout,4)
+		portrait.size_flags_stretch_ratio = .58 if compact else .62
+		portrait.alignment = BoxContainer.ALIGNMENT_CENTER
+		var speaker: String = RACE_LEADERS[race_key]
+		var leader := show_npc_art(portrait,speaker)
+		leader.custom_minimum_size.y = 135 if compact else 236
+		var caption := text(portrait,speaker,13,INK)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text(description, selected[0], 29 if wide else 25, INK, true)
 	if not str(selected[2]).is_empty():
-		text(preview, selected[2], 14, INK)
+		text(description, selected[2], 14, INK)
+	if compact: description = preview
 	if stage == 1 and not str(selected[4]).is_empty():
-		text(preview, selected[4], 14, INK)
+		text(description, selected[4], 14, INK)
 	if stage == 1:
 		var jobs: Array = book.race_classes(available[index]).map(func(job: Array): return job[0])
-		text(preview, "Classes · " + ", ".join(jobs), 14, INK)
-		creation_racials(preview, race_key)
+		text(description, "Classes · " + ", ".join(jobs), 14, INK)
+		creation_racials(description, race_key)
 	if stage == 2:
 		action(flow(preview, 6), "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 	rule(preview, INK)
@@ -1707,13 +1723,45 @@ func open_contact(npc: Dictionary) -> void:
 	quest_id = ""
 	refresh()
 
-# Source and square portrait within the trimmed full-body illustration.
+const RACE_LEADERS := {
+	"Dwarf": "King Magni Bronzebeard",
+	"Human": "King Varian Wrynn",
+	"Kul Tiran": "Lady Jaina Proudmoore",
+	"Worgen": "Genn Greymane",
+	"High Elf": "Vereesa Windrunner",
+	"Night Elf": "Tyrande Whisperwind",
+	"Gnome": "High Tinker Mekkatorque",
+	"Taunka": "Chief Wintermoore",
+	"Orc": "Thrall",
+	"Troll": "Vol'jin",
+	"Tauren": "Cairne Bloodhoof",
+	"Forsaken": "Lady Sylvanas Windrunner",
+	"Forgotten": "High Advent",
+	"Blood Elf": "Lor'themar Theron",
+	"Goblin": "Gazlowe",
+	"Vrykul": "Gunthar the Red"
+}
+
+# Source and normalized square portrait within the full illustration.
 const NPC_ART := {
 	"Kaltunk": ["kaltunk", .425, .075, .258],
 	"Gornek": ["npc-3143", .36, .06, .30],
-	"King Varian Wrynn": ["npc-29611", .59, .01, .22],
+	"King Varian Wrynn": ["leader-human", 0.435, 0.101, 0.19],
+	"Lady Jaina Proudmoore": ["leader-kul-tiran", 0.423, 0.155, 0.17],
+	"Genn Greymane": ["leader-worgen", 0.327, 0.112, 0.27],
+	"Vereesa Windrunner": ["leader-high-elf", 0.462, 0.066, 0.192],
+	"Tyrande Whisperwind": ["leader-night-elf", 0.405, 0.056, 0.205],
+	"High Tinker Mekkatorque": ["leader-gnome", 0.3, 0.068, 0.395],
+	"Chief Wintermoore": ["leader-taunka", 0.406, 0.296, 0.24],
+	"Thrall": ["leader-orc", 0.419, 0.192, 0.204],
+	"Vol'jin": ["leader-troll", 0.406, 0.218, 0.215],
+	"Cairne Bloodhoof": ["leader-tauren", 0.314, 0.073, 0.27],
+	"Lady Sylvanas Windrunner": ["leader-forsaken", 0.41, 0.087, 0.18],
+	"High Advent": ["leader-forgotten", 0.461, 0.084, 0.157],
+	"Lor'themar Theron": ["leader-blood-elf", 0.38, 0.077, 0.205],
+	"Gazlowe": ["leader-goblin", 0.322, 0.085, 0.378],
+	"Gunthar the Red": ["leader-vrykul", 0.435, 0.087, 0.202],
 	"King Magni Bronzebeard": ["npc-2784", .43, .035, .25],
-	"Thrall": ["npc-4949", .39, 0, .235],
 	"High Overlord Saurfang": ["npc-25256", .337, .08, .175]
 }
 
@@ -1726,17 +1774,40 @@ func npc_face(speaker: String) -> Texture2D:
 	face.filter_clip = true
 	return face
 
-func show_npc_art(parent: Control, speaker: String) -> void:
-	if not NPC_ART.has(speaker): return
+# Render the original JPEG over parchment, keying its warm paper color.
+# Sample each reference independently so pale spell effects retain their color.
+var leader_material: ShaderMaterial
+
+func leader_key() -> ShaderMaterial:
+	if leader_material == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type canvas_item;
+void fragment() {
+	vec3 paper = texture(TEXTURE, vec2(0.012), 2.0).rgb;
+	vec3 ink = COLOR.rgb - paper;
+	float distance_from_paper = length(ink);
+	float coverage = smoothstep(0.035, 0.135, distance_from_paper);
+	COLOR.a *= coverage;
+}
+"""
+		leader_material = ShaderMaterial.new()
+		leader_material.shader = shader
+	return leader_material
+
+func show_npc_art(parent: Control, speaker: String) -> TextureRect:
+	if not NPC_ART.has(speaker): return null
 	var body := TextureRect.new()
 	body.name = speaker
 	body.texture = illustration_texture("res://data/%s.bin"%NPC_ART[speaker][0])
+	if str(NPC_ART[speaker][0]).begins_with("leader-"): body.material = leader_key()
 	body.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	body.custom_minimum_size.y = clampf(size.y*.30,132,310)
 	body.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(body)
+	return body
 
 func contact_screen(parent: VBoxContainer) -> void:
 	var split := half(parent)
@@ -2366,7 +2437,9 @@ func illustration_texture(path: String) -> Texture2D:
 	if not art.has(path):
 		var source := Image.new()
 		art[path] = null
-		if source.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+		var bytes := FileAccess.get_file_as_bytes(path)
+		var result := source.load_jpg_from_buffer(bytes) if path.begins_with("res://data/leader-") else source.load_png_from_buffer(bytes)
+		if result == OK:
 			var bounds := source.get_used_rect()
 			if bounds.has_area():
 				var texture_image := source.get_region(bounds)

@@ -157,6 +157,9 @@ func run():
 	check(book.vendor_price(book.items["10683"])==26250,"Bag resale")
 	var hammer = book.items["2361"]
 	check(hammer.icon=="inv_hammer_15" and hub.item_art(hammer)!=null,"Hammer illustration and icon")
+	for faction in ["Alliance","Horde"]:
+		for ancestry in book.origins[faction]:
+			check(hub.NPC_ART.has(hub.RACE_LEADERS.get(ancestry[0],"")),ancestry[0]+" leader")
 	for speaker in hub.NPC_ART:
 		check(hub.npc_face(speaker).atlas!=null,speaker)
 	for id in ["25","2092","2490","12282","17076","18608","wa-crude-dagger"]:
