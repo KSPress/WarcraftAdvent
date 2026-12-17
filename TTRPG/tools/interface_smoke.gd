@@ -46,6 +46,8 @@ func touch_drag(from: Vector2, to: Vector2, finger: int) -> void:
 	root.push_input(event)
 
 func find_label(where: Node, value: String) -> bool:
+	if where is TextureRect and where.texture != null and where.accessibility_name == value:
+		return true
 	if (where is Label or where is Button) and where.text.contains(value):
 		return true
 	for child in where.get_children():

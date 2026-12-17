@@ -815,7 +815,80 @@ func creation(parent: VBoxContainer) -> void:
 		3: creation_stats(parent)
 		4: creation_departure(parent)
 
+func race_attributes(parent: VBoxContainer, race: Array) -> void:
+	var stats: Array = Rules.RACES.get(race[0],Rules.RACES.Custom)
+	var line := row(parent,3)
+	var side := 25 if size.x < 410 or (wide and size.x < 1280) else 32
+	var die := int(stats[1])
+	var health := picture(line,"",Vector2.ONE*side)
+	health.texture = panes.crop("Uncommon Dice",3,2,panes.SIDES.find(die))
+	health.tooltip_text = "d%d Health"%die
+	text(line," | +1",14,INK)
+	var bonus := picture(line,"",Vector2.ONE*side)
+	bonus.texture = panes.art(race[2]+" Stat Icon")
+	bonus.tooltip_text = "+1 "+str(race[2])
+	text(line," | %d ft"%stats[2],14,INK)
+	var speed := picture(line,"",Vector2.ONE*side)
+	speed.texture = panes.art("Dodge Icon")
+	speed.tooltip_text = "Movement speed"
+	for icon in [health,bonus,speed]:
+		icon.mouse_filter = MOUSE_FILTER_PASS
+		icon.accessibility_name = icon.tooltip_text
+	text(parent,"Proficiency in any skill" if race[5]=="Any" else "%s skill proficiency"%race[5],14,INK)
+
+func preview_race_class(race: Array, index: int) -> void:
+	choose_race(race)
+	preview_origin(index)
+
+func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Array = []) -> void:
+	var large := selected >= 0
+	var group := column(parent,4)
+	group.name = "OriginChoices" if large else "AvailableClasses"
+	var patterns := {5:[2,3],6:[2,3,1],7:[2,3,2],8:[2,3,2,1],9:[2,3,2,2],10:[2,3,2,3],11:[2,3,2,3,1]}
+	var rows: Array = patterns.get(jobs.size(),[]) if large else []
+	var at := 0
+	while at < jobs.size():
+		var count := int(rows.pop_front()) if not rows.is_empty() else mini(4,jobs.size()-at)
+		var band := row(group,0)
+		band.alignment = BoxContainer.ALIGNMENT_CENTER
+		for slot in range(count):
+			var job: Array = jobs[at]
+			var title: String = job[0]
+			var cell := Button.new()
+			band.add_child(cell)
+			cell.flat = true
+			cell.accessibility_name = "Preview "+title
+			cell.tooltip_text = title
+			cell.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+			var badge := picture(cell,"",Vector2.ZERO)
+			badge.texture = panes.class_badge(("Rouge" if title=="Rogue" else title)+" Icon")
+			badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			badge.offset_bottom = -23
+			var caption := text(cell,title,14 if large else 12,GOLD if large else INK)
+			caption.mouse_filter = MOUSE_FILTER_IGNORE
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			caption.offset_top = -23
+			caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+			if large:
+				cell.pressed.connect(preview_origin.bind(at))
+				if at == selected:
+					caption.add_theme_color_override("font_color",Color.WHITE)
+					cell.flat = false
+					cell.add_theme_stylebox_override("normal",box(Color("#ffbe4118"),GOLD,28,2,0))
+			else:
+				cell.pressed.connect(preview_race_class.bind(race,at))
+			at += 1
+		var resize_band := func():
+			var limit := clampf((size.y-260.0)/ceilf(jobs.size()/2.5)-24,94,180) if large else 104.0
+			var width := minf(limit,floorf(band.size.x/(3 if large else 4)))
+			for cell in band.get_children():
+				cell.custom_minimum_size = Vector2(width,width*(.9 if large else .68)+24)
+				cell.get_child(1).add_theme_font_size_override("font_size",clampi(int(width/6.8),10,15))
+		band.resized.connect(resize_band)
+
 func origin_workbench(parent: VBoxContainer) -> void:
+	panes.load_art()
 	var catalog: Array = []
 	var available: Array = []
 	var index := preview_index
@@ -847,17 +920,22 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	if stage == 1:
 		creation_gender(picker)
 	text(picker, "Choose your race" if stage == 1 else "Choose your class", 23, GOLD, true)
-	var grid := GridContainer.new()
-	grid.columns = 2 if wide and stage == 1 else (3 if wide else 4)
-	grid.name = "OriginChoices"
-	grid.add_theme_constant_override("h_separation", 5)
-	grid.add_theme_constant_override("v_separation", 5)
-	picker.add_child(grid)
-	for option_index in range(catalog.size()):
-		var option: Array = catalog[option_index]
-		origin_tile(grid, option[0], option[1], index == option_index, preview_origin.bind(option_index))
+	if stage == 2:
+		picker.size_flags_stretch_ratio = 1.4
+		if not wide: action(flow(picker,6),"Choose "+str(selected[0]),choose_class.bind(available[index]),true)
+		crest_choices(picker,available,index)
+	else:
+		var grid := GridContainer.new()
+		grid.columns = 2 if wide else 4
+		grid.name = "OriginChoices"
+		grid.add_theme_constant_override("h_separation", 5)
+		grid.add_theme_constant_override("v_separation", 5)
+		picker.add_child(grid)
+		for option_index in range(catalog.size()):
+			var option: Array = catalog[option_index]
+			origin_tile(grid, option[0], option[1], index == option_index, preview_origin.bind(option_index))
 
-	var gallery_column := column(workbench, 8)
+	var gallery_column := column(workbench, 8) if stage == 1 else column(frame,8)
 	gallery_column.size_flags_stretch_ratio = 1.2
 	var accent := faction_accent(draft_faction)
 	var has_examples := stage == 1 and RACE_REFERENCES.has(race_key)
@@ -882,23 +960,26 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		description = column(layout,9)
 		compact = (size.x < 1350 if wide else size.x < 480)
 		var portrait := column(layout,4)
-		portrait.size_flags_stretch_ratio = .58 if compact else .62
+		portrait.size_flags_stretch_ratio = .85 if compact else .92
 		portrait.alignment = BoxContainer.ALIGNMENT_CENTER
 		var speaker: String = RACE_LEADERS[race_key]
 		var leader := show_npc_art(portrait,speaker)
-		leader.custom_minimum_size.y = 135 if compact else 236
+		leader.custom_minimum_size.y = 169 if compact else 295
 		var caption := text(portrait,speaker,13,INK)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text(description, selected[0], 29 if wide else 25, INK, true)
-	if not str(selected[2]).is_empty():
+	if stage == 1:
+		race_attributes(description,available[index])
+	elif not str(selected[2]).is_empty():
 		text(description, selected[2], 14, INK)
 	if compact: description = preview
 	if stage == 1 and not str(selected[4]).is_empty():
 		text(description, selected[4], 14, INK)
 	if stage == 1:
-		var jobs: Array = book.race_classes(available[index]).map(func(job: Array): return job[0])
-		text(description, "Classes · " + ", ".join(jobs), 14, INK)
 		creation_racials(description, race_key)
+		rule(preview,INK)
+		text(preview,"Classes",19,INK,true)
+		crest_choices(preview,book.race_classes(available[index]),-1,available[index])
 	if stage == 2:
 		action(flow(preview, 6), "Choose " + str(selected[0]), choose_class.bind(available[index]), true)
 	rule(preview, INK)
@@ -921,9 +1002,8 @@ func origin_workbench(parent: VBoxContainer) -> void:
 			var specs := kit.keys()
 			specs.erase("Shared")
 			text(preview, "Specializations · " + ", ".join(specs), 14, INK)
-		var lineage := creation_race_preview(draft_race)
 		text(preview, draft_race[0], 19, INK, true)
-		text(preview, str(lineage[2]), 14, INK)
+		race_attributes(preview,draft_race)
 		creation_racials(preview, draft_race[0])
 	if stage == 1:
 		action(flow(preview, 6), "Choose " + str(selected[0]), choose_race.bind(available[index]), true)
