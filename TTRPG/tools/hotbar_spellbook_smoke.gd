@@ -126,5 +126,20 @@ func run():
 	var before = hero.coin
 	check(book.sell_stack_item(idx) and hero.coin==before+18,"25 copper purchase must sell for 18 copper")
 	check(book.vendor_price(book.items["10683"])==26250,"Bag resale")
+	var hammer = book.items["2361"]
+	check(hammer.icon=="inv_hammer_15" and hub.item_art(hammer)!=null,"Hammer illustration and icon")
+	check(hub.item_art(book.items["25"])==null,"Unillustrated weapon fallback")
+	hero.equip.main = "2361"
+	hub.go("Party")
+	await settle()
+	check(hub.surface.find_child("WeaponIllustration",true,false)!=null,"Equipped illustration missing")
+	hub.bag_input.show_item_tooltip(hammer,Vector2(30,100))
+	await settle()
+	check(hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false)!=null,"Tooltip illustration missing")
+	hub.bag_input.hide_tooltip_now()
+	book.receive(hero.bag,"2361",1)
+	hub.inspect_bag_item(hero.bag.find_custom(func(stack):return stack.id=="2361"))
+	await settle()
+	check(hub.find_child("ItemIllustration",true,false)!=null,"Inspect illustration missing")
 	print("Hotbar and spellbook checks ", "failed" if failed else "passed")
 	quit(1 if failed else 0)

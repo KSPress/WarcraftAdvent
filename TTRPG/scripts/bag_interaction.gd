@@ -280,6 +280,7 @@ func show_item_tooltip(item: Dictionary, anchor: Vector2) -> void:
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var title: Label = ui.text(body, item.name, 20, ui.item_color(item, true), true)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.show_item_art(body,item)
 	var details: Label = ui.text(body, "\n".join(ui.item_tooltip(item).split("\n").slice(1)), 14, ui.CREAM)
 	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tip := tooltip

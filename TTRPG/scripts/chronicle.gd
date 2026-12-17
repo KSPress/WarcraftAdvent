@@ -108,6 +108,13 @@ func load_catalog() -> void:
 			quests[id].rewards.append_array(quest_supplies[id])
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
+	# Optional transparent PNGs stored verbatim in the shared data export.
+	# Name each file item-art-<catalog ID>.bin. The slot icon stays independent.
+	for file in DirAccess.get_files_at("res://data"):
+		if file.begins_with("item-art-") and file.ends_with(".bin"):
+			var code := file.trim_prefix("item-art-").trim_suffix(".bin")
+			if items.has(code):
+				items[code].illustration = "res://data/"+file
 	var supplies := load_json("res://data/consumable_effects.json")
 	for id in supplies:
 		if items.has(id):

@@ -863,7 +863,14 @@ func combat_rows():
 		for j in range(parts.size()):
 			var idx = SIDES.find(int(parts[j][0]))
 			if idx>=0: square(right,crop(quality(parts[j][1])+" Dice",3,2,idx),229+(j+.5)*step,y,step)
-		if i==1 and item.has("icon"): socket(right,323,y-41,82,ui.icon_path(item.icon))
+		if i==1 and item.has("icon"):
+			var illustration = ui.item_art(item)
+			if illustration:
+				var weapon_art = pic(right,illustration,317,y-52,254,104)
+				weapon_art.name = "WeaponIllustration"
+				weapon_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			else:
+				socket(right,323,y-41,82,ui.icon_path(item.icon))
 		var last = totals.get(kind,[])
 		if last and last[0]==hero.identity and last[1]>Time.get_ticks_msec():
 			var count = label(right,last[2],579,y-40,116,80,56,Color.SKY_BLUE if i==0 else GOLD)
@@ -906,8 +913,14 @@ func explain(kind):
 		var gear = worn[i]
 		var step = minf(138,640.0/worn.size())
 		var x = 360+(i-worn.size()*.5)*step
-		socket(p,x+4,94,step-8,ui.icon_path(gear.icon))
-		button(p,gear.name,x,94,step,step,func():
+		var illustration = ui.item_art(gear)
+		if illustration and worn.size()==1:
+			pic(p,illustration,204,94,312,130)
+			x = 204
+			step = 312
+		else:
+			socket(p,x+4,94,step-8,ui.icon_path(gear.icon))
+		button(p,gear.name,x,94,step,minf(step,138),func():
 			dismiss()
 			ui.bag_input.show_item_tooltip(gear,ui.size*.5))
 	var lines = []
@@ -1103,13 +1116,14 @@ func shortcut_info(b,key,held):
 	ui.picture(head,entry[1],Vector2(36,36))
 	var color = ui.item_color(entry[3],true) if key.begins_with("item:") else GOLD
 	ui.text(ui.column(head,0),entry[0],21,color,true)
+	var art_height = ui.show_item_art(body,entry[3]) if key.begins_with("item:") else 0
 	var scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
 	var text = ui.text(scroll,shortcut_text(key,entry),16,ui.CREAM)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.size.x = width-45
-	scroll.custom_minimum_size.y = minf(text.get_minimum_size().y+6,maxf(65,ui.size.y-190))
+	scroll.custom_minimum_size.y = minf(text.get_minimum_size().y+6,maxf(65,ui.size.y-190-art_height))
 	if held:
 		var actions = ui.row(body,8)
 		ui.action(actions,"Edit hotbar",func():

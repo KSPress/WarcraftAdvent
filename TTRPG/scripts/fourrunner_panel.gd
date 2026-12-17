@@ -982,6 +982,7 @@ func library_details(parent: VBoxContainer, actor: Dictionary, id: String) -> vo
 	var score: int = book.effective_stat(actor, stat)
 	var dice: Vector2i = book.item_dice(item, actor)
 	ui.text(parent, item.name, 25, ui.GOLD, true)
+	ui.show_item_art(parent,item)
 	if not is_warcraft_library_item(id, item):
 		ui.text(parent, category_name + (" · " + item.alignment if item.has("alignment") else ""), 14, ui.SOFT)
 	if item.has("handedness") and not str(item.handedness).is_empty():

@@ -1750,7 +1750,7 @@ func contact_screen(parent: VBoxContainer) -> void:
 				continue
 			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.item_price(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
 			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
-			button.tooltip_text = item_tooltip(info)
+			bind_item_tip(button,info)
 
 func class_trainer_stock(parent: VBoxContainer, actor: Dictionary) -> void:
 	var stock := wood(parent)
@@ -2083,7 +2083,7 @@ func reward_line(parent: Node, reward: Array, index: int) -> void:
 	var button := action(parent, title, Callable(), selectable and reward_choice == index, icon_path(item.icon))
 	button.name = "QuestReward"
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.tooltip_text = item_tooltip(item)
+	bind_item_tip(button,item)
 	button.add_theme_color_override("font_color", item_color(item, true))
 	var inspect := func() -> void: bag_input.show_item_tooltip(item, button.get_global_rect().end)
 	bag_input.register_reward(button, item, choose_reward.bind(index) if selectable else inspect)
@@ -2289,7 +2289,7 @@ func inventory(parent: VBoxContainer) -> void:
 			if book.duplicate_category(member.equip, item, selected_slot) or not book.gear_slots(member, item).has(selected_slot) or not Equipment.restriction(member, item).is_empty():
 				continue
 			var equip_button := action(info, "Equip " + item.name, equip_from_sheet.bind(index, selected_slot), true, icon_path(item.icon))
-			equip_button.tooltip_text = item_tooltip(item)
+			bind_item_tip(equip_button,item)
 			matches += 1
 		if matches == 0:
 			text(info, "No eligible items in your bags.", 15, INK)
@@ -2315,7 +2315,44 @@ func item_color(item: Dictionary, dark_background: bool) -> Color:
 		return Color(ChronicleScript.RARITY_COLORS[quality])
 	return Color(["#654a3d", "#452c1a", "#275e27", "#114e85", "#65348a", "#9f410d", "#6e4b05", "#155f61"][quality])
 
-func item_tooltip(item: Dictionary) -> String:
+func item_art(item: Dictionary) -> Texture2D:
+	var path: String = item.get("illustration","")
+	if path.is_empty(): return null
+	if not art.has(path):
+		var source := Image.new()
+		art[path] = null
+		if source.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+			var bounds := source.get_used_rect()
+			if bounds.has_area():
+				var texture_image := source.get_region(bounds)
+				texture_image.generate_mipmaps()
+				art[path] = ImageTexture.create_from_image(texture_image)
+	return art[path]
+
+func show_item_art(parent: Control, item: Dictionary) -> float:
+	var illustration := item_art(item)
+	if not illustration: return 0
+	var preview := TextureRect.new()
+	preview.name = "ItemIllustration"
+	preview.texture = illustration
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.custom_minimum_size.y = clampf(size.y*.14,54,108)
+	preview.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(preview)
+	return preview.custom_minimum_size.y
+
+func bind_item_tip(control: Control, item: Dictionary) -> void:
+	if not item.has("illustration"):
+		control.tooltip_text = item_tooltip(item)
+		return
+	control.mouse_entered.connect(func():
+		bag_input.show_item_tooltip(item,control.get_global_rect().end))
+	control.mouse_exited.connect(bag_input.hide_tooltip)
+	control.tree_exiting.connect(bag_input.hide_tooltip)
+
+func item_tooltip(item: Dictionary, prices := true) -> String:
 	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
 	var type_name: String = tabletop.item_category(item)
 	var types := PackedStringArray(Equipment.catalog_types(item))
@@ -2371,6 +2408,7 @@ func item_tooltip(item: Dictionary) -> String:
 	if not str(item.description).is_empty() and not (item.has("item_level") and int(item.get("class", -1)) == 0):
 		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
 		lines.append(Rules.formula(item.description, score))
+	if not prices: return "\n".join(lines)
 	if int(item.get("buy", 0)) > 0:
 		lines.append("Purchase price " + ChronicleScript.item_price(item.buy))
 	if ChronicleScript.vendor_price(item) > 0:
@@ -2383,9 +2421,18 @@ func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
 	var titles := column(head, 3)
 	text(titles, item.name, 24, item_color(item, false), true)
 	text(titles, "%s  ·  ×%d" % [ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)], quantity], 14, INK)
-	var lines := item_tooltip(item).split("\n")
+	show_item_art(parent,item)
+	var lines := item_tooltip(item,false).split("\n")
 	if lines.size() > 2:
 		text(parent, "\n".join(lines.slice(2)), 15, INK)
+	for price in [["Purchase price",int(item.get("buy",0))],["Vendor value",ChronicleScript.vendor_price(item)]]:
+		var total := int(price[1])
+		if total <= 0: continue
+		var coins := row(parent,4)
+		text(coins,price[0],14,INK).custom_minimum_size.x = 105
+		for i in range(3):
+			text(coins,str([total/10000,total/100%100,total%100][i]),14,INK)
+			picture(coins,"res://assets/ui/coin-%s.png"%["gold","silver","copper"][i],Vector2(16,16))
 	var quest_key := str(int(item.get("starts_quest", 0)))
 	if book.quests.has(quest_key) and not book.journal.has(quest_key):
 		action(parent, "Read quest offer", open_quest.bind(quest_key), true)
@@ -2684,7 +2731,7 @@ func collections_panel(parent: Node, member: Dictionary) -> void:
 			var found: Dictionary = book.items[key]
 			var art := picture(history, icon_path(found.icon), Vector2(38, 38))
 			art.mouse_filter = MOUSE_FILTER_PASS
-			art.tooltip_text = item_tooltip(found)
+			bind_item_tip(art,found)
 	var filters: Array = ["All mounts"] + Equipment.MOUNT_TYPES
 	select_option(parent, filters, filters.find(collection_mount_type), func(index: int) -> void:
 		collection_mount_type = filters[index]
@@ -2740,7 +2787,7 @@ func loot_panel(parent: Node, member: Dictionary) -> void:
 			if not item.name.to_lower().contains(needle):
 				continue
 			var button := action(results, "Give " + item.name, give_loot.bind(id), false, icon_path(item.icon))
-			button.tooltip_text = item_tooltip(item)
+			bind_item_tip(button,item)
 			count += 1
 			if count == 12:
 				break
@@ -2836,13 +2883,17 @@ func inspect_bag_item(index: int) -> void:
 		return
 	var dialog := AcceptDialog.new()
 	dialog.title = "Inspect item"
-	var info := paper(dialog)
-	info.custom_minimum_size.x = minf(size.x - 38, 390)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dialog.add_child(scroll)
+	var info := paper(scroll,12)
 	item_details(info, book.items[stack.id], int(stack.qty))
+	var width := mini(int(size.x)-28,430)
+	var height := mini(int(size.y)-88,505 if book.items[stack.id].has("illustration") else 385)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
-	dialog.popup_centered()
+	dialog.popup_centered(Vector2i(width,height))
 
 func bag_trade_targets(actor: Dictionary) -> Array:
 	return book.transfers(actor).filter(func(target: Dictionary) -> bool: return target.get("kind", "Hero") != "Opponent")
