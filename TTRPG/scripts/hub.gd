@@ -351,7 +351,11 @@ func _build() -> void:
 	if short_window and not foyer:
 		make_navigation(layout, true)
 	root = column(layout, 7)
-	if not foyer:
+	var shell := root
+	var talking := not contact.is_empty() and tab == "Atlas" and gallery.is_empty()
+	if talking:
+		root = dialogue_window(shell)
+	elif not foyer:
 		make_header()
 		if panes.detailed and tab in ["Spells","Atlas","Pack"]:
 			action(root,"Return to "+str({"Party":"character","Pack":"inventory","Atlas":"map","Spells":"spellbook"}[tab]),go.bind("Journal" if tab=="Atlas" else tab))
@@ -380,6 +384,7 @@ func _build() -> void:
 			"Online": online_screen(content)
 			"Party": tabletop.render(content)
 			_: front.roster(content)
+	root = shell
 	allow_content_drag(padding)
 	if tab == "Pack" and inventory_mode == "Backpack" and stage < 0 and quest_id.is_empty() and not book.hero().is_empty():
 		pack_wallet(root, int(book.hero().coin))
@@ -1817,7 +1822,7 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 		map_positions[key] = [factor, center]
 		percent.text = "%d%%" % roundi(factor * 100))
 	var surface_frame: Control = parent.get_parent()
-	corner_trim(surface_frame)
+	if not parent.has_meta("dialogue_map"): corner_trim(surface_frame)
 
 func open_contact(npc: Dictionary) -> void:
 	if zone_id == book.location and not book.met.has(str(int(npc.id))):
@@ -1920,26 +1925,86 @@ func show_npc_art(parent: Control, speaker: String) -> TextureRect:
 	parent.add_child(body)
 	return body
 
+func leave_dialogue() -> void:
+	if quest_id.is_empty(): contact = {}
+	quest_id = ""
+	if not playing.is_empty():
+		audio.stop()
+		if voice_request: voice_request.cancel_request()
+		playing = ""
+	refresh()
+
+func crimson(button: Button) -> void:
+	for state in ["normal","hover","pressed"]:
+		var fill: String = {"normal":"#771712","hover":"#a72518","pressed":"#490d09"}[state]
+		button.add_theme_stylebox_override(state,box(Color(fill),Color("#bc965a"),5,2,7))
+	button.add_theme_color_override("font_color",GOLD)
+
+func dialogue_window(shell: VBoxContainer) -> VBoxContainer:
+	var layout: BoxContainer = row(shell,10) if wide else column(shell,5)
+	layout.size_flags_vertical = SIZE_EXPAND_FILL
+	if not short_window and size.y >= 610:
+		var stage_area := column(layout,0)
+		if quest_id.is_empty() and NPC_ART.has(contact.name):
+			var figure := show_npc_art(stage_area,contact.name)
+			figure.custom_minimum_size.y = minf(310,size.y*.255)
+			figure.size_flags_vertical = SIZE_EXPAND_FILL
+		else:
+			var key := local_map_name(zone_id)
+			if key.is_empty(): key = regional_map(int(book.zones[zone_id].continent))
+			stage_area.set_meta("dialogue_map",true)
+			show_map(stage_area,key,book.zone_data(zone_id).npcs)
+			if stage_area.get_child_count():
+				var map := stage_area.get_child(0)
+				map.custom_minimum_size.y = minf(270,size.y*.21)
+				map.size_flags_vertical = SIZE_EXPAND_FILL
+	var frame := PanelContainer.new()
+	frame.name = "QuestWindow"
+	frame.size_flags_horizontal = SIZE_EXPAND_FILL
+	frame.size_flags_vertical = SIZE_EXPAND_FILL
+	frame.add_theme_stylebox_override("panel",box(Color("#211d1b"),Color("#918675"),9,3,6))
+	layout.add_child(frame)
+	var inside := column(frame,3)
+	var strip := row(inside,6)
+	var circle := PanelContainer.new()
+	circle.custom_minimum_size = Vector2.ONE*(46 if short_window else 68)
+	circle.add_theme_stylebox_override("panel",box(Color("#141316"),Color("#c4a568"),40,3,3))
+	strip.add_child(circle)
+	var mask := Panel.new()
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	mask.add_theme_stylebox_override("panel",box(Color("#181721"),Color.TRANSPARENT,40,0,0))
+	circle.add_child(mask)
+	panes.load_art()
+	var portrait := picture(mask,"",Vector2.ZERO)
+	portrait.texture = npc_face(contact.name) if NPC_ART.has(contact.name) else panes.art("scroll")
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var names := column(strip,0)
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	text(names,contact.name,18,CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not short_window:
+		text(names,zone_name(zone_id),13,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var close := action(strip,"X",leave_dialogue)
+	close.custom_minimum_size.x = 44
+	close.size_flags_vertical = SIZE_SHRINK_CENTER
+	close.accessibility_name = "Back to conversation" if quest_id!="" else "Close conversation"
+	crimson(close)
+	return inside
+
 func contact_screen(parent: VBoxContainer) -> void:
-	var split := half(parent)
-	var conversation := paper(split[0])
-	var nav := flow(conversation)
-	action(nav, "‹  " + zone_name(zone_id), func() -> void:
-		contact = {}
-		refresh())
+	var conversation := paper(parent,14)
+	conversation.add_theme_constant_override("separation",7)
 	if not book.hero().is_empty() and book.location != zone_id:
-		action(nav, "Travel to " + zone_name(zone_id), travel_current, true)
-	text(conversation, contact.name, 32, INK, true)
-	text(conversation, contact.role, 14, INK)
-	rule(conversation, INK)
-	show_npc_art(conversation, contact.name)
+		action(conversation, "Travel to " + zone_name(zone_id), travel_current, true)
+	text(conversation, contact.role, 18, INK,true)
+	if short_window or size.y < 610: show_npc_art(conversation,contact.name)
 	# The catalog joins alternative gossip records with blank lines.
 	var greeting := str(contact.get("greeting","")).strip_edges().get_slice("\n\n",0)
 	if greeting.is_empty():
 		greeting = "Greetings, $n." # npc_text 68
 	text(conversation, ChronicleScript.dialogue(greeting, book.hero()), 17, INK)
-	var board := wood(split[1])
-	text(board, "Discuss a quest", 25, GOLD, true)
+	var board := conversation
+	rule(board,INK)
+	text(board, "Discuss a quest", 22, INK, true)
 	var count := 0
 	var listed := {}
 	for id in contact.start + contact.end:
@@ -1955,7 +2020,7 @@ func contact_screen(parent: VBoxContainer) -> void:
 		quest_link(board, quest)
 		count += 1
 	if not count:
-		text(board, "No quests available from this contact.", 15, SOFT)
+		text(board, "No quests available from this contact.", 15, INK)
 	if str(contact.role).contains("Trainer") and not book.hero().is_empty():
 		action(conversation, "Train with this expert", tabletop.open_training, true).disabled = book.location != zone_id
 	if book.trainer_for(book.hero(), contact):
@@ -2025,6 +2090,8 @@ func quest_link(parent: Node, quest: Dictionary) -> void:
 	var marker: String = {"Available": "!", "Ready": "?", "Active": "?", "Completed": "✓"}.get(status, "")
 	var line := row(parent, 6)
 	var status_mark := text(line, marker, 24, Color("#bec5d4") if status == "Active" else GOLD, true)
+	if not contact.is_empty(): status_mark.add_theme_color_override("font_outline_color",INK)
+	if not contact.is_empty(): status_mark.add_theme_constant_override("outline_size",4)
 	status_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_mark.tooltip_text = {"Active": "In progress", "Ready": "Ready to turn in"}.get(status, status)
 	status_mark.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -2168,49 +2235,39 @@ func quest_page(parent: VBoxContainer) -> void:
 	var quest: Dictionary = book.quests[quest_id]
 	var entry: Dictionary = book.journal.get(quest_id, {})
 	var status: String = entry.get("state", "Available")
-	var title := wood(parent, 12)
-	var bar := flow(title)
-	action(bar, "‹  " + ("Journal" if tab in ["Log", "Journal"] else "Quest board" if contact.is_empty() else str(contact.name)), func() -> void:
-		quest_id = ""
-		refresh())
 	var display := quest_display_status(quest_id)
 	var phase := quest_phase(quest, display)
-	var speaker: String = contact.get("name", entry.get("completion_speaker", quest_giver(quest) if phase == "accept" else first_contact_name(quest.to)))
-	var shown_status := "Locked" if status == "Available" and not book.quest_block(quest_id).is_empty() else status
-	var crest := row(title, 10)
-	text(crest, "!" if shown_status == "Available" else "✓" if status == "Completed" else "?" if status in ["Active", "Ready"] else "◇",
-		35, Color("#bec5d4") if display == "Active" else GOLD, true)
-	heading(column(crest, 2), quest.title, "Ready to turn in" if display == "Ready" else "In progress" if status == "Active" else shown_status)
-	if not contact.is_empty():
-		text(title, ("Speaking with " if book.location == zone_id else "Contact · ") + str(contact.name) + " · " + zone_name(zone_id), 15, CREAM)
-	elif not speaker.is_empty():
-		text(title, "Quest log · " + speaker, 15, SOFT)
-	var split := half(parent, true)
-	var letter := paper(split[0])
-	text(letter, {"accept": "Quest offer", "progress": "Quest progress", "complete": "Turn-in dialogue"}[phase], 26, INK, true)
-	rule(letter, INK)
-	show_npc_art(letter,speaker)
+	var letter := paper(parent,15)
+	if contact.is_empty():
+		var speaker: String = entry.get("completion_speaker", quest_giver(quest) if phase == "accept" else first_contact_name(quest.to))
+		var nav := row(letter)
+		action(nav,"‹ Journal",leave_dialogue)
+		if NPC_ART.has(speaker):
+			picture(nav,"",Vector2(46,46)).texture = npc_face(speaker)
+		text(column(nav),speaker,16,INK)
+	var heading_row := row(letter,5)
+	text(column(heading_row),quest.title,25,INK,true)
+	quest_voice_button(heading_row,quest,phase)
+	if status != "Available": text(letter,display,14,INK)
 	var source: String = quest.get({"accept": "dialogue", "progress": "progress", "complete": "finish"}[phase], "")
 	if source.is_empty() and phase == "accept":
 		source = quest.brief
 	text(letter, ChronicleScript.dialogue(source, book.hero()), 17, INK)
-	var actions := flow(letter)
-	if not quest_voice_button(actions, quest, phase) and not source.is_empty():
-		text(actions, "VoiceOver unavailable for this dialogue.", 13, INK)
-	var board := wood(split[1])
-	text(board, "Objectives", 26, GOLD, true)
-	if not str(quest.brief).is_empty():
-		text(board, ChronicleScript.dialogue(quest.brief, book.hero()), 15)
+	var board := letter
+	rule(board,INK)
+	text(board,"Quest Objectives",22,INK,true)
+	if not str(quest.brief).is_empty() and source != quest.brief:
+		text(board, ChronicleScript.dialogue(quest.brief, book.hero()), 15,INK)
 	var giver := quest_giver(quest)
 	if not giver.is_empty():
-		text(board, "Given by " + giver, 14, SOFT)
+		text(board, "Given by " + giver, 14, INK)
 	if not quest.to.is_empty():
-		text(board, "Return to " + " / ".join(quest.to), 14, SOFT)
+		text(board, "Return to " + " / ".join(quest.to), 14, INK)
 	if not entry.is_empty():
 		for index in range(quest.objectives.size()):
 			var objective: Array = quest.objectives[index]
 			var counts := row(board, 5)
-			var label := text(counts, "%s\n%d / %d" % [objective[0], quest_progress_value(entry, index), objective[1]], 14)
+			var label := text(counts, "%s\n%d / %d" % [objective[0], quest_progress_value(entry, index), objective[1]], 14, INK)
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			if status == "Active":
@@ -2220,25 +2277,31 @@ func quest_page(parent: VBoxContainer) -> void:
 				var plus := action(counts, "+", progress_quest.bind(index, 1))
 				plus.custom_minimum_size.x = 44
 				plus.disabled = quest_progress_value(entry, index) >= int(objective[1])
-	rule(board)
-	text(board, "Rewards", 26, GOLD, true)
+	rule(board, INK)
+	text(board, "Rewards", 26, INK, true)
 	if not quest.rewards.is_empty() or not quest.choices.is_empty():
-		text(board, "Hold a reward to view item details.", 13, SOFT)
+		text(board, "Hold a reward to view item details.", 13, INK)
 	var rewards: Array = entry.get("reward_items", quest.rewards) if status == "Completed" else quest.rewards
 	for reward in rewards:
 		reward_line(board, reward, -1)
 	if status != "Completed" and not quest.choices.is_empty():
-		text(board, "Choose one reward at turn-in", 14, SOFT)
+		text(board, "Choose one reward at turn-in", 14, INK)
 		for index in range(quest.choices.size()):
 			reward_line(board, quest.choices[index], index)
 	var copper := int(entry.get("reward_copper", quest.money)) if status == "Completed" else int(quest.money)
 	if copper > 0:
-		text(board, ChronicleScript.coin_text(copper), 16, GOLD)
+		text(board,"You will receive",14,INK)
+		var coins := row(board,4)
+		for i in range(3):
+			var amount := int([copper/10000,copper/100%100,copper%100][i])
+			if amount:
+				text(coins,str(amount),15,INK)
+				picture(coins,"res://assets/ui/coin-%s.png"%["gold","silver","copper"][i],Vector2(16,16))
 	if status != "Completed" and int(quest.cost) > 0:
-		text(board, "Turn-in cost: " + ChronicleScript.coin_text(quest.cost), 15, SOFT)
+		text(board, "Turn-in cost: " + ChronicleScript.coin_text(quest.cost), 15, INK)
 	if rewards.is_empty() and (status == "Completed" or quest.choices.is_empty()) and copper == 0:
-		text(board, "No item or coin reward listed.", 14, SOFT)
-	var controls := wood(root, 6) if (not wide or short_window) and status != "Completed" else board
+		text(board, "No item or coin reward listed.", 14, INK)
+	var controls := wood(parent,6) if status != "Available" and size.y < 720 else column(root,3) if not contact.is_empty() else wood(root,6)
 	quest_actions(controls, quest, entry, status)
 
 func quest_actions(board: VBoxContainer, quest: Dictionary, entry: Dictionary, status: String) -> void:
@@ -2252,11 +2315,14 @@ func quest_actions(board: VBoxContainer, quest: Dictionary, entry: Dictionary, s
 			elif not at_quest_contact(quest, "start") and not book.has_quest_offer_item(quest):
 				action(board, "Find quest giver", return_to_quest_contact.bind(quest, "start"), true)
 			else:
-				var options := flow(board)
-				action(options, "Accept quest", accept_quest, true)
-				action(options, "Decline", func() -> void:
-					quest_id = ""
-					refresh())
+				var options := row(board)
+				var accept := action(options,"Accept",accept_quest,true)
+				accept.custom_minimum_size.x = 100
+				crimson(accept)
+				column(options)
+				var decline := action(options,"Decline",leave_dialogue)
+				decline.custom_minimum_size.x = 100
+				crimson(decline)
 		"Active":
 			var ready := action(board, "Mark ready for turn-in", ready_quest, true)
 			ready.disabled = not book.objectives_met(quest_id)
