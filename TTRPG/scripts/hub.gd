@@ -840,15 +840,37 @@ func preview_race_class(race: Array, index: int) -> void:
 	choose_race(race)
 	preview_origin(index)
 
+# Center (fractions of trimmed width and height) and outer ring diameter
+# (fraction of width). Keep protruding decorations outside the measured ring.
+const CREST_RINGS := {
+	"Warrior": Vector3(.495,.558,.943), "Hunter": Vector3(.412,.468,.797),
+	"Death Knight": Vector3(.573,.464,.786), "Rogue": Vector3(.502,.431,.946),
+	"Druid": Vector3(.477,.577,.781), "Paladin": Vector3(.473,.509,.889),
+	"Primalist": Vector3(.428,.454,.811), "Bard": Vector3(.502,.436,.717),
+	"Mage": Vector3(.500,.499,.959), "Psion": Vector3(.442,.496,.855),
+	"Priest": Vector3(.474,.542,.902)
+}
+
+func fit_crest(cell: Button, pitch: float, large: bool) -> void:
+	var badge: TextureRect = cell.get_child(0)
+	var caption: Label = cell.get_child(1)
+	var ring: Vector3 = CREST_RINGS.get(caption.text,Vector3(.5,.5,1))
+	var diameter := floorf((pitch-21)*.70)
+	var native := badge.texture.get_size()
+	badge.size = native * (diameter/(native.x*ring.z))
+	badge.position = Vector2(pitch*.5,(pitch-21)*.5)-badge.size*Vector2(ring.x,ring.y)
+	cell.custom_minimum_size = Vector2.ONE*pitch
+	caption.add_theme_font_size_override("font_size",clampi(int(pitch/6.8),10,16 if large else 14))
+
 func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Array = []) -> void:
 	var large := selected >= 0
 	var group := column(parent,4)
 	group.name = "OriginChoices" if large else "AvailableClasses"
-	var patterns := {5:[2,3],6:[2,3,1],7:[2,3,2],8:[2,3,2,1],9:[2,3,2,2],10:[2,3,2,3],11:[2,3,2,3,1]}
-	var rows: Array = patterns.get(jobs.size(),[]) if large else []
+	var columns := 3 if large else 4
+	group.add_theme_constant_override("separation",0)
 	var at := 0
 	while at < jobs.size():
-		var count := int(rows.pop_front()) if not rows.is_empty() else mini(4,jobs.size()-at)
+		var count := mini(columns,jobs.size()-at)
 		var band := row(group,0)
 		band.alignment = BoxContainer.ALIGNMENT_CENTER
 		for slot in range(count):
@@ -862,13 +884,12 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 			cell.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 			var badge := picture(cell,"",Vector2.ZERO)
 			badge.texture = panes.class_badge(("Rouge" if title=="Rogue" else title)+" Icon")
-			badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			badge.offset_bottom = -23
+			badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			var caption := text(cell,title,14 if large else 12,GOLD if large else INK)
 			caption.mouse_filter = MOUSE_FILTER_IGNORE
 			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-			caption.offset_top = -23
+			caption.offset_top = -27
 			caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 			if large:
 				cell.pressed.connect(preview_origin.bind(at))
@@ -880,11 +901,11 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 				cell.pressed.connect(preview_race_class.bind(race,at))
 			at += 1
 		var resize_band := func():
-			var limit := clampf((size.y-260.0)/ceilf(jobs.size()/2.5)-24,94,180) if large else 104.0
-			var width := minf(limit,floorf(band.size.x/(3 if large else 4)))
+			var limit := clampf((size.y-250.0)/ceilf(float(jobs.size())/columns),105,192) if large else 110.0
+			var pitch := floorf(minf(limit,band.size.x/columns))
+			if pitch < 24: return
 			for cell in band.get_children():
-				cell.custom_minimum_size = Vector2(width,width*(.9 if large else .68)+24)
-				cell.get_child(1).add_theme_font_size_override("font_size",clampi(int(width/6.8),10,15))
+				fit_crest(cell,pitch,large)
 		band.resized.connect(resize_band)
 
 func origin_workbench(parent: VBoxContainer) -> void:
@@ -965,7 +986,9 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		var speaker: String = RACE_LEADERS[race_key]
 		var leader := show_npc_art(portrait,speaker)
 		leader.custom_minimum_size.y = 169 if compact else 295
-		var caption := text(portrait,speaker,13,INK)
+		var caption := text(portrait,speaker,14,INK,true)
+		var title := text(portrait,"Leader of the "+LEADER_PEOPLES[race_key],12,Color("#674221"))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text(description, selected[0], 29 if wide else 25, INK, true)
 	if stage == 1:
@@ -1802,6 +1825,14 @@ func open_contact(npc: Dictionary) -> void:
 	contact = npc
 	quest_id = ""
 	refresh()
+
+const LEADER_PEOPLES := {
+	"Human":"Alliance", "Dwarf":"Dwarves", "Kul Tiran":"Kul Tirans",
+	"Worgen":"Worgen", "High Elf":"High Elves", "Night Elf":"Night Elves",
+	"Gnome":"Gnomes", "Taunka":"Taunka", "Orc":"Horde", "Troll":"Trolls",
+	"Tauren":"Tauren", "Forsaken":"Forsaken", "Forgotten":"Forgotten",
+	"Blood Elf":"Blood Elves", "Goblin":"Goblins", "Vrykul":"Vrykul"
+}
 
 const RACE_LEADERS := {
 	"Dwarf": "King Magni Bronzebeard",
