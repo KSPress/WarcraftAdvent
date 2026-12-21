@@ -73,11 +73,8 @@ func run() -> void:
 		and tray.linger.time_left > 0 and not tray.viewport_ui.visible,
 		"Reduced motion must still report dice, leave the character pane usable, and clear automatically")
 	tray.dismiss()
-	book.add_companion("Test opponent", "Beast", caster.identity)
-	var foe: Dictionary = book.party[1]
-	foe.kind = "Enemy"
 	var spell: Dictionary = book.class_kits.Mage.Shared.filter(func(entry: Dictionary) -> bool: return entry.id == "fireball")[0]
-	await hub.finish_class_cast(caster, spell, [foe])
+	await hub.finish_class_cast(caster, spell)
 	verify(tray.visible and not tray.movers.is_empty() and book.roll_log.front().text.contains("Fireball"),
 		"Spell attacks must report the physical dice used by the spell")
 	tray.dismiss()

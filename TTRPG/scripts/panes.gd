@@ -857,7 +857,7 @@ func weapon():
 	return {"name":"Unarmed","damage":4}
 
 func quality(q):
-	return "Rare" if q==3 else "Uncommon" if q==2 else "Common"
+	return "Rare" if q>=3 else "Uncommon" if q==2 else "Common"
 
 func show_total(kind,value):
 	totals[kind] = [hero.identity,Time.get_ticks_msec()+4500,value]
@@ -871,8 +871,11 @@ func combat_rows():
 		var y = (171 if wide else 55)+i*110
 		var kind = ["Armor","Attack"][i]
 		pic(right,kind+" Icon",124,y-45,90,90)
-		var parts = pool.parts if i==0 else [[book.item_dice(item,hero).x,1]]
-		var step = minf(79,350.0/maxi(1,parts.size()))
+		var parts = pool.parts if i==0 else []
+		if i==1:
+			var dice = book.item_dice(item,hero)
+			for n in range(dice.y): parts.append([dice.x,item.get("quality",1)])
+		var step = minf(79,(350.0 if i==0 else 88.0)/maxi(1,parts.size()))
 		for j in range(parts.size()):
 			var idx = SIDES.find(int(parts[j][0]))
 			if idx>=0: square(right,crop(quality(parts[j][1])+" Dice",3,2,idx),229+(j+.5)*step,y,step)
@@ -939,12 +942,12 @@ func explain(kind):
 	var lines = []
 	if armor:
 		var pool = book.armor_pool(hero)
-		lines = ["Reduction  ·  "+str(pool.formula),"Common rolls once. Green keeps the best of two.","Blue keeps the best of three. Flat bonuses add directly."]
+		lines = ["Reduction  ·  "+str(pool.formula),"Keep the best per die. Each ADV adds one roll.","Flat bonuses add directly."]
 		lines.append_array(pool.sources)
 	elif kind=="Attack":
 		var item = weapon()
 		var d = book.item_dice(item,hero)
-		lines = [item.name+"  ·  %dd%d"%[d.y,d.x],"A first roll of 1 misses. Roll again on each maximum.","Only abilities and effects add damage bonuses.","Main hand first, then ranged or off hand."]
+		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+book.Equipment.adv_label(item),"Kept 1s miss per die. Each maximum rolls again.","Only abilities and effects add damage bonuses.","Main hand first, then ranged or off hand."]
 	else:
 		var t = ui.tabletop
 		var agi = book.effective_stat(hero,"Agility")

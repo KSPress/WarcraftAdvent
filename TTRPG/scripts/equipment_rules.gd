@@ -31,7 +31,7 @@ static func slots_for(item: Dictionary, titan_grip: bool = false) -> Array:
 	return []
 
 static func is_weapon(item: Dictionary) -> bool:
-	return int(item.get("type", 0)) in [13, 15, 17, 21, 22, 25, 26]
+	return int(item.get("class", -1)) != 4 and int(item.get("type", 0)) in [13, 15, 17, 21, 22, 25, 26]
 
 static func material(item: Dictionary) -> int:
 	var inventory := int(item.get("type", 0))
@@ -59,23 +59,36 @@ static func tune_warcraft(item: Dictionary) -> void:
 	var group := int(item.get("class", 0))
 	var type := int(item.get("type", 0))
 	var rarity := int(item.get("quality", 0))
-	var level := int(item.get("item_level", 1))
+	tune_requirements(item)
+	var level := int(item.get("gear_level", 1))
+	var tier := 0 if level <= 10 else 1 if level <= 30 else 2 if level <= 50 else 3 if level <= 60 else 4 if level <= 70 else 5
 	if group == 2 and is_weapon(item):
-		var die := 4 if int(item.get("subclass", 0)) in [15, 19] else 8 if type in [15, 17, 26] else 6
-		item.damage = mini(12, die + (2 if rarity >= 3 else 0) + (2 if level >= 65 and rarity >= 2 else 0))
-		item.stat = "Agility" if type in [15, 25, 26] else "Strength"
-		if int(item.get("subclass", 0)) in [10, 19] and item.get("bonus", "") in ["Intellect", "Spirit"]:
-			item.stat = item.bonus
+		var family := int(item.get("subclass", -1))
+		item.stat = weapon_stat(item)
+		var profile := [6, 6, 8, 10, 12, 20]
+		if family in [15, 16, 19]:
+			profile = [4, 6, 8, 10, 10, 12]
+		elif type in [15, 17, 26]:
+			profile = [8, 8, 10, 12, 20, 20]
+		item.damage = profile[tier]
+		item.diceCount = 1
+		if tier >= 3 and family in [1, 5, 8, 18]:
+			item.damage = [6, 8, 10][tier - 3]
+			item.diceCount = 2
 	var rank := material(item)
 	item.armor_flat = 0
 	item.armor_die = 0
 	if type == 14:
-		item.armor_die = 6
+		item.armor_die = [6, 6, 6, 8, 8, 10][tier]
 	elif rank > 0:
-		if type in [5, 7, 20] and rank >= 3:
+		# Reserve larger rolls for body armor so five gear slots don't swamp attacks.
+		if type in [5, 20]:
+			item.armor_die = [[0, 0, 4, 4, 4, 6], [0, 4, 4, 4, 6, 6],
+				[4, 4, 4, 6, 6, 8], [6, 6, 6, 8, 8, 10]][rank - 1][tier]
+		elif type == 7 and rank >= 3:
 			item.armor_die = 6 if rank == 4 else 4
-		else:
-			item.armor_flat = 2 if rank == 4 and type in [1, 3, 5, 7, 20] else 1
+		if not item.armor_die:
+			item.armor_flat = 2 if rank == 4 and type in [1, 3] else 1
 	item.armor = 0
 	if type in ACCESSORIES:
 		for row: Array in item.get("stats", []):
@@ -228,36 +241,75 @@ static func total_points(actor: Dictionary) -> int:
 		points += int(actor.get("stats", {}).get(name, 0))
 	return points
 
+static func weapon_stat(item: Dictionary) -> String:
+	match int(item.get("subclass", -1)):
+		0, 1, 4, 5: return "Strength"
+		2, 3, 6, 7, 8, 9, 13, 15, 16, 17, 18: return "Agility"
+		10: return "Spirit"
+		19: return "Intellect"
+	return "Agility" if int(item.type) in [15, 25, 26] else str(item.get("stat", "Strength"))
+
+static func advantage(item: Dictionary) -> int:
+	return clampi(int(item.get("quality", 1)) - 1, 0, 6)
+
+static func adv_label(item: Dictionary) -> String:
+	var n := advantage(item)
+	return " · %d ADV" % n if n else ""
+
+static func gear_stats(item: Dictionary) -> Array:
+	var values := {"Strength": 0, "Agility": 0, "Intellect": 0, "Spirit": 0}
+	for row in item.get("stats", []):
+		if values.has(row[0]):
+			values[row[0]] = int(row[1])
+	var primary: String = item.get("bonus", "")
+	var rank := material(item)
+	if is_weapon(item):
+		primary = weapon_stat(item)
+	elif rank >= 3 or int(item.type) == 14:
+		primary = "Strength"
+	elif rank == 2:
+		primary = "Agility"
+	elif rank == 1:
+		primary = "Spirit" if values.Spirit > values.Intellect or (values.Spirit == values.Intellect and primary == "Spirit") else "Intellect"
+	elif not values.has(primary):
+		primary = "Intellect" if int(item.type) in [23, 28] else "Agility"
+	var secondary: String = {"Strength":"Agility", "Agility":"Strength", "Intellect":"Spirit", "Spirit":"Intellect"}[primary]
+	for stat in values:
+		if stat != primary and values[stat] > values[secondary]:
+			secondary = stat
+	return [primary, secondary]
+
 static func tune_requirements(item: Dictionary) -> void:
-	var source_level := int(item.get("required_level", 0))
+	var level := int(item.get("required_level", 0))
 	for line: String in item.get("requirements", []):
 		if line.begins_with("WoW level "):
-			source_level = int(line.trim_prefix("WoW level "))
+			level = int(line.trim_prefix("WoW level "))
 			break
-	item.points_required = clampi(5 + ceili((source_level - 1) / 4.0), 5, 25) if source_level > 1 else 0
-	if item.points_required < 3:
+	if int(item.get("class", -1)) not in [2, 4] or slots_for(item).is_empty() or int(item.type) in [4, 19]:
+		item.points_required = clampi(5 + ceili((level - 1) / 4.0), 5, 25) if level > 1 else 0
 		return
-	var job_stat := ""
-	var group := catalog_group(item)
-	if group == "Weapons" and not int(item.get("subclass", 0)) in [14, 20]:
-		job_stat = str(item.get("stat", "Strength"))
-		if int(item.get("subclass", 0)) in [15, 13, 16]:
-			job_stat = "Agility"
-	if group == "Gear":
-		if int(item.get("type", 0)) == 14 or material(item) == 4:
-			job_stat = "Strength"
-		elif int(item.get("quality", 0)) >= 2 and str(item.get("bonus", "")) in ["Agility", "Intellect", "Spirit", "Strength"]:
-			job_stat = item.bonus
-	if not job_stat.is_empty():
-		item.gate_stat = job_stat
-		item.gate_amount = clampi(ceili((int(item.points_required) - 5) / 2.0), 1, 10)
+	if level <= 0:
+		# Unlabelled expansion drops use item level only as a last resort.
+		var ilvl := int(item.get("item_level", 1))
+		level = mini(ilvl, 60) if ilvl < 81 else 61 + floori((ilvl - 81) / 6.0)
+	level = clampi(int(item.get("gear_hint", level)), 1, 80)
+	item.gear_level = level
+	var gates := {}
+	if level > 10:
+		var pair := gear_stats(item)
+		gates[pair[0]] = mini(10, 1 + floori((level - 11) * 9.0 / 49.0))
+		if level > 60:
+			gates[pair[1]] = ceili((level - 60) * 0.4)
+	item.gates = gates
+	item.points_required = gates.values().reduce(func(a, b): return a + b, 0)
 
 static func requirement_text(item: Dictionary) -> Array[String]:
 	var labels: Array[String] = []
-	if int(item.get("points_required", 0)) > 0:
+	if item.has("gates"):
+		for stat in item.gates:
+			labels.append("%s %d" % [stat, item.gates[stat]])
+	elif int(item.get("points_required", 0)) > 0:
 		labels.append("%d total stat points" % int(item.points_required))
-	if int(item.get("gate_amount", 0)) > 0:
-		labels.append("%s %d" % [item.gate_stat, item.gate_amount])
 	if int(item.get("statReq", 0)) > 0:
 		labels.append("%s %d" % [item.get("stat", "Strength"), item.statReq])
 	if not str(item.get("mount_class", "")).is_empty():

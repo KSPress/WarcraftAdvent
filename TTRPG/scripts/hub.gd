@@ -2665,10 +2665,10 @@ func item_tooltip(item: Dictionary, prices := true) -> String:
 	var actor := book.hero()
 	var dice := book.item_dice(item, actor)
 	if int(item.damage):
-		lines.append("Attack %dd%d%s" % [dice.y, dice.x, "" if Equipment.is_weapon(item) else " · exploding"])
+		lines.append("Attack %dd%d%s" % [dice.y, dice.x, Equipment.adv_label(item) if Equipment.is_weapon(item) else " · exploding"])
 	var armor := Equipment.reduction(item)
 	if armor.x > 0 or armor.z > 0:
-		lines.append("Damage reduction · " + Equipment.reduction_text(armor))
+		lines.append("Damage reduction · " + Equipment.reduction_text(armor) + (Equipment.adv_label(item) if armor.z else ""))
 	if int(item.get("arcana_bonus", 0)) > 0:
 		lines.append("+%d Arcana while equipped" % int(item.arcana_bonus))
 	if int(item.get("health_bonus", 0)) > 0:
@@ -3737,11 +3737,16 @@ func use_class_spell(actor: Dictionary, spell: Dictionary) -> void:
 		return
 	if int(spell.id) == 78:
 		var weapon: Dictionary = book.items.get(actor.equip.get("main", ""), {})
+		if not book.meets_gear_stats(actor, weapon):
+			book.notice = book.item_gate(actor, weapon)
+			return
 		if not weapon.is_empty() and book.item_dice(weapon, actor).x > 0:
 			spell = spell.duplicate()
 			var dice := book.item_dice(weapon, actor)
 			spell.die = dice.x
 			spell.diceCount = dice.y
+			spell.weapon_roll = true
+			spell.weapon_adv = Equipment.advantage(weapon)
 	Kit.begin_spell(book, actor, spell)
 	match str(spell.id):
 		"17","1463":

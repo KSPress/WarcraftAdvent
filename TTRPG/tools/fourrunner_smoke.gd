@@ -56,7 +56,12 @@ func run() -> void:
 	for index in range(20):
 		var stacked: Dictionary = hub.tabletop.roll_armor(hero)
 		expect(int(stacked.total) in range(3, 12), "Armor must roll every equipped die once and add flat reduction")
+	var prior_stats: Dictionary = hero.stats.duplicate()
+	expect(book.effective_stat(hero, "Arcana") == book.effective_stat(hero, "Intellect"), "Unqualified gear grants no Arcana")
+	for key in book.items["40680"].gates:
+		hero.stats[key] = book.items["40680"].gates[key]
 	expect(book.effective_stat(hero, "Arcana") == book.effective_stat(hero, "Intellect") + 1, "A spellcaster necklace must add one to Arcana")
+	hero.stats = prior_stats
 	hub.go("Party")
 	hub.tabletop.select_page("Sheet")
 	await settle()

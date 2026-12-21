@@ -581,7 +581,8 @@ func equipped_actions(parent: VBoxContainer, actor: Dictionary) -> void:
 		var details: Dictionary = book.items.get(id, {})
 		if int(details.get("damage", 0)) > 0:
 			var action_row: HFlowContainer = ui.flow(parent, 5)
-			ui.text(action_row, "d%d" % book.item_dice(details, actor).x, 16, ui.GOLD)
+			var profile: Vector2i = book.item_dice(details, actor)
+			ui.text(action_row, "%dd%d%s" % [profile.y, profile.x, Equipment.adv_label(details)], 16, ui.GOLD)
 			if Kit.resource_max(actor) > 0 and (int(details.get("type", 0)) in [13, 17, 21, 22] or actor.get("class") in ["Mage", "Warrior", "Druid", "Rogue"]):
 				ui.dice_action(action_row, details.name, ui.class_attack.bind(actor, details))
 			else:
@@ -626,7 +627,10 @@ func roll_item(actor: Dictionary, item: Dictionary, id: String) -> void:
 	var reduction := int(item.get("armor", 0)) > 0
 	var healing: bool = str(item.get("description", "")).to_lower().contains("heals ")
 	var explosive: bool = not reduction and not healing and not book.Equipment.is_weapon(item)
-	var result: Dictionary = (await book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false)))
+	var result: Dictionary = (await book.rules.dice_roll(die.x, die.y, explosive, actor.get("heroic", true), item.get("noFumble", false), item.get("alwaysCrit", false), item.get("weapon_roll", false), int(item.get("weapon_adv", 0))))
+	if item.get("weapon_roll", false) and result.fumble:
+		report("%s · %s · Miss" % [actor.name, item.name] + Kit.finish_spell(book), result)
+		return
 	var base := int(result.total) + (0 if healing and item.has("legacy") else Kit.spell_outcome(book, actor))
 	result.total = base if reduction or healing else Racials.outgoing(book, actor, base)
 	if healing and item.has("legacy"):
@@ -867,7 +871,7 @@ func matches_item_filters(item: Dictionary, actor: Dictionary) -> bool:
 			return book.item_gate(actor, item).is_empty() and Equipment.restriction(actor, item).is_empty()
 		"No point requirement": return int(item.get("points_required", 0)) == 0 and int(item.get("statReq", 0)) == 0
 		"Strength", "Intellect", "Spirit", "Agility":
-			return item.get("gate_stat", "") == gate_filter or int(item.get("statReq", 0)) > 0 and item.get("stat", "") == gate_filter
+			return item.get("gates", {}).has(gate_filter) or int(item.get("statReq", 0)) > 0 and item.get("stat", "") == gate_filter
 	return true
 
 var results: VBoxContainer

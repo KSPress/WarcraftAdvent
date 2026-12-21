@@ -140,10 +140,13 @@ func load_catalog() -> void:
 		var key := str(int(id))
 		if items.has(key):
 			items[key].required_level = 1
+	var gear_levels := load_json("res://data/gear_levels.json")
+	for id in gear_levels:
+		if items.has(id):
+			items[id].gear_hint = gear_levels[id]
 	for item: Dictionary in items.values():
 		item.sell = vendor_price(item)
 		Equipment.tune_warcraft(item)
-		Equipment.tune_requirements(item)
 	for id in mount_source.get("class_spells", {}):
 		var spell: Array = mount_source.class_spells[id]
 		items["wa-mount-" + id] = normalize_item({"name": spell[0], "icon": spell[2], "category": "Mounts",
@@ -161,7 +164,12 @@ func load_catalog() -> void:
 	for id in RETIRED_SKILLS:
 		seed_items.erase(id)
 	for id in seed_items:
-		items[id] = normalize_item(seed_items[id])
+		var seed: Dictionary = seed_items[id]
+		if seed.category == "Ranged" or (seed.category == "Melee" and seed.name.to_lower().contains("sword")) or seed.name in ["Runed Blade", "Runed Pike", "Runed Rapier", "Runeblade"]:
+			seed.stat = "Agility"
+		elif seed.name in ["Padded Flightsuit", "Fiber Armor", "Mageweave Fiber Armor", "Spellbreaker Weave (Very Rare)"]:
+			seed.stat = "Spirit" if seed.name.begins_with("Spellbreaker") else "Intellect"
+		items[id] = normalize_item(seed)
 	items["fr-claws"] = normalize_item({"name": "Natural weapon", "category": "Melee", "slots": 0, "die": 4, "stat": "Strength", "description": "Claws, horns, or a bite."})
 
 # Reuse the original spell identifiers for existing learned spells and prices.
@@ -564,7 +572,7 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 		var items_seen := {}
 		var skill_bonus := 0
 		for id: String in member.equip.values():
-			if not items_seen.has(id):
+			if not items_seen.has(id) and meets_gear_stats(member, items.get(id, {})):
 				skill_bonus += int(items.get(id, {}).get("arcana_bonus", 0))
 				items_seen[id] = true
 		return effective_stat(member, "Intellect") + mini(2, skill_bonus)
@@ -574,7 +582,7 @@ func effective_stat(member: Dictionary, stat: String) -> int:
 	var bonuses: Array = []
 	for item_id in member.equip.values():
 		var info: Dictionary = items.get(item_id, {})
-		if info.get("bonus", "") == stat and not bonuses.has(item_id):
+		if info.get("bonus", "") == stat and not bonuses.has(item_id) and meets_gear_stats(member, info):
 			bonuses.append(item_id)
 	var boost: Dictionary = member.get("temporary", {})
 	return total + mini(2, bonuses.size()) + int(boost.get(stat, 0)) + ClassKit.attribute(member, stat)
@@ -588,7 +596,7 @@ func max_health(member: Dictionary) -> int:
 	var bonus := int(member.get("temporary", {}).get("stamina", 0))
 	var used := {}
 	for id: String in member.equip.values():
-		if not used.has(id):
+		if not used.has(id) and meets_gear_stats(member, items.get(id, {})):
 			bonus += int(items.get(id, {}).get("health_bonus", 0))
 			used[id] = true
 	return mini(50, starting_health(scores, int(member.get("ancestry_hp", 0))) + mini(6, bonus))
@@ -601,6 +609,7 @@ func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 	var sources := PackedStringArray()
 	for slot: String in Equipment.FLEX_SLOTS + ["off"]:
 		var item: Dictionary = items.get(member.equip.get(slot, ""), {})
+		if not meets_gear_stats(member, item): continue
 		if (slot == "off") != (int(item.get("type", 0)) == 14):
 			continue
 		var profile := Equipment.reduction(item)
@@ -610,7 +619,7 @@ func armor_pool(member: Dictionary, attacker: Dictionary = {}) -> Dictionary:
 				parts.append([profile.y, int(item.get("quality", 1)), item.name])
 			dice[profile.y] = int(dice.get(profile.y, 0)) + profile.z
 		if profile.x > 0 or profile.z > 0:
-			sources.append("%s · %s" % [item.name, Equipment.reduction_text(profile)])
+			sources.append("%s · %s" % [item.name, Equipment.reduction_text(profile) + (Equipment.adv_label(item) if profile.z else "")])
 	if int(temporary.get("guard", 0)) > 0:
 		sources.append("Protection · %d" % int(temporary.guard))
 	if int(temporary.get("decoy", 0)) > 0:
@@ -634,7 +643,7 @@ func roll_reduction(member: Dictionary, attacker: Dictionary = {}) -> Dictionary
 	var total: int = pool.flat
 	var rolls := PackedStringArray()
 	for part in pool.parts:
-		var mode := 1 if part[1] == 2 else 3 if part[1] == 3 else 0
+		var mode := Rules.with_advantage(0, Equipment.advantage({"quality":part[1]}))
 		var faces: Array = await rules.faces_for(int(part[0]), Rules.mode_count(mode))
 		var kept := Rules.kept_face(faces, mode)
 		total += kept
@@ -811,17 +820,22 @@ func sell_stack_item(index: int) -> bool:
 	save()
 	return true
 
+func meets_gear_stats(member: Dictionary, item: Dictionary) -> bool:
+	for stat in item.get("gates", {}):
+		if int(member.stats.get(stat, 0)) < int(item.gates[stat]):
+			return false
+	return true
+
 func item_gate(member: Dictionary, item: Dictionary) -> String:
-	if int(item.get("points_required", 0)) > Equipment.total_points(member):
+	if not meets_gear_stats(member, item):
+		return "%s requires %s." % [item.name, " and ".join(Equipment.requirement_text(item))]
+	if item.has("points_required") and not item.has("gates") and int(item.points_required) > Equipment.total_points(member):
 		return "%s requires %d total stat points." % [item.name, item.points_required]
-	var specific: String = item.get("gate_stat", "")
-	if not specific.is_empty() and int(member.stats.get(specific, 0)) < int(item.gate_amount):
-		return "%s requires %s %d." % [item.name, specific, item.gate_amount]
 	var job: String = item.get("mount_class", "")
 	if not job.is_empty() and job != member.get("class"):
 		return "%s is a %s mount." % [item.name, job]
 	var old_stat: String = item.get("stat", "Strength")
-	if effective_stat(member, old_stat) < int(item.get("statReq", 0)):
+	if int(item.get("statReq", 0)) > 0 and effective_stat(member, old_stat) < int(item.statReq):
 		return "%s requires %s %d." % [item.name, old_stat, item.statReq]
 	return ""
 
@@ -1469,20 +1483,15 @@ func log_roll(message: String, result: Dictionary = {}, persist: bool = true) ->
 
 func weapon_stat(item: Dictionary) -> String:
 	if not Equipment.is_weapon(item): return ""
-	match int(item.get("subclass",-1)):
-		0,1,4,5: return "Strength"
-		2,3,6,7,8,15,16,18: return "Agility"
-		10: return "Spirit"
-		19: return "Intellect"
-	return "Agility" if int(item.type) in [15,25,26] else str(item.get("stat","Strength"))
+	return Equipment.weapon_stat(item)
 
 func weapon_damage(actor: Dictionary, item: Dictionary) -> Dictionary:
 	var dice := item_dice(item,actor)
-	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true,true,false,false,true)
+	var result: Dictionary = await rules.dice_roll(maxi(2,dice.x),maxi(1,dice.y),true,true,false,false,true,Equipment.advantage(item))
 	if result.fumble: result.total = 0
 	result.icon = "Attack Icon"
 	result.owner = actor.get("identity","")
-	result.detail = "%dd%d (%s)" % [dice.y,dice.x,Rules.dice_text(result.groups)]
+	result.detail = "%dd%d%s (%s)" % [dice.y,dice.x,Equipment.adv_label(item),Rules.dice_text(result.groups)]
 	if result.fumble: result.detail += " · Miss"
 	return result
 
@@ -1492,7 +1501,10 @@ func item_dice(item: Dictionary, actor: Dictionary = {}) -> Vector2i:
 	var stat := effective_stat(actor, item.get("stat", "Strength")) if actor.has("equip") else int(actor.get("stats", {}).get(item.get("stat", "Strength"), 0))
 	var die := Rules.scale(item.get("dieByStat", {}), stat, raw_die)
 	if Equipment.is_weapon(item):
-		return Vector2i(mini(12, die), 1)
+		var count := Rules.scale(item.get("diceCountByStat", {}), stat, raw_count)
+		if die * count > 20:
+			return Vector2i(10, 2)
+		return Vector2i(die, count)
 	return Vector2i(die, Rules.scale(item.get("diceCountByStat", {}), stat, raw_count))
 
 func choose_background(actor: Dictionary, slot: int, index: int, persist: bool = true) -> bool:

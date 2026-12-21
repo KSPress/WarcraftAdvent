@@ -22,17 +22,19 @@ func run() -> void:
 	var actor: Dictionary = book.hero()
 	var item := {"name": "Level-six blade", "type": 13, "class": 2, "subclass": 7, "requirements": ["WoW level 6"]}
 	Equipment.tune_warcraft(item)
-	Equipment.tune_requirements(item)
-	verify(item.points_required == 7, "Level six maps to two milestones above creation")
-	item.requirements = ["WoW level 7"]
-	Equipment.tune_requirements(item)
-	verify(item.points_required == 7, "Levels in the same band share a gate")
-	verify(book.item_gate(actor, item).contains("7 total"), "Three points must not satisfy a seven-point gate")
-	actor.stats.Agility = 4
-	verify(book.item_gate(actor, item).is_empty(), "Seven points should satisfy level seven and its weapon stat")
+	verify(item.points_required == 0 and book.item_gate(actor, item).is_empty(), "Starter blade should be free")
+	item.requirements = ["WoW level 60"]
+	Equipment.tune_warcraft(item)
+	verify(item.gates == {"Agility":10}, "Level 60 sword requires only Agility 10")
+	actor.stats.Agility = 10
+	verify(book.item_gate(actor, item).is_empty(), "Agility 10 should satisfy the single gate")
+	item.requirements = ["WoW level 80"]
+	Equipment.tune_warcraft(item)
+	verify(book.item_gate(actor, item).contains("Strength 8"), "Secondary stat must be enforced")
+	actor.stats.Strength = 8
+	verify(book.item_gate(actor, item).is_empty(), "Both gates met")
 	actor.stats.Strength = 0
 	actor.stats.Agility = 5
-	verify(book.item_gate(actor, item).contains("Strength 1"), "Specific weapon attribute must also be checked")
 	verify("One-Hand Swords" in Equipment.catalog_types(item), "Weapon subclass must be filterable")
 	verify("Renown mounts" in Equipment.catalog_types(book.items.get("43958", {})) or book.items.values().any(func(entry): return "Renown mounts" in entry.get("mount_tags", [])), "Renown source metadata is missing")
 	verify("Dungeon & raid mounts" in Equipment.catalog_types(book.items["32768"]), "Raven Lord must be a dungeon mount")

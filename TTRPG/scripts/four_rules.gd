@@ -77,10 +77,14 @@ func faces_for(die: int, count: int) -> Array:
 	return faces
 
 static func mode_count(mode: int) -> int:
-	return 4 if mode in [5, 6] else 3 if mode in [3, 4] else 2 if mode in [1, 2] else 1
+	return 1 + ceili(maxi(0, mode) / 2.0)
+
+static func with_advantage(mode: int, bonus: int) -> int:
+	var net := bonus + (mode_count(mode) - 1) * (1 if mode % 2 else -1)
+	return net * 2 - 1 if net > 0 else -net * 2
 
 static func kept_face(faces: Array, mode: int) -> int:
-	return int(faces.max() if mode in [1, 3, 5] else faces.min() if mode in [2, 4, 6] else faces[0])
+	return int(faces.max() if mode % 2 else faces.min() if mode > 0 else faces[0])
 
 func weapon_bursts(faces: Array, sides: int, copies: int, mode: int, exploding: bool) -> void:
 	if not play_weapon_critical.is_valid(): return
@@ -92,14 +96,14 @@ func weapon_bursts(faces: Array, sides: int, copies: int, mode: int, exploding: 
 			events[faces.find(sides,i)] = sides
 	if not events.is_empty(): await play_weapon_critical.call(events)
 
-func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false, weapon: bool = false) -> Dictionary:
+func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool = true, no_fumble: bool = false, always_crit: bool = false, weapon: bool = false, advantage: int = 0) -> Dictionary:
 	var groups: Array = []
 	var total := 0
 	var critical := always_crit and explode and can_crit
 	var fumble := explode and not no_fumble
 	if die < 2:
 		return {"total": 0, "crit": false, "fumble": false, "groups": groups}
-	var mode := maxi(0, mode_override)
+	var mode := with_advantage(maxi(0, mode_override), advantage)
 	mode_override = -1
 	var copies := mode_count(mode)
 	var rolled_faces := await faces_for(die, clampi(count, 1, 24) * copies)
@@ -107,7 +111,7 @@ func dice_roll(die: int, count: int = 1, explode: bool = false, can_crit: bool =
 	for index in range(0, rolled_faces.size(), copies):
 		var number := kept_face(rolled_faces.slice(index, index + copies), mode)
 		var group := [number]
-		total += number
+		total += 0 if weapon and number == 1 else number
 		fumble = fumble and number == 1
 		while explode and can_crit and number == die:
 			critical = true

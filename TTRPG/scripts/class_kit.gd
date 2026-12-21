@@ -812,7 +812,7 @@ static func combo_roll(book, actor: Dictionary, points: int) -> int:
 
 static func weapon_at(book, actor: Dictionary, slot: String) -> Dictionary:
 	var item: Dictionary = book.items.get(actor.equip.get(slot, ""), {})
-	return {} if int(item.get("type", 0)) == 14 else item
+	return {} if int(item.get("type", 0)) == 14 or not book.item_gate(actor, item).is_empty() else item
 
 static func active_form(actor: Dictionary) -> String:
 	return active(actor).get("form", {}).get("kind", "")
