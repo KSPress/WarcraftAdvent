@@ -76,8 +76,7 @@ func links(host, parent):
 
 func school_icon(host, member, lane):
 	var job = member["class"]
-	var lanes = host.book.class_kits[job].keys()
-	lanes.erase("Shared")
+	var lanes = host.book.SCHOOL_ART[job]
 	var sheet = ("Rouge" if job=="Rogue" else job)+" Spec Icons"
 	host.panes.load_art()
 	return host.panes.crop(sheet,3,1,lanes.find(lane))

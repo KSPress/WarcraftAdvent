@@ -1,0 +1,2007 @@
+{
+  "Seal of Righteousness": [
+    20154,
+    "Seal of Righteousness",
+    "ability_thunderbolt"
+  ],
+  "Judgment": [
+    20271,
+    "Judgement of Light",
+    "spell_holy_righteousfury"
+  ],
+  "Flash of Light": [
+    19750,
+    "Flash of Light",
+    "spell_holy_flashheal"
+  ],
+  "Blessing of Might": [
+    19740,
+    "Blessing of Might",
+    "spell_holy_fistofjustice"
+  ],
+  "Hammer of Justice": [
+    853,
+    "Hammer of Justice",
+    "spell_holy_sealofmight"
+  ],
+  "Seal of Wisdom": [
+    20166,
+    "Seal of Wisdom",
+    "spell_holy_righteousnessaura"
+  ],
+  "Blessing of Kings": [
+    20217,
+    "Blessing of Kings",
+    "spell_magic_magearmor"
+  ],
+  "Lay on Hands": [
+    633,
+    "Lay on Hands",
+    "spell_holy_layonhands"
+  ],
+  "Holy Shock": [
+    20473,
+    "Holy Shock",
+    "spell_holy_searinglight"
+  ],
+  "Seal of Justice": [
+    20164,
+    "Seal of Justice",
+    "spell_holy_sealofwrath"
+  ],
+  "Blessing of Sanctuary": [
+    20911,
+    "Blessing of Sanctuary",
+    "spell_nature_lightningshield"
+  ],
+  "Consecration": [
+    20116,
+    "Consecration",
+    "spell_holy_innerfire"
+  ],
+  "Devotion Aura": [
+    465,
+    "Devotion Aura",
+    "spell_holy_devotionaura"
+  ],
+  "Avenger’s Shield": [
+    31935,
+    "Avenger's Shield",
+    "spell_holy_avengersshield"
+  ],
+  "Seal of Command": [
+    20375,
+    "Seal of Command",
+    "ability_warrior_innerrage"
+  ],
+  "Crusader Strike": [
+    35395,
+    "Crusader Strike",
+    "spell_holy_crusaderstrike"
+  ],
+  "Divine Storm": [
+    53385,
+    "Divine Storm",
+    "ability_paladin_divinestorm"
+  ],
+  "Holy Light": [
+    635,
+    "Holy Light",
+    "spell_holy_holybolt"
+  ],
+  "Sacred Shield": [
+    53601,
+    "Sacred Shield",
+    "ability_paladin_blessedmending"
+  ],
+  "Exorcism": [
+    879,
+    "Exorcism",
+    "spell_holy_excorcism_02"
+  ],
+  "Beacon of Hope": [
+    53563,
+    "Beacon of Light",
+    "ability_paladin_beaconoflight"
+  ],
+  "Light's Shelter": [
+    1022,
+    "Hand of Protection",
+    "spell_holy_sealofprotection"
+  ],
+  "Divine Favor": [
+    20216,
+    "Divine Favor",
+    "spell_holy_heal"
+  ],
+  "Holy Shield": [
+    20925,
+    "Holy Shield",
+    "spell_holy_blessingofprotection"
+  ],
+  "Shield Bash": [
+    72,
+    "Shield Bash",
+    "ability_warrior_shieldbash"
+  ],
+  "Holy Wrath": [
+    2812,
+    "Holy Wrath",
+    "spell_holy_excorcism"
+  ],
+  "Divine Protection": [
+    498,
+    "Divine Protection",
+    "spell_holy_restoration"
+  ],
+  "Ardent Defender": [
+    31850,
+    "Ardent Defender",
+    "spell_holy_ardentdefender"
+  ],
+  "Templar's Verdict": [
+    20186,
+    "Judgement of Wisdom",
+    "ability_paladin_judgementblue"
+  ],
+  "Repentance": [
+    20066,
+    "Repentance",
+    "spell_holy_prayerofhealing"
+  ],
+  "Pursuit of Justice": [
+    26022,
+    "Pursuit of Justice",
+    "spell_holy_persuitofjustice"
+  ],
+  "Hammer of Wrath": [
+    24239,
+    "Hammer of Wrath",
+    "ability_thunderclap"
+  ],
+  "Divine Shield": [
+    642,
+    "Divine Shield",
+    "spell_holy_divineintervention"
+  ],
+  "Zealot's Strike": [
+    53595,
+    "Hammer of the Righteous",
+    "ability_paladin_hammeroftherighteous"
+  ],
+  "Rebuke": [
+    853,
+    "Hammer of Justice",
+    "spell_holy_sealofmight"
+  ],
+  "Lightning Bolt": [
+    403,
+    "Lightning Bolt",
+    "spell_nature_lightning"
+  ],
+  "Elemental Imbuement": [
+    8024,
+    "Flametongue Weapon",
+    "spell_fire_flametounge"
+  ],
+  "Healing Wave": [
+    331,
+    "Healing Wave",
+    "spell_nature_magicimmunity"
+  ],
+  "Earthbind Totem": [
+    2484,
+    "Earthbind Totem",
+    "spell_nature_strengthofearthtotem02"
+  ],
+  "Air Form": [
+    2645,
+    "Ghost Wolf",
+    "spell_nature_spiritwolf"
+  ],
+  "Flame Shock": [
+    8050,
+    "Flame Shock",
+    "spell_fire_flameshock"
+  ],
+  "Earth Shield": [
+    379,
+    "Earth Shield",
+    "spell_nature_skinofearth"
+  ],
+  "Fire Elemental Totem": [
+    2894,
+    "Fire Elemental Totem",
+    "spell_fire_elemental_totem"
+  ],
+  "Chain Lightning": [
+    421,
+    "Chain Lightning",
+    "spell_nature_chainlightning"
+  ],
+  "Thunderstorm": [
+    51490,
+    "Thunderstorm",
+    "spell_shaman_thunderstorm"
+  ],
+  "Earth Shock": [
+    8042,
+    "Earth Shock",
+    "spell_nature_earthshock"
+  ],
+  "Lightning Shield": [
+    324,
+    "Lightning Shield",
+    "spell_nature_lightningshield"
+  ],
+  "Earth Elemental Totem": [
+    2062,
+    "Earth Elemental Totem",
+    "spell_nature_earthelemental_totem"
+  ],
+  "Stormstrike": [
+    17364,
+    "Stormstrike",
+    "ability_shaman_stormstrike"
+  ],
+  "Elemental Ascension": [
+    16166,
+    "Elemental Mastery",
+    "spell_nature_wispheal"
+  ],
+  "Frost Shock": [
+    8056,
+    "Frost Shock",
+    "spell_frost_frostshock"
+  ],
+  "Water Shield": [
+    23575,
+    "Water Shield",
+    "ability_shaman_watershield"
+  ],
+  "Water Elemental Totem": [
+    38624,
+    "Water Elemental Totem",
+    "spell_fire_sealoffire"
+  ],
+  "Chain Heal": [
+    1064,
+    "Chain Heal",
+    "spell_nature_healingwavegreater"
+  ],
+  "Tidal Wave": [
+    51562,
+    "Tidal Waves",
+    "spell_shaman_tidalwaves"
+  ],
+  "Earthquake": [
+    8042,
+    "Earth Shock",
+    "spell_nature_earthshock"
+  ],
+  "Lava Burst": [
+    51505,
+    "Lava Burst",
+    "spell_shaman_lavaburst"
+  ],
+  "Gust": [
+    31272,
+    "Wind Shock",
+    "spell_nature_cyclone"
+  ],
+  "Lightning Surge": [
+    30675,
+    "Lightning Overload",
+    "spell_nature_lightningoverload"
+  ],
+  "Storm Ward": [
+    10595,
+    "Nature Resistance Totem",
+    "spell_nature_natureresistancetotem"
+  ],
+  "Lava Lash": [
+    60103,
+    "Lava Lash",
+    "ability_shaman_lavalash"
+  ],
+  "Stonehide": [
+    8071,
+    "Stoneskin Totem",
+    "spell_nature_stoneskintotem"
+  ],
+  "Wind Rush": [
+    8512,
+    "Windfury Totem",
+    "spell_nature_windfury"
+  ],
+  "Sundering": [
+    2062,
+    "Earth Elemental Totem",
+    "spell_nature_earthelemental_totem"
+  ],
+  "Rockbiter": [
+    8017,
+    "Rockbiter Weapon",
+    "spell_nature_rockbiter"
+  ],
+  "Riptide": [
+    61295,
+    "Riptide",
+    "spell_nature_riptide"
+  ],
+  "Earthen Wall": [
+    5730,
+    "Stoneclaw Totem",
+    "spell_nature_stoneclawtotem"
+  ],
+  "Healing Rain": [
+    5394,
+    "Healing Stream Totem",
+    "inv_spear_04"
+  ],
+  "Spirit Walk": [
+    58875,
+    "Spirit Walk",
+    "ability_tracking"
+  ],
+  "Wellspring": [
+    16190,
+    "Mana Tide Totem",
+    "spell_frost_summonwaterelemental"
+  ],
+  "Stepping Strike": [
+    36554,
+    "Shadowstep",
+    "ability_rogue_shadowstep"
+  ],
+  "Ballad": [
+    2048,
+    "Battle Shout",
+    "ability_warrior_battleshout"
+  ],
+  "Song of Travel": [
+    13159,
+    "Aspect of the Pack",
+    "ability_mount_whitetiger"
+  ],
+  "Song of Respite": [
+    64901,
+    "Hymn of Hope",
+    "spell_holy_symbolofhope"
+  ],
+  "Inspire": [
+    14892,
+    "Inspiration",
+    "spell_holy_layonhands"
+  ],
+  "Resonating Blow": [
+    6343,
+    "Thunder Clap",
+    "spell_nature_thunderclap"
+  ],
+  "Widow’s Wail": [
+    5484,
+    "Howl of Terror",
+    "spell_shadow_deathscream"
+  ],
+  "Battle Dance": [
+    13877,
+    "Blade Flurry",
+    "ability_warrior_punishingblow"
+  ],
+  "Mocking Verse": [
+    694,
+    "Mocking Blow",
+    "ability_warrior_punishingblow"
+  ],
+  "Twirl": [
+    1680,
+    "Whirlwind",
+    "ability_whirlwind"
+  ],
+  "Invigorate": [
+    29166,
+    "Innervate",
+    "spell_nature_lightning"
+  ],
+  "Raise Morale": [
+    469,
+    "Commanding Shout",
+    "ability_warrior_rallyingcry"
+  ],
+  "Song of Heroes": [
+    32182,
+    "Heroism",
+    "ability_shaman_heroism"
+  ],
+  "Song of Mending": [
+    33076,
+    "Prayer of Mending",
+    "spell_holy_prayerofmendingtga"
+  ],
+  "Lifeline": [
+    47788,
+    "Guardian Spirit",
+    "spell_holy_guardianspirit"
+  ],
+  "Withering Words": [
+    702,
+    "Curse of Weakness",
+    "spell_shadow_curseofmannoroth"
+  ],
+  "Lullaby": [
+    2637,
+    "Hibernate",
+    "spell_nature_sleep"
+  ],
+  "Song of Torpor": [
+    700,
+    "Sleep",
+    "spell_nature_sleep"
+  ],
+  "Loremaster": [
+    1459,
+    "Arcane Intellect",
+    "spell_holy_magicalsentry"
+  ],
+  "Enthrall": [
+    605,
+    "Mind Control",
+    "spell_shadow_shadowworddominate"
+  ],
+  "Dissonance": [
+    8122,
+    "Psychic Scream",
+    "spell_shadow_psychicscream"
+  ],
+  "Razor Verse": [
+    51723,
+    "Fan of Knives",
+    "ability_rogue_fanofknives"
+  ],
+  "Quickstep": [
+    2983,
+    "Sprint",
+    "ability_rogue_sprint"
+  ],
+  "Shattering Note": [
+    64380,
+    "Shattering Throw",
+    "ability_warrior_shatteringthrow"
+  ],
+  "Heckle": [
+    1161,
+    "Challenging Shout",
+    "ability_bullrush"
+  ],
+  "Soothing Song": [
+    740,
+    "Tranquility",
+    "spell_nature_tranquility"
+  ],
+  "Refrain": [
+    71610,
+    "Echoes of Light",
+    "spell_holy_chastise"
+  ],
+  "March": [
+    32223,
+    "Crusader Aura",
+    "spell_holy_crusaderaura"
+  ],
+  "Encore": [
+    14185,
+    "Preparation",
+    "spell_shadow_antishadow"
+  ],
+  "Anthem": [
+    64843,
+    "Divine Hymn",
+    "spell_holy_divinehymn"
+  ],
+  "Hush": [
+    15487,
+    "Silence",
+    "spell_shadow_impphaseshift"
+  ],
+  "Reel": [
+    1776,
+    "Gouge",
+    "ability_gouge"
+  ],
+  "Quiet Chorus": [
+    453,
+    "Mind Soothe",
+    "spell_holy_mindsooth"
+  ],
+  "Dirge": [
+    57330,
+    "Horn of Winter",
+    "inv_misc_horn_02"
+  ],
+  "Lost Rhythm": [
+    1714,
+    "Curse of Tongues",
+    "spell_shadow_curseoftounges"
+  ],
+  "Fireball": [
+    133,
+    "Fireball",
+    "spell_fire_flamebolt"
+  ],
+  "Frostbolt": [
+    116,
+    "Frostbolt",
+    "spell_frost_frostbolt02"
+  ],
+  "Arcane Intellect": [
+    1459,
+    "Arcane Intellect",
+    "spell_holy_magicalsentry"
+  ],
+  "Frost Armor": [
+    168,
+    "Frost Armor",
+    "spell_frost_frostarmor02"
+  ],
+  "Conjure Refreshment": [
+    42955,
+    "Conjure Refreshment",
+    "ability_mage_conjurefoodrank9"
+  ],
+  "Fire Blast": [
+    2136,
+    "Fire Blast",
+    "spell_fire_fireball"
+  ],
+  "Ignite": [
+    11119,
+    "Ignite",
+    "spell_fire_incinerate"
+  ],
+  "Living Bomb": [
+    44457,
+    "Living Bomb",
+    "ability_mage_livingbomb"
+  ],
+  "Flamestrike": [
+    2120,
+    "Flamestrike",
+    "spell_fire_selfdestruct"
+  ],
+  "Pyroblast": [
+    11366,
+    "Pyroblast",
+    "spell_fire_fireball02"
+  ],
+  "Blink": [
+    1953,
+    "Blink",
+    "spell_arcane_blink"
+  ],
+  "Counterspell": [
+    2139,
+    "Counterspell",
+    "spell_frost_iceshock"
+  ],
+  "Polymorph": [
+    118,
+    "Polymorph",
+    "spell_nature_polymorph"
+  ],
+  "Evocation": [
+    12051,
+    "Evocation",
+    "spell_nature_purge"
+  ],
+  "Slow Time": [
+    31589,
+    "Slow",
+    "spell_nature_slow"
+  ],
+  "Frost Nova": [
+    122,
+    "Frost Nova",
+    "spell_frost_frostnova"
+  ],
+  "Ice Barrier": [
+    11426,
+    "Ice Barrier",
+    "spell_ice_lament"
+  ],
+  "Cone of Cold": [
+    120,
+    "Cone of Cold",
+    "spell_frost_glacier"
+  ],
+  "Ice Block": [
+    27619,
+    "Ice Block",
+    "spell_frost_frost"
+  ],
+  "Blizzard": [
+    10,
+    "Blizzard",
+    "spell_frost_icestorm"
+  ],
+  "Scorch": [
+    2948,
+    "Scorch",
+    "spell_fire_soulburn"
+  ],
+  "Fire Ward": [
+    543,
+    "Fire Ward",
+    "spell_fire_firearmor"
+  ],
+  "Blazing Speed": [
+    31641,
+    "Blazing Speed",
+    "spell_fire_burningspeed"
+  ],
+  "Dragon's Breath": [
+    31661,
+    "Dragon's Breath",
+    "inv_misc_head_dragon_01"
+  ],
+  "Firestorm": [
+    5740,
+    "Rain of Fire",
+    "spell_shadow_rainoffire"
+  ],
+  "Arcane Missiles": [
+    5143,
+    "Arcane Missiles",
+    "spell_nature_starfall"
+  ],
+  "Mana Shield": [
+    1463,
+    "Mana Shield",
+    "spell_shadow_detectlesserinvisibility"
+  ],
+  "Slow": [
+    31589,
+    "Slow",
+    "spell_nature_slow"
+  ],
+  "Displacement": [
+    1953,
+    "Blink",
+    "spell_arcane_blink"
+  ],
+  "Arcane Barrage": [
+    44425,
+    "Arcane Barrage",
+    "ability_mage_arcanebarrage"
+  ],
+  "Frost Ward": [
+    6143,
+    "Frost Ward",
+    "spell_frost_frostward"
+  ],
+  "Ice Lance": [
+    30455,
+    "Ice Lance",
+    "spell_frost_frostblast"
+  ],
+  "Deep Freeze": [
+    44572,
+    "Deep Freeze",
+    "ability_mage_deepfreeze"
+  ],
+  "Glacial Spike": [
+    30455,
+    "Ice Lance",
+    "spell_frost_frostblast"
+  ],
+  "Ice Floes": [
+    31670,
+    "Ice Floes",
+    "spell_frost_icefloes"
+  ],
+  "Heroic Strike": [
+    78,
+    "Heroic Strike",
+    "ability_rogue_ambush"
+  ],
+  "Charge": [
+    100,
+    "Charge",
+    "ability_warrior_charge"
+  ],
+  "Battle Shout": [
+    2048,
+    "Battle Shout",
+    "ability_warrior_battleshout"
+  ],
+  "Rend": [
+    772,
+    "Rend",
+    "ability_gouge"
+  ],
+  "Victory Rush": [
+    34428,
+    "Victory Rush",
+    "ability_warrior_devastate"
+  ],
+  "Battle Stance": [
+    2457,
+    "Battle Stance",
+    "ability_warrior_offensivestance"
+  ],
+  "Cleave": [
+    845,
+    "Cleave",
+    "ability_warrior_cleave"
+  ],
+  "Mortal Strike": [
+    12294,
+    "Mortal Strike",
+    "ability_warrior_savageblow"
+  ],
+  "Whirlwind": [
+    1680,
+    "Whirlwind",
+    "ability_whirlwind"
+  ],
+  "Bladestorm": [
+    46924,
+    "Bladestorm",
+    "ability_warrior_bladestorm"
+  ],
+  "Berserker Stance": [
+    2458,
+    "Berserker Stance",
+    "ability_racial_avatar"
+  ],
+  "Bloodthirst": [
+    23880,
+    "Bloodthirst",
+    "spell_nature_bloodlust"
+  ],
+  "Execute": [
+    5308,
+    "Execute",
+    "inv_sword_48"
+  ],
+  "Rampage": [
+    29801,
+    "Rampage",
+    "ability_warrior_rampage"
+  ],
+  "Titan’s Grip": [
+    46917,
+    "Titan's Grip",
+    "ability_warrior_titansgrip"
+  ],
+  "Protective Stance": [
+    71,
+    "Defensive Stance",
+    "ability_warrior_defensivestance"
+  ],
+  "Thunder Clap": [
+    6343,
+    "Thunder Clap",
+    "spell_nature_thunderclap"
+  ],
+  "Taunt": [
+    355,
+    "Taunt",
+    "spell_nature_reincarnation"
+  ],
+  "Shield Slam": [
+    23922,
+    "Shield Slam",
+    "inv_shield_05"
+  ],
+  "Shockwave": [
+    46968,
+    "Shockwave",
+    "ability_warrior_shockwave"
+  ],
+  "Hamstring": [
+    1715,
+    "Hamstring",
+    "ability_shockwave"
+  ],
+  "Overpower": [
+    7384,
+    "Overpower",
+    "ability_meleedamage"
+  ],
+  "Intercept": [
+    20252,
+    "Intercept",
+    "ability_rogue_sprint"
+  ],
+  "Slam": [
+    1464,
+    "Slam",
+    "ability_warrior_decisivestrike"
+  ],
+  "Disarm": [
+    676,
+    "Disarm",
+    "ability_warrior_disarm"
+  ],
+  "Raging Blow": [
+    23880,
+    "Bloodthirst",
+    "spell_nature_bloodlust"
+  ],
+  "Heroic Leap": [
+    53625,
+    "Heroic Leap",
+    "ability_warrior_charge"
+  ],
+  "Second Wind": [
+    29834,
+    "Second Wind",
+    "ability_hunter_harass"
+  ],
+  "Reckless Strike": [
+    1719,
+    "Recklessness",
+    "ability_criticalstrike"
+  ],
+  "Piercing Howl": [
+    12323,
+    "Piercing Howl",
+    "spell_shadow_deathscream"
+  ],
+  "Shield Block": [
+    2565,
+    "Shield Block",
+    "ability_defend"
+  ],
+  "Intervene": [
+    3411,
+    "Intervene",
+    "ability_warrior_victoryrush"
+  ],
+  "Concussion Blow": [
+    12809,
+    "Concussion Blow",
+    "ability_thunderbolt"
+  ],
+  "Revenge": [
+    6572,
+    "Revenge",
+    "ability_warrior_revenge"
+  ],
+  "Shield Wall": [
+    871,
+    "Shield Wall",
+    "ability_warrior_shieldwall"
+  ],
+  "Cat Form": [
+    768,
+    "Cat Form",
+    "ability_druid_catform"
+  ],
+  "Travel Form": [
+    783,
+    "Travel Form",
+    "ability_druid_travelform"
+  ],
+  "Thorns": [
+    467,
+    "Thorns",
+    "spell_nature_thorns"
+  ],
+  "Wrath": [
+    5176,
+    "Wrath",
+    "spell_nature_abolishmagic"
+  ],
+  "Healing Touch": [
+    5185,
+    "Healing Touch",
+    "spell_nature_healingtouch"
+  ],
+  "Astral Form": [
+    24858,
+    "Moonkin Form",
+    "spell_nature_forceofnature"
+  ],
+  "Moonfire": [
+    8921,
+    "Moonfire",
+    "spell_nature_starfall"
+  ],
+  "Starfire": [
+    2912,
+    "Starfire",
+    "spell_arcane_starfire"
+  ],
+  "Entangling Roots": [
+    339,
+    "Entangling Roots",
+    "spell_nature_stranglevines"
+  ],
+  "Starfall": [
+    20687,
+    "Starfall",
+    "spell_arcane_starfire"
+  ],
+  "Bear Form": [
+    5487,
+    "Bear Form",
+    "ability_racial_bearform"
+  ],
+  "Mangle": [
+    33876,
+    "Mangle (Cat)",
+    "ability_druid_mangle2"
+  ],
+  "Swipe": [
+    779,
+    "Swipe (Bear)",
+    "inv_misc_monsterclaw_03"
+  ],
+  "Maul": [
+    6807,
+    "Maul",
+    "ability_druid_maul"
+  ],
+  "Berserk": [
+    50334,
+    "Berserk",
+    "ability_druid_berserk"
+  ],
+  "Treant Form": [
+    33891,
+    "Tree of Life",
+    "ability_druid_treeoflife"
+  ],
+  "Rejuvenation": [
+    774,
+    "Rejuvenation",
+    "spell_nature_rejuvenation"
+  ],
+  "Regrowth": [
+    8936,
+    "Regrowth",
+    "spell_nature_resistnature"
+  ],
+  "Swiftmend": [
+    18562,
+    "Swiftmend",
+    "inv_relics_idolofrejuvenation"
+  ],
+  "Tranquility": [
+    740,
+    "Tranquility",
+    "spell_nature_tranquility"
+  ],
+  "Sunfire": [
+    62623,
+    "Sunbeam",
+    "spell_holy_surgeoflight"
+  ],
+  "Typhoon": [
+    50516,
+    "Typhoon",
+    "ability_druid_typhoon"
+  ],
+  "Barkskin": [
+    22812,
+    "Barkskin",
+    "spell_nature_stoneclawtotem"
+  ],
+  "Wild Charge": [
+    16979,
+    "Feral Charge - Bear",
+    "ability_hunter_pet_bear"
+  ],
+  "Starsurge": [
+    2912,
+    "Starfire",
+    "spell_arcane_starfire"
+  ],
+  "Rake": [
+    1822,
+    "Rake",
+    "ability_druid_disembowel"
+  ],
+  "Dash": [
+    1850,
+    "Dash",
+    "ability_druid_dash"
+  ],
+  "Bash": [
+    5211,
+    "Bash",
+    "ability_druid_bash"
+  ],
+  "Frenzied Regeneration": [
+    22842,
+    "Frenzied Regeneration",
+    "ability_bullrush"
+  ],
+  "Shred": [
+    5221,
+    "Shred",
+    "spell_shadow_vampiricaura"
+  ],
+  "Lifebloom": [
+    33763,
+    "Lifebloom",
+    "inv_misc_herb_felblossom"
+  ],
+  "Ironbark": [
+    22812,
+    "Barkskin",
+    "spell_nature_stoneclawtotem"
+  ],
+  "Stampeding Roar": [
+    5209,
+    "Challenging Roar",
+    "ability_druid_challangingroar"
+  ],
+  "Wild Growth": [
+    48438,
+    "Wild Growth",
+    "ability_druid_flourish"
+  ],
+  "Cenarion Ward": [
+    17116,
+    "Nature's Swiftness",
+    "spell_nature_ravenform"
+  ],
+  "Cloak": [
+    1784,
+    "Stealth",
+    "ability_stealth"
+  ],
+  "Sinister Strike": [
+    1752,
+    "Sinister Strike",
+    "spell_shadow_ritualofsacrifice"
+  ],
+  "Backstab": [
+    53,
+    "Backstab",
+    "ability_backstab"
+  ],
+  "Pickpocket": [
+    921,
+    "Pick Pocket",
+    "inv_misc_bag_11"
+  ],
+  "Eviscerate": [
+    2098,
+    "Eviscerate",
+    "ability_rogue_eviscerate"
+  ],
+  "Sap": [
+    2070,
+    "Sap",
+    "ability_sap"
+  ],
+  "Distract": [
+    1725,
+    "Distract",
+    "ability_rogue_distract"
+  ],
+  "Expose Armor": [
+    8647,
+    "Expose Armor",
+    "ability_warrior_riposte"
+  ],
+  "Vanish": [
+    1856,
+    "Vanish",
+    "ability_vanish"
+  ],
+  "Shadow Dance": [
+    51713,
+    "Shadow Dance",
+    "ability_rogue_shadowdance"
+  ],
+  "Poison Imbuement": [
+    8679,
+    "Instant Poison",
+    "ability_poisons"
+  ],
+  "Mutilate": [
+    1329,
+    "Mutilate",
+    "ability_rogue_shadowstrikes"
+  ],
+  "Garrote": [
+    703,
+    "Garrote",
+    "ability_rogue_garrote"
+  ],
+  "Envenom": [
+    32645,
+    "Envenom",
+    "ability_rogue_disembowel"
+  ],
+  "Vendetta": [
+    53241,
+    "Marked for Death",
+    "ability_hunter_assassinate"
+  ],
+  "Roll the Bones": [
+    14177,
+    "Cold Blood",
+    "spell_ice_lament"
+  ],
+  "Ambush": [
+    8676,
+    "Ambush",
+    "ability_rogue_ambush"
+  ],
+  "Riposte": [
+    14251,
+    "Riposte",
+    "ability_warrior_challange"
+  ],
+  "Between the Eyes": [
+    408,
+    "Kidney Shot",
+    "ability_rogue_kidneyshot"
+  ],
+  "Killing Spree": [
+    51690,
+    "Killing Spree",
+    "ability_rogue_murderspree"
+  ],
+  "Shadowstep": [
+    36554,
+    "Shadowstep",
+    "ability_rogue_shadowstep"
+  ],
+  "Gloomblade": [
+    45248,
+    "Shadow Blades",
+    "inv_weapon_hand_08"
+  ],
+  "Blind": [
+    2094,
+    "Blind",
+    "spell_shadow_mindsteal"
+  ],
+  "Evasion": [
+    5277,
+    "Evasion",
+    "spell_shadow_shadowward"
+  ],
+  "Shadowstrike": [
+    36554,
+    "Shadowstep",
+    "ability_rogue_shadowstep"
+  ],
+  "Fan of Knives": [
+    51723,
+    "Fan of Knives",
+    "ability_rogue_fanofknives"
+  ],
+  "Crippling Poison": [
+    3408,
+    "Crippling Poison",
+    "ability_poisonsting"
+  ],
+  "Rupture": [
+    1943,
+    "Rupture",
+    "ability_rogue_rupture"
+  ],
+  "Sprint": [
+    2983,
+    "Sprint",
+    "ability_rogue_sprint"
+  ],
+  "Feint": [
+    1966,
+    "Feint",
+    "ability_rogue_feint"
+  ],
+  "Pistol Shot": [
+    75,
+    "Auto Shot",
+    "ability_whirlwind"
+  ],
+  "Grappling Hook": [
+    49560,
+    "Death Grip",
+    "spell_deathknight_strangulate"
+  ],
+  "Gouge": [
+    1776,
+    "Gouge",
+    "ability_gouge"
+  ],
+  "Dispatch": [
+    2098,
+    "Eviscerate",
+    "ability_rogue_eviscerate"
+  ],
+  "Kick": [
+    1766,
+    "Kick",
+    "ability_kick"
+  ],
+  "Rune Guard": [
+    53323,
+    "Rune of Swordshattering",
+    "ability_parry"
+  ],
+  "Death Strike": [
+    45463,
+    "Death Strike",
+    "spell_deathknight_butcher2"
+  ],
+  "Bone Shield": [
+    49222,
+    "Bone Shield",
+    "inv_chest_leather_13"
+  ],
+  "Blood Boil": [
+    48721,
+    "Blood Boil",
+    "spell_deathknight_bloodboil"
+  ],
+  "Strangle": [
+    47476,
+    "Strangulate",
+    "spell_shadow_soulleech_3"
+  ],
+  "Rune Tap": [
+    48982,
+    "Rune Tap",
+    "spell_deathknight_runetap"
+  ],
+  "Heart Strike": [
+    55050,
+    "Heart Strike",
+    "inv_weapon_shortblade_40"
+  ],
+  "Blood Shield": [
+    48266,
+    "Blood Presence",
+    "spell_deathknight_bloodpresence"
+  ],
+  "Asphyxiate": [
+    47476,
+    "Strangulate",
+    "spell_shadow_soulleech_3"
+  ],
+  "Marrowrend": [
+    49222,
+    "Bone Shield",
+    "inv_chest_leather_13"
+  ],
+  "Vampiric Blood": [
+    55233,
+    "Vampiric Blood",
+    "spell_shadow_lifedrain"
+  ],
+  "Howling Blast": [
+    49184,
+    "Howling Blast",
+    "spell_frost_arcticwinds"
+  ],
+  "Chains of Ice": [
+    45524,
+    "Chains of Ice",
+    "spell_frost_chainsofice"
+  ],
+  "Icebound Fortitude": [
+    48792,
+    "Icebound Fortitude",
+    "spell_deathknight_iceboundfortitude"
+  ],
+  "Frost Strike": [
+    49143,
+    "Frost Strike",
+    "spell_deathknight_empowerruneblade2"
+  ],
+  "Wraith Walk": [
+    48265,
+    "Unholy Presence",
+    "spell_deathknight_unholypresence"
+  ],
+  "Obliterate": [
+    49020,
+    "Obliterate",
+    "spell_deathknight_classicon"
+  ],
+  "Remorseless Winter": [
+    49203,
+    "Hungering Cold",
+    "inv_staff_15"
+  ],
+  "Frozen Core": [
+    48263,
+    "Frost Presence",
+    "spell_deathknight_frostpresence"
+  ],
+  "Glacial Advance": [
+    45477,
+    "Icy Touch",
+    "spell_deathknight_icetouch"
+  ],
+  "Frostwyrm's Fury": [
+    3129,
+    "Frost Breath",
+    "spell_frost_frostnova"
+  ],
+  "Scourge Strike": [
+    55090,
+    "Scourge Strike",
+    "spell_deathknight_scourgestrike"
+  ],
+  "Gnaw": [
+    47481,
+    "Gnaw",
+    "spell_deathknight_gnaw_ghoul"
+  ],
+  "Festering Strike": [
+    45462,
+    "Plague Strike",
+    "spell_deathknight_empowerruneblade"
+  ],
+  "Anti-Magic Shell": [
+    48707,
+    "Anti-Magic Shell",
+    "spell_shadow_antimagicshell"
+  ],
+  "Soul Reaper": [
+    17804,
+    "Soul Siphon",
+    "spell_shadow_lifedrain02"
+  ],
+  "Desecration": [
+    55666,
+    "Desecration",
+    "spell_shadow_shadowfiend"
+  ],
+  "Death Pact": [
+    48743,
+    "Death Pact",
+    "spell_shadow_deathpact"
+  ],
+  "Outbreak": [
+    49013,
+    "Outbreak",
+    "spell_shadow_plaguecloud"
+  ],
+  "Pale Rider": [
+    48778,
+    "Acherus Deathcharger",
+    "spell_deathknight_summondeathcharger"
+  ],
+  "Army of the Dead": [
+    42650,
+    "Army of the Dead",
+    "spell_deathknight_armyofthedead"
+  ],
+  "Disengage": [
+    781,
+    "Disengage",
+    "ability_rogue_feint"
+  ],
+  "Kill Command": [
+    34026,
+    "Kill Command",
+    "ability_hunter_killcommand"
+  ],
+  "Mend Pet": [
+    136,
+    "Mend Pet",
+    "ability_hunter_mendpet"
+  ],
+  "Intimidation": [
+    19577,
+    "Intimidation",
+    "ability_devour"
+  ],
+  "Pack Rush": [
+    13159,
+    "Aspect of the Pack",
+    "ability_mount_whitetiger"
+  ],
+  "Dire Beast": [
+    53434,
+    "Call of the Wild",
+    "ability_druid_kingofthejungle"
+  ],
+  "Aspect of the Turtle": [
+    26064,
+    "Shell Shield",
+    "ability_hunter_pet_turtle"
+  ],
+  "Barbed Shot": [
+    1978,
+    "Serpent Sting",
+    "ability_hunter_quickshot"
+  ],
+  "Pounce": [
+    9005,
+    "Pounce",
+    "ability_druid_supriseattack"
+  ],
+  "Cobra Shot": [
+    53256,
+    "Cobra Strikes",
+    "ability_hunter_cobrastrikes"
+  ],
+  "Bestial Wrath": [
+    19574,
+    "Bestial Wrath",
+    "ability_druid_ferociousbite"
+  ],
+  "Aimed Shot": [
+    19434,
+    "Aimed Shot",
+    "inv_spear_07"
+  ],
+  "Concussive Shot": [
+    5116,
+    "Concussive Shot",
+    "spell_frost_stun"
+  ],
+  "Steady Shot": [
+    34120,
+    "Steady Shot",
+    "ability_hunter_steadyshot"
+  ],
+  "Aspect of the Cheetah": [
+    5118,
+    "Aspect of the Cheetah",
+    "ability_mount_jungletiger"
+  ],
+  "Multi-Shot": [
+    2643,
+    "Multi-Shot",
+    "ability_upgrademoonglaive"
+  ],
+  "Silencing Shot": [
+    34490,
+    "Silencing Shot",
+    "ability_theblackarrow"
+  ],
+  "Chimera Shot": [
+    53209,
+    "Chimera Shot",
+    "ability_hunter_chimerashot2"
+  ],
+  "Deterrence": [
+    19263,
+    "Deterrence",
+    "ability_whirlwind"
+  ],
+  "Kill Shot": [
+    53351,
+    "Kill Shot",
+    "ability_hunter_assassinate2"
+  ],
+  "Trueshot": [
+    19506,
+    "Trueshot Aura",
+    "ability_trueshot"
+  ],
+  "Explosive Shot": [
+    53301,
+    "Explosive Shot",
+    "ability_hunter_explosiveshot"
+  ],
+  "Wing Clip": [
+    2974,
+    "Wing Clip",
+    "ability_rogue_trip"
+  ],
+  "Harpoon": [
+    10277,
+    "Throw",
+    "ability_throw"
+  ],
+  "Survival Instincts": [
+    34494,
+    "Survival Instincts",
+    "ability_hunter_survivalinstincts"
+  ],
+  "Mongoose Bite": [
+    1495,
+    "Mongoose Bite",
+    "ability_hunter_swiftstrike"
+  ],
+  "Tar Trap": [
+    13809,
+    "Frost Trap",
+    "spell_frost_freezingbreath"
+  ],
+  "Exhilaration": [
+    53228,
+    "Rapid Recuperation",
+    "ability_hunter_rapidregeneration"
+  ],
+  "Wildfire Bomb": [
+    13813,
+    "Explosive Trap",
+    "spell_fire_selfdestruct"
+  ],
+  "Scatter Shot": [
+    19503,
+    "Scatter Shot",
+    "ability_golemstormbolt"
+  ],
+  "Coordinated Assault": [
+    19590,
+    "Bestial Discipline",
+    "spell_nature_abolishmagic"
+  ],
+  "Renew": [
+    139,
+    "Renew",
+    "spell_holy_renew"
+  ],
+  "Pain Suppression": [
+    33206,
+    "Pain Suppression",
+    "spell_holy_painsupression"
+  ],
+  "Penance": [
+    47540,
+    "Penance",
+    "spell_holy_penance"
+  ],
+  "Barrier": [
+    17,
+    "Power Word: Shield",
+    "spell_holy_powerwordshield"
+  ],
+  "Atonement": [
+    47516,
+    "Grace",
+    "spell_holy_hopeandgrace"
+  ],
+  "Silence": [
+    15487,
+    "Silence",
+    "spell_shadow_impphaseshift"
+  ],
+  "Schism": [
+    8092,
+    "Mind Blast",
+    "spell_shadow_unholyfrenzy"
+  ],
+  "Divine Aegis": [
+    47509,
+    "Divine Aegis",
+    "spell_holy_devineaegis"
+  ],
+  "Contrition": [
+    47562,
+    "Divine Providence",
+    "spell_holy_divineprovidence"
+  ],
+  "Body and Soul": [
+    64127,
+    "Body and Soul",
+    "spell_holy_symbolofhope"
+  ],
+  "Rapture": [
+    47535,
+    "Rapture",
+    "spell_holy_rapture"
+  ],
+  "Flash Heal": [
+    2061,
+    "Flash Heal",
+    "spell_holy_flashheal"
+  ],
+  "Holy Fire": [
+    14914,
+    "Holy Fire",
+    "spell_holy_searinglight"
+  ],
+  "Prayer of Mending": [
+    33076,
+    "Prayer of Mending",
+    "spell_holy_prayerofmendingtga"
+  ],
+  "Guardian Spirit": [
+    47788,
+    "Guardian Spirit",
+    "spell_holy_guardianspirit"
+  ],
+  "Chastise": [
+    36863,
+    "Chastise",
+    "ability_backstab"
+  ],
+  "Binding Heal": [
+    32546,
+    "Binding Heal",
+    "spell_holy_blindingheal"
+  ],
+  "Angelic Feather": [
+    1706,
+    "Levitate",
+    "spell_holy_layonhands"
+  ],
+  "Circle of Healing": [
+    34861,
+    "Circle of Healing",
+    "spell_holy_circleofrenewal"
+  ],
+  "Holy Nova": [
+    15237,
+    "Holy Nova",
+    "spell_holy_holynova"
+  ],
+  "Divine Hymn": [
+    64843,
+    "Divine Hymn",
+    "spell_holy_divinehymn"
+  ],
+  "Mind Flay": [
+    15407,
+    "Mind Flay",
+    "spell_shadow_siphonmana"
+  ],
+  "Psychic Scream": [
+    8122,
+    "Psychic Scream",
+    "spell_shadow_psychicscream"
+  ],
+  "Mind Blast": [
+    8092,
+    "Mind Blast",
+    "spell_shadow_unholyfrenzy"
+  ],
+  "Dispersion": [
+    47585,
+    "Dispersion",
+    "spell_shadow_dispersion"
+  ],
+  "Vampiric Embrace": [
+    15286,
+    "Vampiric Embrace",
+    "spell_shadow_unsummonbuilding"
+  ],
+  "Devouring Plague": [
+    2944,
+    "Devouring Plague",
+    "spell_shadow_devouringplague"
+  ],
+  "Psychic Horror": [
+    64044,
+    "Psychic Horror",
+    "spell_shadow_psychichorrors"
+  ],
+  "Fade": [
+    586,
+    "Fade",
+    "spell_magic_lesserinvisibilty"
+  ],
+  "Void Bolt": [
+    686,
+    "Shadow Bolt",
+    "spell_shadow_shadowbolt"
+  ],
+  "Shadow Crash": [
+    60833,
+    "Shadow Crash",
+    "spell_shadow_painspike"
+  ],
+  "Mind Spike": [
+    8092,
+    "Mind Blast",
+    "spell_shadow_unholyfrenzy"
+  ],
+  "Mind Lock": [
+    19244,
+    "Spell Lock",
+    "spell_shadow_mindrot"
+  ],
+  "Whisper": [
+    453,
+    "Mind Soothe",
+    "spell_holy_mindsooth"
+  ],
+  "Mental Screen": [
+    8122,
+    "Psychic Scream",
+    "spell_shadow_psychicscream"
+  ],
+  "Quiet Mind": [
+    14521,
+    "Meditation",
+    "spell_nature_sleep"
+  ],
+  "Daze": [
+    29703,
+    "Dazed",
+    "spell_frost_stun"
+  ],
+  "Ego Lash": [
+    15407,
+    "Mind Flay",
+    "spell_shadow_siphonmana"
+  ],
+  "Mind Palace": [
+    14751,
+    "Inner Focus",
+    "spell_frost_windwalkon"
+  ],
+  "Nightmare": [
+    5782,
+    "Fear",
+    "spell_shadow_possession"
+  ],
+  "Stupor": [
+    2070,
+    "Sap",
+    "ability_sap"
+  ],
+  "Mass Delusion": [
+    55342,
+    "Mirror Image",
+    "spell_magic_lesserinvisibilty"
+  ],
+  "Mind Hammer": [
+    853,
+    "Hammer of Justice",
+    "spell_holy_sealofmight"
+  ],
+  "Pin": [
+    339,
+    "Entangling Roots",
+    "spell_nature_stranglevines"
+  ],
+  "Vault": [
+    781,
+    "Disengage",
+    "ability_rogue_feint"
+  ],
+  "Force Screen": [
+    1463,
+    "Mana Shield",
+    "spell_shadow_detectlesserinvisibility"
+  ],
+  "Hurl": [
+    2764,
+    "Throw",
+    "ability_throw"
+  ],
+  "Crush": [
+    23922,
+    "Shield Slam",
+    "inv_shield_05"
+  ],
+  "Gravitic Lance": [
+    44425,
+    "Arcane Barrage",
+    "ability_mage_arcanebarrage"
+  ],
+  "Levitate": [
+    1706,
+    "Levitate",
+    "spell_holy_layonhands"
+  ],
+  "Deflection": [
+    23920,
+    "Spell Reflection",
+    "ability_warrior_shieldreflection"
+  ],
+  "Singularity": [
+    62168,
+    "Black Hole",
+    "spell_shadow_twilight"
+  ],
+  "Forewarning": [
+    6196,
+    "Far Sight",
+    "spell_nature_farsight"
+  ],
+  "Sidestep": [
+    5277,
+    "Evasion",
+    "spell_shadow_shadowward"
+  ],
+  "Recall": [
+    556,
+    "Astral Recall",
+    "spell_nature_astralrecal"
+  ],
+  "Hesitation": [
+    31589,
+    "Slow",
+    "spell_nature_slow"
+  ],
+  "Premonition": [
+    2855,
+    "Detect Magic",
+    "spell_holy_dizzy"
+  ],
+  "Paradox": [
+    52766,
+    "Time Warp",
+    "inv_qiraj_jewelblessed"
+  ],
+  "Time Slip": [
+    1953,
+    "Blink",
+    "spell_arcane_blink"
+  ],
+  "Second Chance": [
+    28846,
+    "Cheat Death",
+    "spell_shadow_animatedead"
+  ],
+  "Prescience": [
+    6196,
+    "Far Sight",
+    "spell_nature_farsight"
+  ],
+  "Rewind": [
+    14185,
+    "Preparation",
+    "spell_shadow_antishadow"
+  ],
+  "Endurance": [
+    59752,
+    "Every Man for Himself",
+    "spell_shadow_charm"
+  ],
+  "Stone Form": [
+    20594,
+    "Stoneform",
+    "spell_shadow_unholystrength"
+  ],
+  "Haymaker": [
+    10101,
+    "Knock Away",
+    "inv_gauntlets_05"
+  ],
+  "Calm the Wolf": [
+    6360,
+    "Soothing Kiss",
+    "spell_shadow_soothingkiss"
+  ],
+  "Darkflight": [
+    1850,
+    "Dash",
+    "ability_druid_dash"
+  ],
+  "Escape Artist": [
+    20589,
+    "Escape Artist",
+    "ability_rogue_trip"
+  ],
+  "Shadow Meld": [
+    58984,
+    "Shadowmeld",
+    "ability_ambush"
+  ],
+  "Arcane Affinity": [
+    28877,
+    "Arcane Affinity",
+    "inv_enchant_shardglimmeringlarge"
+  ],
+  "Wintermoore’s Grit": [
+    8182,
+    "Frost Resistance",
+    "spell_frostresistancetotem_01"
+  ],
+  "Blood Fury": [
+    20572,
+    "Blood Fury",
+    "racial_orc_berserkerstrength"
+  ],
+  "Regeneration": [
+    20555,
+    "Regeneration",
+    "spell_nature_regenerate"
+  ],
+  "Will of the Forsaken": [
+    7744,
+    "Will of the Forsaken",
+    "spell_shadow_raisedead"
+  ],
+  "Skinwalker": [
+    15473,
+    "Shadowform",
+    "spell_shadow_shadowform"
+  ],
+  "Dead Endurance": [
+    51271,
+    "Unbreakable Armor",
+    "inv_armor_helm_plate_naxxramas_raidwarrior_c_01"
+  ],
+  "Mana Thirst": [
+    28730,
+    "Arcane Torrent",
+    "spell_shadow_teleport"
+  ],
+  "War Stomp": [
+    20549,
+    "War Stomp",
+    "ability_warstomp"
+  ],
+  "The Green Swindle": [
+    921,
+    "Pick Pocket",
+    "inv_misc_bag_11"
+  ],
+  "Giant’s Blood": [
+    2825,
+    "Bloodlust",
+    "spell_nature_bloodlust"
+  ],
+  "Icy Touch": [
+    45477,
+    "Icy Touch",
+    "spell_deathknight_icetouch"
+  ],
+  "Plague Strike": [
+    45462,
+    "Plague Strike",
+    "spell_deathknight_empowerruneblade"
+  ],
+  "Death Grip": [
+    49576,
+    "Death Grip",
+    "spell_deathknight_strangulate"
+  ],
+  "Death Coil": [
+    47541,
+    "Death Coil",
+    "spell_shadow_deathcoil"
+  ],
+  "Raptor Strike": [
+    2973,
+    "Raptor Strike",
+    "ability_meleedamage"
+  ],
+  "Serpent Sting": [
+    1978,
+    "Serpent Sting",
+    "ability_hunter_quickshot"
+  ],
+  "Arcane Shot": [
+    3044,
+    "Arcane Shot",
+    "ability_impalingbolt"
+  ],
+  "Freezing Trap": [
+    1499,
+    "Freezing Trap",
+    "spell_frost_chainsofice"
+  ],
+  "Smite": [
+    585,
+    "Smite",
+    "spell_holy_holysmite"
+  ],
+  "Lesser Heal": [
+    2050,
+    "Lesser Heal",
+    "spell_holy_lesserheal"
+  ],
+  "Power Word: Shield": [
+    17,
+    "Power Word: Shield",
+    "spell_holy_powerwordshield"
+  ],
+  "Shadow Word: Pain": [
+    589,
+    "Shadow Word: Pain",
+    "spell_shadow_shadowwordpain"
+  ],
+  "Arcane Blast": [
+    30451,
+    "Arcane Blast",
+    "spell_arcane_blast"
+  ],
+  "Arcane Power": [
+    12042,
+    "Arcane Power",
+    "spell_nature_lightning"
+  ]
+}

@@ -440,7 +440,7 @@ static func cast_technique(book, actor: Dictionary, spell: Dictionary, chosen: A
 			effect(actor, "technique_dash", spell.name, {"move": 15, "rounds": 1})
 			detail = "+15 ft for one round"
 	var message := "%s · %s · %s · %s%s" % [actor.name, spell.name, target.name, detail, finish_spell(book)]
-	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
+	book.log_roll(message, {"owner":actor.identity,"spell":{"client_icon":spell.client_icon} if spell.has("client_icon") else {"icon":spell.get("icon","")}})
 	return message
 
 static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choice: String = "", investment: int = 1) -> String:
@@ -658,7 +658,7 @@ static func cast(book, actor: Dictionary, spell: Dictionary, chosen: Array, choi
 			"loremaster":
 				result = "Ask the GM for %d traits" % scale
 	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else " · " + str(first.name), finish_spell(book)]
-	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
+	book.log_roll(message, {"owner":actor.identity,"spell":{"client_icon":spell.client_icon} if spell.has("client_icon") else {"icon":spell.get("icon","")}})
 	return message
 
 static func is_enemy(actor: Dictionary, target: Dictionary) -> bool:
@@ -899,7 +899,7 @@ static func cast_expanded(book, actor: Dictionary, spell: Dictionary, chosen: Ar
 	if first.get("table",false) and result.is_empty() and not active(first) and book.table_notes.size()==1 and book.table_notes[0].contains(" = "):
 		result = "Miss"
 	var message := "%s · %s%s%s" % [actor.name, name, " · " + result if not result.is_empty() else "", finish_spell(book)]
-	book.log_roll(message, {"owner":actor.identity,"spell":{"profile":spell.profile} if spell.has("profile") else {"icon":spell.get("icon","")}})
+	book.log_roll(message, {"owner":actor.identity,"spell":{"client_icon":spell.client_icon} if spell.has("client_icon") else {"icon":spell.get("icon","")}})
 	return message
 
 static func timed_damage(target: Dictionary, actor: Dictionary, id: String, name: String, amount: int, rounds: int, move: int = 0) -> void:

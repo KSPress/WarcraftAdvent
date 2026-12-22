@@ -520,7 +520,7 @@ func spells():
 		var lane = lanes[i]
 		var selected = ui.spell_lane==lane
 		frame(left,x,y,138,173,"slot",10,Color("#a96616") if selected else Color("#2b0d34"))
-		square(left,crop(spec_art,3,1,i-1) if i>0 and raw.has(spec_art.to_lower()) else class_badge(crest),x+69,y+66,104)
+		square(left,crop(spec_art,3,1,book.SCHOOL_ART[hero["class"]].find(lane)) if i>0 and raw.has(spec_art.to_lower()) else class_badge(crest),x+69,y+66,104)
 		label(left,"General" if i==0 else lane,x+5,y+117,128,44,24,GOLD if selected else Color.WHITE)
 		button(left,lane,x,y,138,173,choose_lane.bind(lane))
 	var p = right if wide else left

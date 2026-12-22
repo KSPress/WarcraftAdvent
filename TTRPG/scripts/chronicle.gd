@@ -50,6 +50,51 @@ var racial_spell: Dictionary = {}
 var class_lore := {}
 var spellbook := {}
 var class_kits := {}
+var trainer_schools := {}
+var trainer_races := {}
+var spell_icons := {}
+
+# Preserve the original talent IDs and migrate saved specialization names.
+const OLD_SCHOOLS := {
+	"Bard":{"Petal":"Petals","Leaf":"Leaves","Thorn":"Thorns"},
+	"Druid":{"Life":"Restoration"},
+	"Rogue":{"Assassination":"Assassin","Outlaw":"Brigand"},
+	"Priest":{"Holy":"Life","Discipline":"Death","Shadow":"Void"},
+	"Death Knight":{"Unholy":"Plague"},
+	"Psion":{"Kinesis":"Bulwark","Telepathy":"Mirage","Foresight":"Cloak"}
+}
+
+# Left-to-right order of the three crests on each original artwork sheet.
+const SCHOOL_ART := {
+	"Warrior":["Arms","Fury","Protection"], "Bard":["Petals","Leaves","Thorns"],
+	"Rogue":["Assassin","Brigand","Subtlety"], "Hunter":["Beast Mastery","Marksmanship","Survival"],
+	"Paladin":["Holy","Guardian","Retribution"], "Primalist":["Elemental","Enhancement","Restoration"],
+	"Priest":["Life","Void","Death"], "Druid":["Balance","Feral","Restoration"],
+	"Mage":["Arcane","Fire","Frost"], "Psion":["Cloak","Bulwark","Mirage"],
+	"Death Knight":["Blood","Frost","Plague"]
+}
+
+static func school_name(job: String, lane: String) -> String:
+	return OLD_SCHOOLS.get(job,{}).get(lane,lane)
+
+func configure_schools() -> void:
+	trainer_schools = load_json("res://data/trainer_schools.json")
+	spell_icons = load_json("res://data/spell_icons.json")
+	for faction in ["Alliance","Horde"]:
+		for race in origins[faction]:
+			trainer_races[race[1]] = race[0]
+			for ability in racial_abilities.get(race[0],[]):
+				ability[2] = spell_icons[ability[1]][2]
+	for job in class_kits:
+		var groups := {}
+		for old in class_kits[job]:
+			var lane := school_name(job,old)
+			groups[lane] = class_kits[job][old]
+			for spell in groups[lane]:
+				if spell.school == old: spell.school = lane
+				spell.client_icon = spell_icons[spell.name][2]
+		class_kits[job] = groups
+
 var class_training := {}
 var mount_factions: Array = []
 var zones := {}
@@ -100,6 +145,7 @@ func load_catalog() -> void:
 	class_kits = load_json("res://data/class_kits.json")
 	class_training = load_json("res://data/class_training.json")
 	expand_catalog(load_json("res://data/techniques.json"))
+	configure_schools()
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	quests = load_json("res://data/quests.json")
@@ -214,6 +260,7 @@ func expand_catalog(extras: Dictionary) -> void:
 func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
 		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
+		add_visiting_trainers(zone_cache[id],id)
 	return zone_cache[id]
 
 func snapshot() -> Dictionary:
@@ -487,7 +534,7 @@ func spellbook_groups(actor: Dictionary) -> Dictionary:
 		if lane!="Shared": result[lane] = []
 	for spell: Dictionary in source.Shared:
 		var lane: String = BASIC_LANES[job][str(spell.id)]
-		result[lane].append(spell)
+		result[school_name(job,lane)].append(spell)
 	for lane in result:
 		if lane!="Shared": result[lane].append_array(source[lane])
 	return result
@@ -532,6 +579,7 @@ func toggle_prepared(actor: Dictionary, id: String) -> bool:
 
 func trainer_for(actor: Dictionary, npc: Dictionary) -> bool:
 	var job: String = actor.get("class", "")
+	if npc.has("teaches"): return job == npc.teaches
 	var trainer_class: String = class_training.get("trainers", {}).get(str(int(npc.get("id", 0))), "")
 	return not job.is_empty() and trainer_class == {"Bard": "Rogue", "Psion": "Mage"}.get(job, job)
 
@@ -539,10 +587,10 @@ func trainer_for(actor: Dictionary, npc: Dictionary) -> bool:
 # between regions, so give them the local instructor's appearance and school.
 static func npc_race(npc: Dictionary, zone: String) -> String:
 	var race := str(npc.get("race", "")).to_lower().replace(" ", "").replace("-", "")
-	if not race.is_empty(): return race
+	if not race.is_empty(): return {"nightelf":"nelf","forsaken":"undead"}.get(race,race)
 	if int(npc.get("id", 0)) in [26330, 26332]:
 		if zone in ["132","1"]: return "dwarf"
-		if zone in ["9","12"]: return "kultiran"
+		if zone in ["9","12"]: return "human"
 	var model := str(npc.get("voice_model", "")).trim_suffix("female").trim_suffix("male")
 	return {"nightelf":"nelf","scourge":"undead","broken":"draenei","felorc":"orc","skeleton":"undead"}.get(model, model)
 
@@ -550,20 +598,34 @@ func trainer_school(actor: Dictionary, npc: Dictionary, zone: String) -> String:
 	if not trainer_for(actor, npc): return ""
 	var job: String = actor["class"]
 	var race := npc_race(npc, zone)
-	var lanes: Array = class_kits[job].keys()
-	lanes.erase("Shared")
-	if job == "Death Knight":
-		return {"Amal'thazad":"Frost","Lady Alistra":"Unholy"}.get(npc.get("name",""), "Blood")
-	if job == "Warrior":
-		if race in ["dwarf","tauren","draenei"]: return "Protection"
-		return "Fury" if race in ["orc","troll","undead"] else "Arms"
-	if job == "Primalist":
-		if race in ["dwarf","orc"]: return "Enhancement"
-		return "Restoration" if race in ["kultiran","tauren","draenei"] else "Elemental"
-	if job == "Druid":
-		return {"nelf":"Balance","tauren":"Feral"}.get(race,"Life")
-	var index := 1 if race in ["dwarf","gnome","orc","tauren"] else 2 if race in ["bloodelf","undead","troll","goblin"] else 0
-	return lanes[index]
+	var people: String = trainer_races.get(race,"")
+	if people.is_empty():
+		for homeland in trainer_schools:
+			if trainer_schools[homeland].zone == zone:
+				people = homeland
+				break
+	if people.is_empty():
+		people = "Orc" if zone in ["1637","1638","1497","3487"] else "Human"
+	return trainer_schools[people].schools[job]
+
+# Add only missing teachers. A visiting trainer never changes race/class eligibility.
+func add_visiting_trainers(data: Dictionary, zone: String) -> void:
+	for race in trainer_schools:
+		var home: Dictionary = trainer_schools[race]
+		if home.zone != zone: continue
+		if not data.has("npcs"): data.npcs = []
+		for job in home.schools:
+			var covered := false
+			for person in data.npcs:
+				if trainer_races.get(npc_race(person,zone)) == race and trainer_for({"class":job},person) and "Trainer" in person.role:
+					covered = true
+					break
+			if covered: continue
+			var lane: String = home.schools[job]
+			var key: int = 9900000 + trainer_schools.keys().find(race)*100 + home.schools.keys().find(job)
+			data.npcs.append({"id":key,"name":race+" "+job+" Trainer","teaches":job,"race":race,
+				"role":lane+" Trainer","start":[],"end":[],"pin":[],"shop":[],"voice_model":"",
+				"greeting":"I teach the %s tradition. Shall we begin?" % lane})
 
 func ability_cost(actor: Dictionary, id: Variant) -> int:
 	return int(class_training.get("prices", {}).get(actor.get("class", ""), {}).get(reward_item_key(id), {}).get("copper", 0))
@@ -1274,6 +1336,9 @@ func setup_actor(actor: Dictionary) -> void:
 			actor.milestones = int(actor.get("milestones", 0)) + Equipment.total_points({"stats": old}) - Equipment.total_points(actor)
 		actor.milestones = clampi(maxi(int(actor.get("milestones", 0)), 5 - Equipment.total_points(actor)), 0, 25 - Equipment.total_points(actor))
 	var spec: String = actor.get("kit", {}).get("spec", "")
+	if spec != "":
+		spec = school_name(actor.get("class",""),spec)
+		actor.kit.spec = spec
 	if spec != "" and class_kits.get(actor.get("class",""), {}).has(spec):
 		grant_keystone(actor, spec)
 	sync_prepared(actor)

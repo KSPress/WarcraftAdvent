@@ -1748,6 +1748,7 @@ func fill_contacts(npcs: Array) -> void:
 	clear_group(contact_results)
 	var found := 0
 	for npc: Dictionary in npcs:
+		if npc.has("teaches") and not book.trainer_for(book.hero(),npc): continue
 		var school := book.trainer_school(book.hero(),npc,zone_id)
 		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
 			continue
@@ -3336,7 +3337,9 @@ func world_screen(parent: VBoxContainer) -> void:
 	var place := local_map_name(world_zone)
 	var marked: bool = book.marked_regions.has(world_zone)
 	var subtitle := "Added to Quest Maps" if marked else ""
-	if WorldAtlas.EXTRA_ZONES.has(world_zone):
+	if world_zone in ["90011","90019"]:
+		subtitle = "Specialization trainers" + (" · Added to Quest Maps" if marked else "")
+	elif WorldAtlas.EXTRA_ZONES.has(world_zone):
 		subtitle = "Map only · No imported quests" + (" · Added to Quest Maps" if marked else "")
 	heading(chart, zone_name(world_zone), subtitle)
 	var actions := flow(chart, 6)
@@ -3400,6 +3403,7 @@ func pin_button(parent: Node, actor: Dictionary, key: String) -> void:
 	action(parent, "Edit hotbar" if key in actor.shortcuts else "Assign to hotbar", panes.assign.bind(key))
 
 func spell_art(actor: Dictionary, spell: Dictionary) -> String:
+	if spell.has("client_icon"): return icon_path(spell.client_icon)
 	if spell.has("profile"):
 		var icons := {"ward": "inv_shield_04", "strike": "ability_rogue_ambush", "snare": "spell_frost_frostnova", "dash": "ability_rogue_sprint", "heal": "spell_holy_holybolt"}
 		var art := icon_path(icons[spell.profile])

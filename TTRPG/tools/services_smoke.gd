@@ -52,14 +52,40 @@ func run():
 	actor = book.hero()
 	actor.coin = 123456
 	await visit("9","Janos Hammerknuckle","Merchant")
+	for faction in ["Alliance","Horde"]:
+		var coverage = {}
+		for race in book.origins[faction]:
+			var home = book.trainer_schools[race[0]]
+			for job in book.class_kits:
+				var lane = home.schools[job]
+				var key = job + "/" + lane
+				coverage[key] = coverage.get(key,0)+1
+				check(book.class_kits[job].has(lane) and lane in book.SCHOOL_ART[job],key)
+				var found = false
+				for person in book.zone_data(home.zone).npcs:
+					if book.npc_race(person,home.zone)==race[1] and book.trainer_school({"class":job},person,home.zone)==lane:
+						found = true
+						break
+				check(found,race[0]+" missing "+key)
+		check(coverage.size()==33,faction+" coverage")
+		for key in coverage: check(coverage[key]>=2,key+" coverage")
 	for job in book.class_kits:
-		var schools = {}
-		for area in ["9","132","1","1519","14","215","141","85","3430","1637","1657","1537","1638","3487","1497","4298","3524","3557","139","2417"]:
-			if not FileAccess.file_exists("res://data/zones/"+area+".json"): continue
-			for person in book.zone_data(area).npcs:
-				var lane = book.trainer_school({"class":job},person,area)
-				if lane: schools[lane] = true
-		check(schools.size()==3,"Missing trainer for "+job)
+		var groups = book.spellbook_groups({"class":job})
+		for lane in groups:
+			for spell in groups[lane]:
+				check(ui.has_art(ui.icon_path(spell.client_icon)),spell.name)
+	for job in book.OLD_SCHOOLS:
+		for previous in book.OLD_SCHOOLS[job]:
+			var saved = actor.duplicate(true)
+			saved["class"] = job
+			saved.kit = {"spec": previous}
+			for stat in saved.stats: saved.stats[stat] = 6
+			book.setup_actor(saved)
+			check(saved.kit.spec == book.OLD_SCHOOLS[job][previous],job+" save migration "+previous)
+	for race in book.racial_abilities:
+		for ability in book.racial_abilities[race]:
+			check(ui.has_art(ui.icon_path(ability[2])),ability[1])
+	check(book.spell_icons.Fireball[2]=="spell_fire_flamebolt" and book.spell_icons.Charge[2]=="ability_warrior_charge","Client icons")
 	var service = ui.services
 	await snap("merchant")
 	var first = service.merchant_rows()[0]
@@ -95,7 +121,7 @@ func run():
 	await snap("talents")
 	check(book.trainer_school(actor,ui.contact,"132")=="Protection","Dwarf warrior")
 	check(ui.find_child("Specialization",true,false).texture is AtlasTexture,"Specialization art")
-	for pair in [["9","Warrior","Arms"],["9","Primalist","Restoration"],["132","Primalist","Enhancement"]]:
+	for pair in [["9","Warrior","Arms"],["9","Primalist","Enhancement"],["132","Primalist","Elemental"]]:
 		var npc = {"id":26330 if pair[1]=="Primalist" else 26332}
 		check(book.trainer_school({"class":pair[1]},npc,pair[0])==pair[2],pair[2])
 	var forbidden = book.class_kits.Warrior.Arms[1].id

@@ -1,0 +1,258 @@
+{
+  "Human": {
+    "zone": "12",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Petals",
+      "Rogue": "Assassin",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Holy",
+      "Primalist": "Enhancement",
+      "Priest": "Life",
+      "Druid": "Restoration",
+      "Mage": "Fire",
+      "Psion": "Bulwark",
+      "Death Knight": "Blood"
+    }
+  },
+  "Dwarf": {
+    "zone": "1",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Thorns",
+      "Rogue": "Brigand",
+      "Hunter": "Marksmanship",
+      "Paladin": "Guardian",
+      "Primalist": "Elemental",
+      "Priest": "Life",
+      "Druid": "Balance",
+      "Mage": "Frost",
+      "Psion": "Bulwark",
+      "Death Knight": "Frost"
+    }
+  },
+  "Kul Tiran": {
+    "zone": "90011",
+    "schools": {
+      "Warrior": "Fury",
+      "Bard": "Leaves",
+      "Rogue": "Brigand",
+      "Hunter": "Survival",
+      "Paladin": "Guardian",
+      "Primalist": "Restoration",
+      "Priest": "Void",
+      "Druid": "Restoration",
+      "Mage": "Frost",
+      "Psion": "Cloak",
+      "Death Knight": "Blood"
+    }
+  },
+  "Worgen": {
+    "zone": "90019",
+    "schools": {
+      "Warrior": "Fury",
+      "Bard": "Thorns",
+      "Rogue": "Assassin",
+      "Hunter": "Survival",
+      "Paladin": "Retribution",
+      "Primalist": "Enhancement",
+      "Priest": "Death",
+      "Druid": "Feral",
+      "Mage": "Fire",
+      "Psion": "Cloak",
+      "Death Knight": "Plague"
+    }
+  },
+  "Gnome": {
+    "zone": "1537",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Petals",
+      "Rogue": "Subtlety",
+      "Hunter": "Marksmanship",
+      "Paladin": "Guardian",
+      "Primalist": "Elemental",
+      "Priest": "Void",
+      "Druid": "Restoration",
+      "Mage": "Arcane",
+      "Psion": "Mirage",
+      "Death Knight": "Plague"
+    }
+  },
+  "Night Elf": {
+    "zone": "141",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Leaves",
+      "Rogue": "Subtlety",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Holy",
+      "Primalist": "Restoration",
+      "Priest": "Life",
+      "Druid": "Balance",
+      "Mage": "Arcane",
+      "Psion": "Cloak",
+      "Death Knight": "Frost"
+    }
+  },
+  "High Elf": {
+    "zone": "1519",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Petals",
+      "Rogue": "Assassin",
+      "Hunter": "Marksmanship",
+      "Paladin": "Retribution",
+      "Primalist": "Elemental",
+      "Priest": "Life",
+      "Druid": "Balance",
+      "Mage": "Arcane",
+      "Psion": "Mirage",
+      "Death Knight": "Blood"
+    }
+  },
+  "Taunka": {
+    "zone": "65",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Leaves",
+      "Rogue": "Subtlety",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Guardian",
+      "Primalist": "Enhancement",
+      "Priest": "Death",
+      "Druid": "Feral",
+      "Mage": "Frost",
+      "Psion": "Bulwark",
+      "Death Knight": "Frost"
+    }
+  },
+  "Orc": {
+    "zone": "14",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Thorns",
+      "Rogue": "Brigand",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Retribution",
+      "Primalist": "Enhancement",
+      "Priest": "Death",
+      "Druid": "Feral",
+      "Mage": "Fire",
+      "Psion": "Bulwark",
+      "Death Knight": "Plague"
+    }
+  },
+  "Troll": {
+    "zone": "363",
+    "schools": {
+      "Warrior": "Fury",
+      "Bard": "Leaves",
+      "Rogue": "Assassin",
+      "Hunter": "Survival",
+      "Paladin": "Holy",
+      "Primalist": "Elemental",
+      "Priest": "Death",
+      "Druid": "Balance",
+      "Mage": "Fire",
+      "Psion": "Cloak",
+      "Death Knight": "Blood"
+    }
+  },
+  "Tauren": {
+    "zone": "215",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Leaves",
+      "Rogue": "Subtlety",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Holy",
+      "Primalist": "Restoration",
+      "Priest": "Life",
+      "Druid": "Restoration",
+      "Mage": "Frost",
+      "Psion": "Bulwark",
+      "Death Knight": "Blood"
+    }
+  },
+  "Blood Elf": {
+    "zone": "3430",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Petals",
+      "Rogue": "Assassin",
+      "Hunter": "Marksmanship",
+      "Paladin": "Retribution",
+      "Primalist": "Elemental",
+      "Priest": "Life",
+      "Druid": "Balance",
+      "Mage": "Arcane",
+      "Psion": "Mirage",
+      "Death Knight": "Blood"
+    }
+  },
+  "Forsaken": {
+    "zone": "85",
+    "schools": {
+      "Warrior": "Arms",
+      "Bard": "Thorns",
+      "Rogue": "Assassin",
+      "Hunter": "Marksmanship",
+      "Paladin": "Retribution",
+      "Primalist": "Enhancement",
+      "Priest": "Void",
+      "Druid": "Restoration",
+      "Mage": "Frost",
+      "Psion": "Cloak",
+      "Death Knight": "Plague"
+    }
+  },
+  "Forgotten": {
+    "zone": "154",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Petals",
+      "Rogue": "Subtlety",
+      "Hunter": "Survival",
+      "Paladin": "Guardian",
+      "Primalist": "Restoration",
+      "Priest": "Death",
+      "Druid": "Balance",
+      "Mage": "Arcane",
+      "Psion": "Bulwark",
+      "Death Knight": "Plague"
+    }
+  },
+  "Goblin": {
+    "zone": "17",
+    "schools": {
+      "Warrior": "Protection",
+      "Bard": "Petals",
+      "Rogue": "Brigand",
+      "Hunter": "Marksmanship",
+      "Paladin": "Guardian",
+      "Primalist": "Elemental",
+      "Priest": "Void",
+      "Druid": "Restoration",
+      "Mage": "Fire",
+      "Psion": "Mirage",
+      "Death Knight": "Frost"
+    }
+  },
+  "Vrykul": {
+    "zone": "495",
+    "schools": {
+      "Warrior": "Fury",
+      "Bard": "Thorns",
+      "Rogue": "Brigand",
+      "Hunter": "Beast Mastery",
+      "Paladin": "Retribution",
+      "Primalist": "Elemental",
+      "Priest": "Death",
+      "Druid": "Feral",
+      "Mage": "Frost",
+      "Psion": "Bulwark",
+      "Death Knight": "Frost"
+    }
+  }
+}
