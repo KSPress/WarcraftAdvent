@@ -2601,10 +2601,10 @@ func set_inventory_mode(value: String) -> void:
 	refresh()
 
 func item_color(item: Dictionary, dark_background: bool) -> Color:
-	var quality := clampi(int(item.quality), 0, ChronicleScript.RARITY_COLORS.size() - 1)
+	var quality := Equipment.quality(item)
 	if dark_background:
 		return Color(ChronicleScript.RARITY_COLORS[quality])
-	return Color(["#654a3d", "#452c1a", "#275e27", "#114e85", "#65348a", "#9f410d", "#6e4b05", "#155f61"][quality])
+	return Color(["#654a3d", "#452c1a", "#275e27", "#114e85", "#65348a"][quality])
 
 func item_art(item: Dictionary) -> Texture2D:
 	return illustration_texture(item.get("illustration",""))
@@ -2648,7 +2648,7 @@ func bind_item_tip(control: Control, item: Dictionary) -> void:
 	control.tree_exiting.connect(bag_input.hide_tooltip)
 
 func item_tooltip(item: Dictionary, prices := true) -> String:
-	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)]]
+	var lines: PackedStringArray = [item.name, ChronicleScript.RARITY[Equipment.quality(item)]]
 	var type_name: String = tabletop.item_category(item)
 	var types := PackedStringArray(Equipment.catalog_types(item))
 	if not types.is_empty():
@@ -2715,7 +2715,7 @@ func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
 	picture(head, icon_path(item.icon), Vector2(56, 56))
 	var titles := column(head, 3)
 	text(titles, item.name, 24, item_color(item, false), true)
-	text(titles, "%s  ·  ×%d" % [ChronicleScript.RARITY[clampi(int(item.quality), 0, 7)], quantity], 14, INK)
+	text(titles, "%s  ·  ×%d" % [ChronicleScript.RARITY[Equipment.quality(item)], quantity], 14, INK)
 	show_item_art(parent,item)
 	var lines := item_tooltip(item,false).split("\n")
 	if lines.size() > 2:

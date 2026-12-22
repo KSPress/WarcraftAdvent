@@ -27,6 +27,7 @@ func run() -> void:
 	var counts := [0, 0, 0, 0]
 	var builds := {}
 	for item: Dictionary in book.items.values():
+		verify(int(item.get("quality", 1)) <= 4, item.name)
 		if not item.has("gear_level"): continue
 		var level := int(item.gear_level)
 		var gates: Dictionary = item.gates
@@ -58,12 +59,18 @@ func run() -> void:
 	book.rules.throw_faces = draw
 	book.rules.play_weapon_critical = Callable()
 	var actor := {"stats":{}, "equip":{"off":"shield"}}
-	for q in range(1,8):
+	for q in range(8):
+		var copies := clampi(q, 1, 4)
+		var gear := book.normalize_item({"name":"Test", "quality":q, "category":"Melee", "die":6})
+		verify(gear.quality == mini(q, 4), "Imported rarity "+str(q))
+		if q >= 4:
+			verify(hub.item_tooltip(gear).contains("Epic") and hub.item_tooltip(gear).contains("3 ADV"), "Epic tooltip")
+			verify(hub.item_color(gear, true) == Color("#ce96ff"), "Epic color")
 		book.items.shield = {"type":14,"armor_die":10,"quality":q,"name":"Shield"}
 		var guard = await book.roll_reduction(actor)
-		verify(guard.total == q, "Shield quality "+str(q))
+		verify(guard.total == copies and draws.back() == [10,copies], "Shield quality "+str(q))
 		var swing = await book.weapon_damage(actor, {"type":17,"damage":10,"diceCount":2,"quality":q})
-		verify(draws.back() == [10,2*q] and swing.total == (q + mini(2*q, 9) - (1 if q == 1 else 0)), "Weapon quality "+str(q))
+		verify(draws.back() == [10,2*copies] and swing.total == (3*copies - (1 if copies == 1 else 0)), "Weapon quality "+str(q))
 	forced = [[1,10,3,7,1,2],[2,3,5]]
 	var crit = await book.weapon_damage(actor, {"type":17,"damage":10,"diceCount":2,"quality":3})
 	verify(crit.crit and crit.total == 22 and crit.groups == [[10,5],[7]], "Rare exploding pair")

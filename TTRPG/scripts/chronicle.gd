@@ -40,8 +40,8 @@ const SLOT_NAMES = {
 	"main": "Main hand", "off": "Off hand", "ranged": "Ranged",
 	"bag1": "Bag I", "bag2": "Bag II", "bag3": "Bag III", "bag4": "Bag IV"
 }
-const RARITY = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"]
-const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff", "#ff9954", "#f5d988", "#8de1df"]
+const RARITY = ["Poor", "Common", "Uncommon", "Rare", "Epic"]
+const RARITY_COLORS = ["#aaa295", "#fff1d2", "#8ddd76", "#75b8ff", "#ce96ff"]
 
 var origins := {}
 var racial_lore := {}
@@ -1132,6 +1132,7 @@ static func normalize_item(source: Dictionary) -> Dictionary:
 		"die": die, "buy": 0, "sell": 0, "bonus": "", "category": category, "stat": "Strength",
 		"slots": 1, "damageType": "Physical", "statReq": 0, "diceCount": 1}, false)
 	item.sell = vendor_price(item)
+	item.quality = Equipment.quality(item)
 	item.die = die
 	item.slots = clampi(int(item.slots), 0, 20)
 	item.diceCount = clampi(int(item.diceCount), 1, 24)

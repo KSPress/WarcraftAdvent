@@ -55,10 +55,16 @@ static func restriction(member: Dictionary, item: Dictionary) -> String:
 		return "%s can equip up to %s armor." % [job, armor_limit(job)]
 	return ""
 
+const EPIC := 4
+
+static func quality(item: Dictionary) -> int:
+	return clampi(int(item.get("quality", 1)), 0, EPIC)
+
 static func tune_warcraft(item: Dictionary) -> void:
 	var group := int(item.get("class", 0))
 	var type := int(item.get("type", 0))
-	var rarity := int(item.get("quality", 0))
+	var rarity := quality(item)
+	item.quality = rarity
 	tune_requirements(item)
 	var level := int(item.get("gear_level", 1))
 	var tier := 0 if level <= 10 else 1 if level <= 30 else 2 if level <= 50 else 3 if level <= 60 else 4 if level <= 70 else 5
@@ -250,7 +256,7 @@ static func weapon_stat(item: Dictionary) -> String:
 	return "Agility" if int(item.type) in [15, 25, 26] else str(item.get("stat", "Strength"))
 
 static func advantage(item: Dictionary) -> int:
-	return clampi(int(item.get("quality", 1)) - 1, 0, 6)
+	return maxi(0, quality(item) - 1)
 
 static func adv_label(item: Dictionary) -> String:
 	var n := advantage(item)
