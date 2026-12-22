@@ -286,6 +286,7 @@ func game_menu() -> void:
 var panes = preload("res://scripts/panes.gd").new()
 
 func go(destination: String) -> void:
+	services.reset()
 	panes.reset()
 	if destination == "Pack":
 		inventory_mode = "Backpack"
@@ -355,6 +356,11 @@ func _build() -> void:
 	var talking := not contact.is_empty() and tab == "Atlas" and gallery.is_empty()
 	if talking:
 		root = dialogue_window(shell)
+		if services.active():
+			services.render(self, root)
+			root = shell
+			make_footer()
+			return
 	elif not foyer:
 		make_header()
 		if panes.detailed and tab in ["Spells","Atlas","Pack"]:
@@ -1532,6 +1538,7 @@ func open_gallery(which: String) -> void:
 	refresh()
 
 func open_zone(id: String, return_to: String = "Atlas") -> void:
+	services.reset()
 	if not book.zones.has(id):
 		return
 	panes.reset()
@@ -1554,7 +1561,7 @@ func back_to_atlas() -> void:
 	go(zone_return)
 
 func visible_contact(npc: Dictionary) -> bool:
-	return book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
+	return book.table_mode or book.met.has(str(int(npc.id))) or (book.location == zone_id and (not npc.get("shop", []).is_empty() or "Trainer" in npc.role)) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
 
 func contact_quest_marker(npc: Dictionary) -> String:
 	if npc.end.any(func(id: Variant) -> bool: return quest_display_status(str(int(id))) == "Ready"):
@@ -1741,7 +1748,8 @@ func fill_contacts(npcs: Array) -> void:
 	clear_group(contact_results)
 	var found := 0
 	for npc: Dictionary in npcs:
-		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role).to_lower().contains(contact_query.strip_edges().to_lower())):
+		var school := book.trainer_school(book.hero(),npc,zone_id)
+		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
 			continue
 		match contact_filter:
 			"Quest givers":
@@ -1762,6 +1770,9 @@ func fill_contacts(npcs: Array) -> void:
 		if NPC_ART.has(npc.name):
 			button.icon = npc_face(npc.name)
 			button.add_theme_constant_override("icon_max_width",48)
+		if not school.is_empty():
+			button.text += "  ·  " + school
+			button.icon = services.school_icon(self,book.hero(),school)
 		button.tooltip_text = npc.role
 		found += 1
 	if not found:
@@ -1824,7 +1835,11 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 	var surface_frame: Control = parent.get_parent()
 	if not parent.has_meta("dialogue_map"): corner_trim(surface_frame)
 
+var services := preload("res://scripts/npc_services.gd").new()
+
 func open_contact(npc: Dictionary) -> void:
+	services.reset()
+	book.notice = ""
 	if zone_id == book.location and not book.met.has(str(int(npc.id))):
 		book.meet(npc)
 	contact = npc
@@ -1926,7 +1941,10 @@ func show_npc_art(parent: Control, speaker: String) -> TextureRect:
 	return body
 
 func leave_dialogue() -> void:
-	if quest_id.is_empty(): contact = {}
+	if services.active():
+		services.reset()
+		book.notice = ""
+	elif quest_id.is_empty(): contact = {}
 	quest_id = ""
 	if not playing.is_empty():
 		audio.stop()
@@ -1943,7 +1961,7 @@ func crimson(button: Button) -> void:
 func dialogue_window(shell: VBoxContainer) -> VBoxContainer:
 	var layout: BoxContainer = row(shell,10) if wide else column(shell,5)
 	layout.size_flags_vertical = SIZE_EXPAND_FILL
-	if not short_window and size.y >= 610:
+	if not services.active() and not short_window and size.y >= 610:
 		var stage_area := column(layout,0)
 		if quest_id.is_empty() and NPC_ART.has(contact.name):
 			var figure := show_npc_art(stage_area,contact.name)
@@ -1959,11 +1977,18 @@ func dialogue_window(shell: VBoxContainer) -> VBoxContainer:
 				map.custom_minimum_size.y = minf(270,size.y*.21)
 				map.size_flags_vertical = SIZE_EXPAND_FILL
 	var frame := PanelContainer.new()
-	frame.name = "QuestWindow"
+	frame.name = "ServiceWindow" if services.active() else "QuestWindow"
+	if services.active() and size.x > 760:
+		var gutter := margin(layout, 0)
+		gutter.size_flags_horizontal = SIZE_EXPAND_FILL
+		gutter.size_flags_vertical = SIZE_EXPAND_FILL
+		var inset := maxi(0, int((size.x - (900 if short_window else 740)) / 2))
+		for side in ["margin_left", "margin_right"]: gutter.add_theme_constant_override(side,inset)
+		gutter.add_child(frame)
 	frame.size_flags_horizontal = SIZE_EXPAND_FILL
 	frame.size_flags_vertical = SIZE_EXPAND_FILL
 	frame.add_theme_stylebox_override("panel",box(Color("#211d1b"),Color("#918675"),9,3,6))
-	layout.add_child(frame)
+	if not frame.get_parent(): layout.add_child(frame)
 	var inside := column(frame,3)
 	var strip := row(inside,6)
 	var circle := PanelContainer.new()
@@ -1976,17 +2001,26 @@ func dialogue_window(shell: VBoxContainer) -> VBoxContainer:
 	circle.add_child(mask)
 	panes.load_art()
 	var portrait := picture(mask,"",Vector2.ZERO)
-	portrait.texture = npc_face(contact.name) if NPC_ART.has(contact.name) else panes.art("scroll")
+	portrait.texture = services.portrait(self,contact)
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var names := column(strip,0)
+	if services.active():
+		var plate := PanelContainer.new()
+		strip.add_child(plate)
+		strip.move_child(plate,1)
+		plate.size_flags_horizontal = SIZE_EXPAND_FILL
+		plate.size_flags_vertical = SIZE_SHRINK_CENTER
+		plate.add_theme_stylebox_override("panel",box(Color("#121113"),Color("#766958"),6,2,5))
+		names.reparent(plate,false)
 	names.alignment = BoxContainer.ALIGNMENT_CENTER
-	text(names,contact.name,18,CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text(names,contact.name,18,GOLD if services.active() else CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if not short_window:
 		text(names,zone_name(zone_id),13,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var close := action(strip,"X",leave_dialogue)
 	close.custom_minimum_size.x = 44
 	close.size_flags_vertical = SIZE_SHRINK_CENTER
-	close.accessibility_name = "Back to conversation" if quest_id!="" else "Close conversation"
+	close.accessibility_name = "Back to conversation" if quest_id!="" or services.active() else "Close conversation"
 	crimson(close)
 	return inside
 
@@ -2002,6 +2036,7 @@ func contact_screen(parent: VBoxContainer) -> void:
 	if greeting.is_empty():
 		greeting = "Greetings, $n." # npc_text 68
 	text(conversation, ChronicleScript.dialogue(greeting, book.hero()), 17, INK)
+	services.links(self, conversation)
 	var board := conversation
 	rule(board,INK)
 	text(board, "Discuss a quest", 22, INK, true)
@@ -2021,64 +2056,6 @@ func contact_screen(parent: VBoxContainer) -> void:
 		count += 1
 	if not count:
 		text(board, "No quests available from this contact.", 15, INK)
-	if str(contact.role).contains("Trainer") and not book.hero().is_empty():
-		action(conversation, "Train with this expert", tabletop.open_training, true).disabled = book.location != zone_id
-	if book.trainer_for(book.hero(), contact):
-		class_trainer_stock(parent, book.hero())
-	if not contact.shop.is_empty():
-		var shop := wood(parent)
-		text(shop, "Vendor stock", 26, GOLD, true)
-		var stock: Array = contact.shop.map(func(id): return str(int(id)))
-		if str(contact.role).contains("Vendor") and contact.shop.any(func(id): return int(id) in [117, 159, 4540, 4604, 2070, 4496]):
-			stock += ["wa-rope", "wa-grappling-hook", "wa-canteen", "wa-torch", "wa-tinderbox", "wa-bedroll", "wa-ration", "wa-pickaxe", "wa-repair-kit"]
-		for key: String in stock:
-			var info: Dictionary = book.items.get(key, {})
-			if info.is_empty():
-				continue
-			if info.buy <= 0:
-				continue
-			var button := action(shop, "%s   ·   %s" % [info.name, ChronicleScript.item_price(info.buy)], buy_item.bind(key), false, icon_path(info.icon))
-			button.disabled = book.hero().is_empty() or book.hero().coin < int(info.buy) or book.location != zone_id
-			bind_item_tip(button,info)
-
-func class_trainer_stock(parent: VBoxContainer, actor: Dictionary) -> void:
-	var stock := wood(parent)
-	heading(stock, actor["class"] + " training", ChronicleScript.coin_text(actor.coin))
-	var training: Dictionary = book.class_kits.get(actor["class"], {"Shared": book.spellbook.get(actor["class"], [])})
-	if not Kit.state(actor).spec.is_empty() and book.encounter.is_empty() and book.location == zone_id:
-		var change := flow(stock)
-		for lane in training:
-			if lane != "Shared" and lane != Kit.state(actor).spec:
-				action(change, "Switch to " + lane, set_specialty.bind(actor, lane))
-	var count := 0
-	for group: String in training:
-		if group != "Shared":
-			text(stock, group, 20, GOLD, true)
-		for spell: Dictionary in training[group]:
-			var id := book.reward_item_key(spell.id)
-			if book.ability_known(actor, id):
-				continue
-			var copper := book.ability_cost(actor, id)
-			var price := "Learn" if copper == 0 else ChronicleScript.coin_text(copper)
-			var button := action(stock, "%s · %s" % [spell.name, price], learn_class_ability.bind(id, spell.name, contact, zone_id))
-			var problem := book.training_problem(actor, id, contact, zone_id)
-			button.disabled = not problem.is_empty()
-			if not book.ability_lock(actor, id).is_empty():
-				button.text = spell.name + " · " + book.ability_lock(actor, id)
-			button.tooltip_text = spell.description if problem.is_empty() else problem
-			count += 1
-	if count == 0:
-		text(stock, "You know every ability this trainer can teach at your current specialization.", 15, SOFT)
-
-func learn_class_ability(id: String, label: String, trainer: Dictionary, region: String) -> void:
-	if book.learn_ability(id, trainer, region):
-		book.notice = "Learned " + label + "."
-	refresh(true)
-
-func buy_item(key: String) -> void:
-	if book.buy(key):
-		book.notice = "Bought " + book.items[key].name + "."
-	refresh(true)
 
 func can_see_quest(quest: Dictionary) -> bool:
 	var id := str(int(quest.id))
@@ -3411,6 +3388,7 @@ func spells_screen(parent: VBoxContainer) -> void:
 var spell_lane := "Shared"
 
 func set_specialty(actor: Dictionary, lane: String) -> void:
+	if services.active() and (book.location != zone_id or lane != book.trainer_school(actor, contact, zone_id)): return
 	if not Kit.state(actor).spec.is_empty() and (zone_id != book.location or not book.trainer_for(actor, contact)):
 		return
 	if book.encounter.is_empty() and Kit.change_specialization(book, actor, lane):

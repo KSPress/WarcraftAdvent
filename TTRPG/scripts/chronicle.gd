@@ -535,6 +535,36 @@ func trainer_for(actor: Dictionary, npc: Dictionary) -> bool:
 	var trainer_class: String = class_training.get("trainers", {}).get(str(int(npc.get("id", 0))), "")
 	return not job.is_empty() and trainer_class == {"Bard": "Rogue", "Psion": "Mage"}.get(job, job)
 
+# NPC ancestry determines the school. The generic starter NPCs share an ID
+# between regions, so give them the local instructor's appearance and school.
+static func npc_race(npc: Dictionary, zone: String) -> String:
+	var race := str(npc.get("race", "")).to_lower().replace(" ", "").replace("-", "")
+	if not race.is_empty(): return race
+	if int(npc.get("id", 0)) in [26330, 26332]:
+		if zone in ["132","1"]: return "dwarf"
+		if zone in ["9","12"]: return "kultiran"
+	var model := str(npc.get("voice_model", "")).trim_suffix("female").trim_suffix("male")
+	return {"nightelf":"nelf","scourge":"undead","broken":"draenei","felorc":"orc","skeleton":"undead"}.get(model, model)
+
+func trainer_school(actor: Dictionary, npc: Dictionary, zone: String) -> String:
+	if not trainer_for(actor, npc): return ""
+	var job: String = actor["class"]
+	var race := npc_race(npc, zone)
+	var lanes: Array = class_kits[job].keys()
+	lanes.erase("Shared")
+	if job == "Death Knight":
+		return {"Amal'thazad":"Frost","Lady Alistra":"Unholy"}.get(npc.get("name",""), "Blood")
+	if job == "Warrior":
+		if race in ["dwarf","tauren","draenei"]: return "Protection"
+		return "Fury" if race in ["orc","troll","undead"] else "Arms"
+	if job == "Primalist":
+		if race in ["dwarf","orc"]: return "Enhancement"
+		return "Restoration" if race in ["kultiran","tauren","draenei"] else "Elemental"
+	if job == "Druid":
+		return {"nelf":"Balance","tauren":"Feral"}.get(race,"Life")
+	var index := 1 if race in ["dwarf","gnome","orc","tauren"] else 2 if race in ["bloodelf","undead","troll","goblin"] else 0
+	return lanes[index]
+
 func ability_cost(actor: Dictionary, id: Variant) -> int:
 	return int(class_training.get("prices", {}).get(actor.get("class", ""), {}).get(reward_item_key(id), {}).get("copper", 0))
 
@@ -551,6 +581,8 @@ func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: Stri
 	var reason := ability_lock(actor, id)
 	if not reason.is_empty():
 		return reason
+	if group != "Shared" and group != trainer_school(actor, npc, zone):
+		return "Visit a %s trainer." % group
 	if int(actor.coin) < ability_cost(actor, id):
 		return "Not enough coin."
 	return ""
@@ -814,6 +846,9 @@ func sell_stack_item(index: int) -> bool:
 	var value := vendor_price(item)
 	if value <= 0:
 		return false
+	if not member.has("buyback"): member.buyback = []
+	member.buyback.push_front({"id":member.bag[index].id, "price":value})
+	if member.buyback.size() > 12: member.buyback.pop_back()
 	remove(member.bag, index)
 	member.coin += value
 	notice = "Sold %s for %s." % [item.name, item_price(value)]
@@ -904,6 +939,23 @@ func apply_loadout(member: Dictionary, bag: Array, worn: Dictionary) -> bool:
 	member.bag = bag
 	member.equip = worn
 	member.hp = mini(member.hp, max_health(member))
+	save()
+	return true
+
+func repurchase(index: int) -> bool:
+	var actor := hero()
+	var history: Array = actor.get("buyback", [])
+	if index < 0 or index >= history.size(): return false
+	var sale: Dictionary = history[index]
+	if not items.has(sale.id) or int(sale.price) <= 0 or actor.coin < sale.price: return false
+	var bag: Array = actor.bag.duplicate(true)
+	receive(bag, sale.id, 1)
+	if slot_use(bag) > bag_capacity(actor):
+		notice = "Your backpack is full."
+		return false
+	actor.bag = bag
+	actor.coin -= int(sale.price)
+	history.remove_at(index)
 	save()
 	return true
 

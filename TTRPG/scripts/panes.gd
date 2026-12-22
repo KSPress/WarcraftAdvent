@@ -717,14 +717,17 @@ func fill_zone(rows,npcs):
 	var contacts = []
 	for npc in npcs:
 		if npc.name.begins_with("[DND]") or npc.name.begins_with("[PH]"): continue
-		if not ui.visible_contact(npc) or (query!="" and (npc.name+" "+npc.role).findn(query)<0): continue
+		if not ui.visible_contact(npc): continue
+		var school = book.trainer_school(hero,npc,ui.zone_id)
+		if query!="" and (npc.name+" "+npc.role+" "+school).findn(query)<0: continue
 		var status = ui.contact_quest_marker(npc)
 		if filter and status=="": continue
-		contacts.append([npc,status])
+		contacts.append([npc,status,school])
 	contacts.sort_custom(func(a,b): return ["?","silver","!",""].find(a[1])<["?","silver","!",""].find(b[1]))
 	for pair in contacts:
 		var npc = pair[0]
 		var status = pair[1]
+		var school = pair[2]
 		var row = Control.new()
 		rows.add_child(row)
 		row.custom_minimum_size = Vector2(550,79)
@@ -732,7 +735,11 @@ func fill_zone(rows,npcs):
 		label(row,"?" if status=="silver" else status,8,5,58,69,41,Color.SILVER if status=="silver" else GOLD)
 		var role = npc.role if npc.role!="" else ("Quest giver" if status!="" else "Contact")
 		var icon = "inv_misc_coin_01" if "Vendor" in role else "inv_misc_book_09" if "Trainer" in role else "inv_misc_note_01"
-		socket(row,67,5,69,ui.npc_face(npc.name) if ui.NPC_ART.has(npc.name) else ui.icon_path(icon))
+		var portrait = ui.npc_face(npc.name) if ui.NPC_ART.has(npc.name) else ui.icon_path(icon)
+		if school:
+			role = school+" "+hero["class"]+" Trainer"
+			portrait = ui.services.school_icon(ui,hero,school)
+		socket(row,67,5,69,portrait)
 		label(row,npc.name,153,5,355,38,27).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,role,153,40,355,32,21,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,"›",510,5,39,66,42,GOLD)

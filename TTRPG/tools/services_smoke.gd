@@ -1,0 +1,145 @@
+extends SceneTree
+
+var ui
+var book
+var actor
+var failed = false
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok, what):
+	if not ok:
+		failed = true
+		push_error(what)
+
+func settle():
+	for i in range(6): await process_frame
+
+func snap(label):
+	await settle()
+	var window = ui.find_child("ServiceWindow",true,false)
+	if window:
+		check(window.get_global_rect().end.x <= ui.size.x+1 and window.get_global_rect().end.y <= ui.size.y+1, "Window overflow "+label+str(window.get_global_rect()))
+	if OS.get_environment("WA_SHOTS") != "":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("WA_SHOTS")+"/"+label+".png")
+
+func visit(zone,person,mode):
+	book.location = zone
+	ui.open_zone(zone)
+	ui.open_contact(book.zone_data(zone).npcs.filter(func(n):return n.name==person)[0])
+	await settle()
+	ui.services.open(mode)
+	await settle()
+
+func confirm():
+	var button = ui.find_child("ConfirmOffer",true,false)
+	check(button and not button.disabled, "Confirm must be enabled")
+	if button and not button.disabled: button.pressed.emit()
+	await settle()
+
+func run():
+	root.position = Vector2i(-10000,-10000)
+	root.size = Vector2i(390,820)
+	ui = preload("res://hub.tscn").instantiate()
+	root.add_child(ui)
+	await settle()
+	book = ui.book
+	book.party.clear()
+	await book.create_hero("Test","Alliance",book.origins.Alliance[0],book.origins.classes[0],
+		{"Strength":3,"Agility":2,"Intellect":0,"Spirit":0},"9")
+	actor = book.hero()
+	actor.coin = 123456
+	await visit("9","Janos Hammerknuckle","Merchant")
+	for job in book.class_kits:
+		var schools = {}
+		for area in ["9","132","1","1519","14","215","141","85","3430","1637","1657","1537","1638","3487","1497","4298","3524","3557","139","2417"]:
+			if not FileAccess.file_exists("res://data/zones/"+area+".json"): continue
+			for person in book.zone_data(area).npcs:
+				var lane = book.trainer_school({"class":job},person,area)
+				if lane: schools[lane] = true
+		check(schools.size()==3,"Missing trainer for "+job)
+	var service = ui.services
+	await snap("merchant")
+	var first = service.merchant_rows()[0]
+	var button = ui.find_child("Offer",true,false)
+	button.mouse_entered.emit()
+	await snap("inspection")
+	check(ui.find_child("ItemDetailsTooltip",true,false)!=null,"Hover inspection")
+	button.mouse_exited.emit()
+	button.pressed.emit()
+	await snap("selected")
+	await confirm()
+	check(actor.coin == 123456-first.price,"Purchase cost")
+	service.open("Sell")
+	await settle()
+	var sale = service.merchant_rows()[0]
+	service.pick(sale.key)
+	await settle()
+	await confirm()
+	check(actor.coin == 123456-first.price+sale.price,"Sale")
+	service.open("Buyback")
+	await settle()
+	service.pick(service.merchant_rows()[0].key)
+	await settle()
+	await confirm()
+	check(actor.coin==123456-first.price and actor.buyback.is_empty(),"Buyback exactly once")
+	ui.leave_dialogue()
+	await settle()
+	check(ui.contact.name=="Janos Hammerknuckle" and not service.active(),"Return to greeting")
+	ui.leave_dialogue()
+	await settle()
+	check(ui.contact.is_empty(),"Return to zone")
+	await visit("132","Thran Khorman","Talents")
+	await snap("talents")
+	check(book.trainer_school(actor,ui.contact,"132")=="Protection","Dwarf warrior")
+	check(ui.find_child("Specialization",true,false).texture is AtlasTexture,"Specialization art")
+	for pair in [["9","Warrior","Arms"],["9","Primalist","Restoration"],["132","Primalist","Enhancement"]]:
+		var npc = {"id":26330 if pair[1]=="Primalist" else 26332}
+		check(book.trainer_school({"class":pair[1]},npc,pair[0])==pair[2],pair[2])
+	var forbidden = book.class_kits.Warrior.Arms[1].id
+	check(not book.learn_ability(forbidden,ui.contact,"132"),"Different trainer required")
+	var rows = service.class_rows("Protection")
+	for row in rows: check(book.ability_group(actor,row.key) in ["Protection","Shared"],"Wrong school")
+	var available = rows.filter(func(r):return not r.known and r.reason=="")
+	check(not available.is_empty(),"Missing class lessons")
+	if available:
+		var skill = available[0]
+		var before = actor.coin
+		service.pick(skill.key)
+		await settle()
+		await confirm()
+		check(book.ability_known(actor,skill.key) and actor.coin==before-skill.price,"Class training")
+	await visit("1","Gimble Thistlefuzz","Profession")
+	await snap("profession")
+	var prior = actor.coin
+	service.pick("rank1")
+	await settle()
+	await confirm()
+	check(actor.skill_ranks.get("Enchanting & Inscription")==1 and actor.coin==prior-10,"Trade rank")
+	service.change_filter(1)
+	await settle()
+	var recipe = service.profession_rows("Enchanting").filter(func(r):return not r.has("rank") and not r.reason)[0]
+	service.pick(recipe.key)
+	await settle()
+	await confirm()
+	check(recipe.key in actor.learned_recipes,"Recipe learning")
+	root.size = Vector2i(360,640)
+	await visit("9","Dermot Johns","Merchant")
+	service.open("Sell")
+	await settle()
+	book.receive(actor.bag,"2361",1)
+	ui.refresh()
+	await settle()
+	var hammer = service.merchant_rows().filter(func(x):return x.id=="2361")[0]
+	service.pick(hammer.key)
+	await snap("hammer")
+	service.inspect(hammer,ui.find_child("Offer",true,false))
+	await snap("hammer-info")
+	check(ui.find_child("ItemIllustration",true,false)!=null,"Missing item art")
+	root.size = Vector2i(1140,720)
+	await visit("9","Dermot Johns","Merchant")
+	await snap("desktop")
+	print("Service checks complete ",not failed)
+	quit(1 if failed else 0)
