@@ -51,22 +51,53 @@ func run():
 		{"Strength":3,"Agility":2,"Intellect":0,"Spirit":0},"9")
 	actor = book.hero()
 	actor.coin = 123456
-	check(book.merchants.vendors.size()==2018,"Vendor coverage")
+	check(book.merchants.vendors.size()==2035,"Vendor coverage")
 	var old_bag = actor.bag.duplicate(true)
 	actor.bag = []
 	book.location = "1"
 	var general = book.zone_data("1").npcs.filter(func(n):return n.id==5101)[0]
 	check(general.vendor_type=="General Goods","Vendor title")
 	check(book.buy(general,0) and actor.coin==123431 and actor.bag[0].id=="159" and actor.bag[0].qty==5,"Water bundle")
+	actor.reputation = {"Stormwind":6}
+	for rank in range(8):
+		actor.reputation.Ironforge = rank
+		var price = [30,30,30,25,23,20,18,18][rank]
+		actor.coin = price-1
+		check(not book.buy(general,0),"Unaffordable bundle")
+		actor.coin = price
+		actor.bag = []
+		check(book.buy(general,0) and actor.coin==0,"Renown purchase "+str(rank))
+	actor.bag = []
+	actor.coin = 1400
+	check(book.buy(general,2) and actor.coin==0,"Revered bundle")
+	check(book.sale_price(book.items["1645"])==280 and book.sell_stack_item(0,general) and actor.coin==280,"Resale capped per item")
+	check(book.repurchase(0) and actor.coin==0 and actor.buyback.is_empty(),"Buyback at capped price")
+	for race in book.HERITAGE:
+		var group = book.HERITAGE[race]
+		var home = "3557" if race=="draenei" else book.trainer_schools[book.trainer_races[race]].zone
+		book.location = home
+		var keeper = book.zone_data(home).npcs.filter(func(n):return n.id==group[0])[0]
+		actor.coin = 100000000
+		actor.bag = []
+		actor.reputation = {group[1]:5}
+		check(not book.buy(keeper,0),"Heritage locked "+race)
+		actor.reputation[group[1]] = 6
+		for j in range(6):
+			check(book.buy(keeper,j) and actor.bag.back().id==str(group[2][j]),"Heritage purchase "+race)
+	actor.bag = []
+	actor.reputation = {}
+	actor.coin = 481950
 	book.location = "1637"
 	var quartermaster = book.zone_data("1637").npcs.filter(func(n):return n.id==34043)[0]
-	check(not book.buy(quartermaster,0),"Missing honor")
-	actor.honor = 6885
-	check(book.buy(quartermaster,0) and actor.honor==0 and actor.bag.back().id=="28118","Inherited honor offer")
+	check(not book.buy(quartermaster,0),"Requires Revered")
+	actor.reputation.Undercity = 6
+	check(book.buy(quartermaster,0) and actor.coin==0 and actor.bag.back().id=="28118","Inherited Revered coin offer")
 	var warbringer = book.zone_data("1637").npcs.filter(func(n):return n.id==15350)[0]
 	check(not book.buy(warbringer,0),"Missing token")
 	book.receive(actor.bag,"47395",1)
 	check(book.buy(warbringer,0) and actor.bag.back().id=="54637" and not actor.bag.any(func(stack):return stack.id=="47395"),"Token exchange")
+	actor.reputation = {}
+	actor.last_sellers = {}
 	actor.bag = old_bag
 	actor.coin = 123456
 	await visit("9","Janos Hammerknuckle","Merchant")

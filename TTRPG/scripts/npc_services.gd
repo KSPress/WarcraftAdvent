@@ -100,10 +100,11 @@ func turn(delta):
 func merchant_rows():
 	var rows = []
 	if mode == "Merchant":
+		var rank = book.standing(actor,book.merchant_faction(npc))
 		for index in range(npc.shop.size()):
 			var offer = npc.shop[index]
 			var id = offer[0]
-			var row = goods(id,offer[1],book.merchants.bundles.get(id,1),index)
+			var row = goods(id,book.renown_price(int(offer[1]),rank),book.merchants.bundles.get(id,1),index)
 			row.exchange = book.merchants.costs.get(offer[2],{})
 			row.payment = book.payment_text(row.exchange)
 			rows.append(row)
@@ -113,7 +114,7 @@ func merchant_rows():
 		for index in range(list.size()):
 			var entry = list[index]
 			if not book.items.has(entry.id): continue
-			var price = book.vendor_price(book.items[entry.id]) if selling else entry.price
+			var price = book.sale_price(book.items[entry.id],npc) if selling else entry.price
 			if price > 0: rows.append(goods(entry.id,price,entry.get("qty",1),index))
 	return rows
 
@@ -285,6 +286,7 @@ func entry_card(parent,entry,merchant):
 
 func inspection_item(entry):
 	var copy = entry.item.duplicate()
+	copy.shop_id = npc.id
 	if entry.has("exchange"):
 		copy.offer_price = entry.price
 		copy.offer_payment = entry.payment
@@ -304,6 +306,8 @@ func problem(entry):
 	if book.location != region: return "Travel to "+ui.zone_name(region)+" first."
 	if entry.reason: return entry.reason
 	if mode == "Merchant":
+		var gate = book.merchant_requirement(actor,npc)
+		if gate: return gate
 		var missing = book.payment_problem(actor,entry.exchange)
 		if missing: return missing
 	if mode == "Merchant" and entry.item.get("reputation",[]):
@@ -319,7 +323,7 @@ func transact(entry):
 	var success = false
 	match mode:
 		"Merchant": success = book.buy(npc,entry.index)
-		"Sell": success = book.sell_stack_item(entry.index)
+		"Sell": success = book.sell_stack_item(entry.index,npc)
 		"Buyback": success = book.repurchase(entry.index)
 		"Talents": success = book.learn_ability(entry.key,npc,region)
 		"Skills": success = book.add_library_item(actor,entry.key,true,true)
@@ -357,6 +361,12 @@ func render(host,parent):
 	var lane = ""
 	if merchant:
 		entries = merchant_rows()
+		var faction = book.merchant_faction(npc)
+		if mode == "Merchant" and faction:
+			var rank = book.standing(actor,faction)
+			var change = book.renown_price(100,rank)-100
+			var rate = "%+d%%" % change if change else "Base prices"
+			title = faction+"\n"+Equipment.REPUTATION_RANKS[rank]+" · "+rate
 		for entry in entries:
 			if not entry.group in filters: filters.append(entry.group)
 	elif mode == "Talents":

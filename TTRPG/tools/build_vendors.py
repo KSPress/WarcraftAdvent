@@ -29,7 +29,26 @@ TRADES = {
 FALLBACK = {entry: title for title, entries in TRADES.items() for entry in entries}
 
 
-def build(data, prices, costs, locations):
+def vendor_races(folder, models):
+    # Match the same display ancestry used for trainer portraits, even without a spawn.
+    races = {1: "human", 2: "orc", 3: "dwarf", 4: "nelf", 5: "undead", 6: "tauren",
+             7: "gnome", 8: "troll", 9: "goblin", 10: "bloodelf", 11: "draenei",
+             12: "orc", 14: "draenei", 15: "undead", 19: "taunka"}
+    extra = {r[0]: races.get(r[1]) for r in dbc(folder / "CreatureDisplayInfoExtra.dbc")[0]}
+    rows, strings = dbc(folder / "CreatureModelData.dbc")
+    paths = {r[0]: catalog.dbc_string(strings, r[2]).split("\\")[-1].lower() for r in rows}
+    prefixes = {"humanmalekid": "human", "humanfemalekid": "human", "orcmalekid": "orc",
+                "worgen.": "worgen", "frostvrykul": "vrykul", "amanitroll": "troll",
+                "zandalaritroll": "troll", "ghoul.": "undead", "northrendghoul": "undead"}
+    by_display = {}
+    for row in dbc(folder / "CreatureDisplayInfo.dbc")[0]:
+        name = paths.get(row[1], "")
+        by_display[row[0]] = extra.get(row[3]) or next(
+            (race for prefix, race in prefixes.items() if name.startswith(prefix)), "")
+    return {entry: by_display.get(model, "") for entry, model in models.items()}
+
+
+def build(data, prices, costs, locations, races):
     stock = defaultdict(list)
     for row in sorted(data["npc_vendor"], key=lambda r: r["slot"]):
         stock[row["entry"]].append((row["item"], row["ExtendedCost"]))
@@ -63,7 +82,8 @@ def build(data, prices, costs, locations):
                     copper = 0
             offers.append([str(item), copper, str(currency) if currency else ""])
         title = npc["subname"] or FALLBACK.get(entry, "General Goods")
-        vendors[str(entry)] = {"name": npc["name"], "title": title, "offers": offers}
+        vendors[str(entry)] = {"name": npc["name"], "title": title, "offers": offers,
+                               "race": races.get(entry, "")}
     assert len(stock) == len(vendors)
     zones = json.loads((PROJECT / "data/zones.json").read_text(encoding="utf8"))
     present = {str(n["id"]) for f in (PROJECT / "data/zones").glob("*.json")
@@ -84,11 +104,13 @@ if __name__ == "__main__":
     parser.add_argument("dump", type=Path)
     parser.add_argument("dbc", type=Path)
     args = parser.parse_args()
-    catalog.TABLES = {"npc_vendor", "creature_template", "creature"}
+    catalog.TABLES = {"npc_vendor", "creature_template", "creature", "creature_template_model"}
     data = catalog.dump_tables(args.dump)
     ids = {r["entry"] for r in data["npc_vendor"]}
     locate = terrain_locator(args.dbc, args.dbc.parent / "maps", dbc)
     locations = [(r["id"], locate(r)) for r in data.pop("creature") if r["id"] in ids]
     prices = {int(r["entry"]): [int(r[k]) for k in ("BuyPrice", "BuyCount", "FlagsExtra")]
               for r in item_rows(args.dump)}
-    build(data, prices, {r[0]: r for r in dbc(args.dbc / "ItemExtendedCost.dbc")[0]}, locations)
+    races = vendor_races(args.dbc, {r["CreatureID"]: r["CreatureDisplayID"]
+                                    for r in data["creature_template_model"] if r["Idx"] == 0})
+    build(data, prices, {r[0]: r for r in dbc(args.dbc / "ItemExtendedCost.dbc")[0]}, locations, races)

@@ -2548,8 +2548,8 @@ func inventory(parent: VBoxContainer) -> void:
 			pin_button(buttons, member, "item:" + str(stack.id))
 		if int(item.get("collection", 0)):
 			action(buttons, "Learn", learn_collectible, true)
-		if ChronicleScript.vendor_price(item) > 0:
-			action(buttons, "Sell for " + ChronicleScript.item_price(ChronicleScript.vendor_price(item)), sell_supply)
+		if book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {}) > 0:
+			action(buttons, "Sell for " + ChronicleScript.item_price(book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})), sell_supply)
 		action(buttons, "Destroy one", confirm_discard)
 		if int(item.get("damage", 0)) > 0 or int(item.get("armor", 0)) > 0 or item.get("category", "") in ["Spell", "Skill", "Engineering"]:
 			dice_action(buttons, "Roll or use", tabletop.roll_item.bind(member, item, stack.id))
@@ -2695,8 +2695,8 @@ func item_tooltip(item: Dictionary, prices := true) -> String:
 	if purchase > 0:
 		lines.append(("Price for %d " % quantity if quantity > 1 else "Purchase price ") + ChronicleScript.item_price(purchase))
 	if item.get("offer_payment",""): lines.append("Requires " + item.offer_payment)
-	if ChronicleScript.vendor_price(item) > 0:
-		lines.append("Vendor value " + ChronicleScript.item_price(ChronicleScript.vendor_price(item)))
+	if book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {}) > 0:
+		lines.append("Vendor value " + ChronicleScript.item_price(book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})))
 	return "\n".join(lines)
 
 func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
@@ -2710,7 +2710,7 @@ func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
 	if lines.size() > 2:
 		text(parent, "\n".join(lines.slice(2)), 15, INK)
 	var purchase_label := "Price for %d" % int(item.buy_count) if item.get("buy_count",1)>1 else "Purchase price"
-	for price in [[purchase_label,int(item.get("buy",0))],["Vendor value",ChronicleScript.vendor_price(item)]]:
+	for price in [[purchase_label,int(item.get("buy",0))],["Vendor value",book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})]]:
 		var total := int(price[1])
 		if total <= 0: continue
 		var coins := row(parent,4)
@@ -3042,7 +3042,7 @@ func reputation_controls(parent: Node, member: Dictionary) -> void:
 	var factions: Array = book.mount_factions.duplicate()
 	if factions.is_empty():
 		return
-	text(parent, "Record mount reputation", 18, GOLD)
+	text(parent, "Record faction Renown", 18, GOLD)
 	var controls := flow(parent)
 	var choice := select_option(controls, factions, 0, func(_index: int) -> void: pass)
 	var rank := select_option(controls, Equipment.REPUTATION_RANKS, 3, func(_index: int) -> void: pass)
@@ -3134,7 +3134,7 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	handlers.append(panes.assign.bind("item:"+str(stack.id)))
 	menu.add_item("Trade to party member", 1)
 	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
-	var vendor_value := ChronicleScript.vendor_price(item)
+	var vendor_value := book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})
 	menu.add_item("Sell for " + ChronicleScript.item_price(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(menu.get_item_index(2), vendor_value <= 0)
 	for slot: String in book.gear_slots(book.hero(), item):

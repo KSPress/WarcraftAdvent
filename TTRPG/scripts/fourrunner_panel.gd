@@ -721,8 +721,8 @@ func progression(parent: VBoxContainer, actor: Dictionary) -> void:
 	ui.action(money, "− Copper", change_coin.bind(actor, amount, -1))
 
 	if book.table_mode:
-		for key in ["honor","arena","arena_rating","arena_rating_3plus"]:
-			var title: String = {"honor":"Honor points","arena":"Arena points","arena_rating":"2v2 rating","arena_rating_3plus":"Best 3v3 or 5v5 rating"}[key]
+		for key in ["arena","arena_rating","arena_rating_3plus"]:
+			var title: String = {"arena":"Arena points","arena_rating":"2v2 rating","arena_rating_3plus":"Best 3v3 or 5v5 rating"}[key]
 			var row: HBoxContainer = ui.row(parent,5)
 			control_number(row,title,int(actor.get(key,0)),0,10000000,func(value):
 				actor[key] = int(value)

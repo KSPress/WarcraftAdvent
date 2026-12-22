@@ -148,6 +148,8 @@ func load_catalog() -> void:
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
 	merchants = load_json("res://data/vendor_catalog.json")
+	prepare_merchants()
+	for id in items: items[id].catalog_key = id
 	for id in merchants.bundles:
 		items[id].buy_count = int(merchants.bundles[id])
 	items["wa-crude-dagger"] = items["2092"].duplicate(true)
@@ -175,6 +177,8 @@ func load_catalog() -> void:
 			var required: Array = items[id].get("reputation", [])
 			if not required.is_empty() and not required[0] in mount_factions:
 				mount_factions.append(required[0])
+	for group in HERITAGE.values():
+		if not group[1] in mount_factions: mount_factions.append(group[1])
 	mount_factions.sort()
 	var level_one := load_json("res://data/level_one_items.json")
 	for id in level_one.get("ids", []):
@@ -253,6 +257,7 @@ func zone_data(id: String) -> Dictionary:
 		var data: Dictionary = zone_cache[id]
 		for npc in data.get("npcs", []):
 			attach_vendor(npc)
+		if not data.has("npcs"): data.npcs = []
 		for vendor in merchants.extra.get(id, []):
 			data.npcs.append(vendor_contact(vendor))
 		add_visiting_trainers(data,id)
@@ -905,12 +910,94 @@ static func vendor_price(item: Dictionary) -> int:
 	# Copper is the smallest unit. Discard fractional copper once per item.
 	return maxi(0,int(item.get("buy",0))) * 3 / (4 * maxi(1,int(item.get("buy_count",1))))
 
-func sell_stack_item(index: int) -> bool:
+# Stable NPC ID, Renown faction, then three armor pieces, two weapons and a mount.
+const HERITAGE := {
+	"human": [9800101,"Stormwind",[12422,12428,12429,28428,25133,18778]],
+	"kultiran": [9800102,"Kul Tiras",[7486,7491,7487,35808,38177,18777]],
+	"worgen": [9800103,"Gilneas",[2317,4252,5961,28581,18737,2411]],
+	"highelf": [9800104,"Silver Covenant",[24743,24747,24746,25249,50046,18776]],
+	"nelf": [9800105,"Darnassus",[35337,35336,35334,37809,25494,18766]],
+	"dwarf": [9800106,"Ironforge",[4082,4733,4084,7941,2099,18785]],
+	"gnome": [9800107,"Gnomeregan Exiles",[7935,23829,7926,25270,25292,18773]],
+	"taunka": [9800108,"Clan Wintermoore",[22661,22941,22701,18420,36666,18793]],
+	"orc": [9800109,"Orgrimmar",[15514,15513,15511,25823,36598,18797]],
+	"troll": [9800110,"Darkspear Trolls",[24695,24699,24698,33474,25183,18788]],
+	"tauren": [9800111,"Thunder Bluff",[16841,16844,16843,25494,18420,18794]],
+	"undead": [9800112,"Undercity",[22009,22008,22007,18737,13055,18791]],
+	"forgotten": [9800113,"The Forgotten",[7930,19059,7921,13246,44244,13334]],
+	"bloodelf": [9800114,"The Sin'Dorei",[24864,24868,24867,25138,28425,29223]],
+	"goblin": [9800115,"Goblin Loyalists",[15640,45118,15646,8194,1991,41508]],
+	"vrykul": [9800116,"Vrykul Exiles",[41353,41351,41347,43858,36607,44225]],
+	"draenei": [9800117,"Exodar",[23487,23488,23489,20504,2072,28481]],
+}
+
+func prepare_merchants() -> void:
+	# Convert the Honor component once. Mixed offers retain other requirements.
+	for vendor in merchants.vendors.values():
+		for offer in vendor.offers:
+			var honor := int(merchants.costs.get(offer[2],{}).get("honor",0))
+			if honor > 0:
+				offer[1] = int(offer[1]) + honor * 100
+				vendor.revered = true
+	for cost in merchants.costs.values(): cost.erase("honor")
+	for race in HERITAGE:
+		var group: Array = HERITAGE[race]
+		var key := str(group[0])
+		var people: String = trainer_races.get(race,"Draenei")
+		var zone: String = "3557" if race=="draenei" else trainer_schools[people].zone
+		var stock := []
+		for code in group[2]:
+			var id := str(code)
+			stock.append([id,int(items[id].buy),""])
+		merchants.vendors[key] = {"name":people+" Quartermaster","race":race,"revered":true,
+			"title":group[1]+" · Heritage","offers":stock}
+		if not merchants.extra.has(zone): merchants.extra[zone] = []
+		merchants.extra[zone].append(key)
+
+func merchant_faction(npc: Dictionary) -> String:
+	var vendor: Dictionary = merchants.vendors.get(reward_item_key(npc.get("id",0)),{})
+	var race: String = vendor.get("race","")
+	if race.is_empty(): race = npc_race(npc,location)
+	return HERITAGE[race][1] if race in HERITAGE else ""
+
+static func standing(actor: Dictionary, faction: String) -> int:
+	var rep: Dictionary = actor.get("reputation",{})
+	if faction == "": return 3
+	var alias: String = {"The Sin'Dorei":"Silvermoon City","Silver Covenant":"The Silver Covenant"}.get(faction,faction)
+	return clampi(int(rep.get(faction,rep.get(alias,3))),0,7)
+
+static func renown_price(base: int, rank: int) -> int:
+	if base <= 0: return 0
+	var percent: int = [120,120,120,100,90,80,70,70][rank]
+	return maxi(1,(base * percent + 50) / 100)
+
+func merchant_requirement(actor: Dictionary, npc: Dictionary) -> String:
+	var vendor: Dictionary = merchants.vendors.get(reward_item_key(npc.get("id",0)),{})
+	var faction := merchant_faction(npc)
+	if vendor.get("revered",false) and standing(actor,faction) < 6:
+		return "Requires Revered with "+faction+"."
+	return ""
+
+func sale_price(item: Dictionary, npc: Dictionary = {}) -> int:
+	var member := hero()
+	var key: String = item.get("catalog_key","")
+	var value := vendor_price(item)
+	if key == "" or member.is_empty(): return value
+	var seller := reward_item_key(npc.get("id", member.get("last_sellers",{}).get(key,0)))
+	var vendor: Dictionary = merchants.vendors.get(seller,{})
+	if vendor.is_empty(): return value
+	var rank := standing(member,merchant_faction({"id":seller}))
+	for offer in vendor.offers:
+		if offer[0] == key:
+			value = mini(value,renown_price(int(offer[1]),rank) / int(merchants.bundles.get(key,1)))
+	return value
+
+func sell_stack_item(index: int, npc: Dictionary = {}) -> bool:
 	var member := hero()
 	if member.is_empty() or index < 0 or index >= member.bag.size():
 		return false
 	var item: Dictionary = items.get(member.bag[index].id, {})
-	var value := vendor_price(item)
+	var value := sale_price(item,npc)
 	if value <= 0:
 		return false
 	if not member.has("buyback"): member.buyback = []
@@ -1029,7 +1116,8 @@ func repurchase(index: int) -> bool:
 func attach_vendor(npc: Dictionary) -> void:
 	var vendor: Dictionary = merchants.vendors.get(reward_item_key(npc.id), {})
 	if vendor.is_empty(): return
-	npc.vendor_type = vendor.title
+	npc.vendor_type = vendor.title + (" · Revered" if vendor.get("revered",false) else "")
+	if vendor.get("race","") and not npc.get("voice_model",""): npc.race = vendor.race
 	npc.shop = vendor.offers
 	if not npc.role.contains("Vendor"): npc.role += " · Vendor"
 
@@ -1049,7 +1137,7 @@ func visiting_merchants() -> Array:
 
 func payment_text(cost: Dictionary) -> String:
 	var parts := PackedStringArray()
-	for key in ["honor","arena"]:
+	for key in ["arena"]:
 		if cost.get(key,0) > 0: parts.append("%d %s" % [cost[key],key.capitalize()])
 	for token in cost.get("tokens",{}):
 		parts.append("%d × %s" % [cost.tokens[token],items[token].name])
@@ -1058,7 +1146,7 @@ func payment_text(cost: Dictionary) -> String:
 	return " + ".join(parts)
 
 func payment_problem(member: Dictionary, cost: Dictionary) -> String:
-	for key in ["honor","arena"]:
+	for key in ["arena"]:
 		if int(member.get(key,0)) < int(cost.get(key,0)): return "Not enough "+key.capitalize()+" points."
 	var rating := int(member.get("arena_rating_3plus",0))
 	if not cost.get("bracket",0): rating = maxi(rating,int(member.get("arena_rating",0)))
@@ -1080,7 +1168,9 @@ func buy(npc: Dictionary, index: int) -> bool:
 		return false
 	var offer: Array = offers[index]
 	var id: String = offer[0]
-	var price := int(offer[1])
+	notice = merchant_requirement(member,npc)
+	if not notice.is_empty(): return false
+	var price := renown_price(int(offer[1]),standing(member,merchant_faction(npc)))
 	if not items.has(id) or price < 0 or member.coin < price: return false
 	if offer[2] != "" and not merchants.costs.has(offer[2]): return false
 	var cost: Dictionary = merchants.costs.get(offer[2],{})
@@ -1108,7 +1198,9 @@ func buy(npc: Dictionary, index: int) -> bool:
 		return false
 	member.bag = bag
 	member.coin -= price
-	for currency in ["honor","arena"]:
+	if not member.has("last_sellers"): member.last_sellers = {}
+	member.last_sellers[id] = key
+	for currency in ["arena"]:
 		if cost.get(currency,0): member[currency] -= int(cost[currency])
 	save()
 	return true
