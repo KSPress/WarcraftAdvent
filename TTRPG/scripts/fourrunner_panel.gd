@@ -16,7 +16,7 @@ const RULEBOOK = {
 	"Turns and recovery": ["Heroes normally have three action points. A downed character has one action for a death save. Above 10 succeeds. Three successes stabilize at 1 health. Three failures mark the character as fallen. The table decides what happens next. A hit while down counts as a failure.",
 		"A rest heals with your racial die and resets signature use. Full treatment is a dedicated healing tool.",
 		"The opener rolls Agility if one side initiates; that side acts first. When both sides square off, everyone rolls. Companions follow their handlers."],
-	"Training and inventory": ["Train with a class trainer for the listed price. Add both class attributes to find your capacity, up to 15. At 5 choose a specialization and gain its keystone. Ordinary techniques are open across lanes. At 15 train your exclusive capstone. After a Rest, prepare learned techniques in your Spellbook and confirm your choices. Wear five different gear categories. Rings may repeat. A two-handed weapon uses both hands unless Titan’s Grip is prepared.",
+	"Training and inventory": ["Base toolkit spells cost 1 silver each. Train other spells for the listed price. Add both class attributes to find your capacity, up to 15. At 5 choose a specialization and train its keystone. Ordinary techniques are open across lanes. At 15 train your exclusive capstone. After a Rest, prepare learned techniques in your Spellbook and confirm your choices. Wear five different gear categories. Rings may repeat. A two-handed weapon uses both hands unless Titan’s Grip is prepared.",
 		"The backpack has sixteen slots. Equip up to four bags to add their listed slots. Each item stack takes one slot. Transfer gear only when the recipient can carry it.",
 		"Damage types are Physical, Arcane, Storm, and Frost. Apply situational effects and weaknesses at the table."],
 
@@ -719,6 +719,14 @@ func progression(parent: VBoxContainer, actor: Dictionary) -> void:
 	var amount: SpinBox = control_number(money, "", 1, 1, 10000000, func(_value: int) -> void: pass)
 	ui.action(money, "+ Copper", change_coin.bind(actor, amount, 1))
 	ui.action(money, "− Copper", change_coin.bind(actor, amount, -1))
+
+	if book.table_mode:
+		for key in ["honor","arena","arena_rating","arena_rating_3plus"]:
+			var title: String = {"honor":"Honor points","arena":"Arena points","arena_rating":"2v2 rating","arena_rating_3plus":"Best 3v3 or 5v5 rating"}[key]
+			var row: HBoxContainer = ui.row(parent,5)
+			control_number(row,title,int(actor.get(key,0)),0,10000000,func(value):
+				actor[key] = int(value)
+				book.save())
 
 func change_coin(actor: Dictionary, field: SpinBox, direction: int) -> void:
 	actor.coin = maxi(0, int(actor.coin) + direction * int(field.value))

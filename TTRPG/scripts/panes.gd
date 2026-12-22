@@ -717,11 +717,13 @@ func zone():
 func fill_zone(rows,npcs):
 	ui.clear_group(rows)
 	var contacts = []
+	if book.table_mode and query.strip_edges()!="" and not filter:
+		npcs = npcs + book.visiting_merchants()
 	for npc in npcs:
 		if npc.name.begins_with("[DND]") or npc.name.begins_with("[PH]"): continue
 		if not ui.visible_contact(npc): continue
 		var school = book.trainer_school(hero,npc,ui.zone_id)
-		if query!="" and (npc.name+" "+npc.role+" "+school).findn(query)<0: continue
+		if query!="" and (npc.name+" "+npc.role+" "+npc.get("vendor_type","")+" "+school).findn(query)<0: continue
 		var status = ui.contact_quest_marker(npc)
 		if filter and status=="": continue
 		contacts.append([npc,status,school])
@@ -741,6 +743,7 @@ func fill_zone(rows,npcs):
 		if school:
 			role = school+" "+hero["class"]+" Trainer"
 			portrait = ui.services.school_icon(ui,hero,school)
+		if npc.has("vendor_type"): role = npc.vendor_type
 		socket(row,67,5,69,portrait)
 		label(row,npc.name,153,5,355,38,27).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label(row,role,153,40,355,32,21,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -51,6 +51,24 @@ func run():
 		{"Strength":3,"Agility":2,"Intellect":0,"Spirit":0},"9")
 	actor = book.hero()
 	actor.coin = 123456
+	check(book.merchants.vendors.size()==2018,"Vendor coverage")
+	var old_bag = actor.bag.duplicate(true)
+	actor.bag = []
+	book.location = "1"
+	var general = book.zone_data("1").npcs.filter(func(n):return n.id==5101)[0]
+	check(general.vendor_type=="General Goods","Vendor title")
+	check(book.buy(general,0) and actor.coin==123431 and actor.bag[0].id=="159" and actor.bag[0].qty==5,"Water bundle")
+	book.location = "1637"
+	var quartermaster = book.zone_data("1637").npcs.filter(func(n):return n.id==34043)[0]
+	check(not book.buy(quartermaster,0),"Missing honor")
+	actor.honor = 6885
+	check(book.buy(quartermaster,0) and actor.honor==0 and actor.bag.back().id=="28118","Inherited honor offer")
+	var warbringer = book.zone_data("1637").npcs.filter(func(n):return n.id==15350)[0]
+	check(not book.buy(warbringer,0),"Missing token")
+	book.receive(actor.bag,"47395",1)
+	check(book.buy(warbringer,0) and actor.bag.back().id=="54637" and not actor.bag.any(func(stack):return stack.id=="47395"),"Token exchange")
+	actor.bag = old_bag
+	actor.coin = 123456
 	await visit("9","Janos Hammerknuckle","Merchant")
 	for faction in ["Alliance","Horde"]:
 		var coverage = {}

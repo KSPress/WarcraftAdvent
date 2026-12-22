@@ -19,7 +19,6 @@ const TRADES = {
 const SKILL = {"Mining":"Mining & Blacksmithing","Blacksmithing":"Mining & Blacksmithing",
 	"Enchanting":"Enchanting & Inscription","Inscription":"Enchanting & Inscription",
 	"Skinning":"Skinning & Leatherworking","Leatherworking":"Skinning & Leatherworking"}
-const GENERAL_STOCK = ["wa-rope","wa-grappling-hook","wa-canteen","wa-torch","wa-tinderbox","wa-bedroll","wa-ration","wa-pickaxe","wa-repair-kit"]
 var mode := ""
 var selected := ""
 var filter_index := 0
@@ -101,12 +100,13 @@ func turn(delta):
 func merchant_rows():
 	var rows = []
 	if mode == "Merchant":
-		var stock = npc.shop.map(func(id): return str(int(id)))
-		if "Vendor" in npc.role and npc.shop.any(func(id): return int(id) in [117,159,4540,4604,2070,4496]):
-			stock += GENERAL_STOCK
-		for id in stock:
-			var item = book.items.get(id,{})
-			if item.get("buy",0) > 0: rows.append(goods(id,item.buy,1,-1))
+		for index in range(npc.shop.size()):
+			var offer = npc.shop[index]
+			var id = offer[0]
+			var row = goods(id,offer[1],book.merchants.bundles.get(id,1),index)
+			row.exchange = book.merchants.costs.get(offer[2],{})
+			row.payment = book.payment_text(row.exchange)
+			rows.append(row)
 	else:
 		var selling = mode == "Sell"
 		var list = actor.get("bag" if selling else "buyback",[])
@@ -251,7 +251,12 @@ func entry_card(parent,entry,merchant):
 	var label = ui.text(body,entry.name,14 if compact else 17,WHITE if merchant else GOLD)
 	label.max_lines_visible = 2
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if merchant: coins(body,entry.price)
+	if merchant:
+		if entry.price or not entry.get("payment",""): coins(body,entry.price)
+		if entry.get("payment",""):
+			var payment = ui.text(body,entry.payment,12 if compact else 14,GOLD)
+			payment.max_lines_visible = 2
+			payment.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	else:
 		var reason = entry.reason if entry.reason else entry.subtitle
 		ui.text(body,reason,13 if compact else 14,RED if entry.reason and not entry.known else MUTED)
@@ -280,6 +285,9 @@ func entry_card(parent,entry,merchant):
 
 func inspection_item(entry):
 	var copy = entry.item.duplicate()
+	if entry.has("exchange"):
+		copy.offer_price = entry.price
+		copy.offer_payment = entry.payment
 	if copy.description == "" and Equipment.supply(copy).is_empty() and not copy.bag and not copy.get("collection",0): copy.description = entry.description
 	return copy
 
@@ -295,6 +303,9 @@ func problem(entry):
 	if actor.is_empty(): return "Choose a character first."
 	if book.location != region: return "Travel to "+ui.zone_name(region)+" first."
 	if entry.reason: return entry.reason
+	if mode == "Merchant":
+		var missing = book.payment_problem(actor,entry.exchange)
+		if missing: return missing
 	if mode == "Merchant" and entry.item.get("reputation",[]):
 		var rep = entry.item.reputation
 		if actor.get("reputation",{}).get(rep[0],3) < Equipment.REPUTATION_RANKS.find(rep[1]): return "Requires "+rep[1]+" with "+rep[0]+"."
@@ -307,7 +318,7 @@ func transact(entry):
 	if not problem(entry).is_empty(): return
 	var success = false
 	match mode:
-		"Merchant": success = book.buy(entry.id)
+		"Merchant": success = book.buy(npc,entry.index)
 		"Sell": success = book.sell_stack_item(entry.index)
 		"Buyback": success = book.repurchase(entry.index)
 		"Talents": success = book.learn_ability(entry.key,npc,region)
@@ -430,6 +441,7 @@ func render(host,parent):
 			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var info = ui.column(summary,2)
 		ui.text(info,current.name,15,GOLD).max_lines_visible = 2
+		if current.get("payment",""): ui.text(info,current.payment,13,GOLD)
 		var explanation = ui.text(info,current.description,13,WHITE)
 		explanation.max_lines_visible = 3 if not ui.short_window else 1
 		explanation.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

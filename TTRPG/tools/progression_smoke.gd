@@ -38,7 +38,7 @@ func run() -> void:
 				var hero := {"class":role[0]}
 				var price := book.ability_cost(hero,entry.id)
 				var level := maxi(1,4*book.ability_tier(hero,entry.id))
-				var expected := int(book.class_training.prices[role[0]].get(entry.name,{}).get("copper",book.class_training.rates[role[0]][str(level)]))
+				var expected := 100 if lane == "Shared" else int(book.class_training.prices[role[0]].get(entry.name,{}).get("copper",book.class_training.rates[role[0]][str(level)]))
 				verify(price > 0 and price == expected, "Wrong price for " + entry.name)
 				count += 1
 	verify(count == 385, "Verify all 385 class lessons")

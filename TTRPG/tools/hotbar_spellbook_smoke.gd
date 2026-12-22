@@ -158,7 +158,7 @@ func run():
 	await settle()
 	check(hero.shortcuts[14]=="item:117" and hero.bar_row==2,"Cannot place in third row")
 	var before = hero.coin
-	check(book.sell_stack_item(idx) and hero.coin==before+18,"25 copper purchase must sell for 18 copper")
+	check(book.sell_stack_item(idx) and hero.coin==before+3,"One piece from a 25 copper pack of five sells for 3 copper")
 	check(book.vendor_price(book.items["10683"])==26250,"Bag resale")
 	var hammer = book.items["2361"]
 	check(hammer.icon=="inv_hammer_15" and hub.item_art(hammer)!=null,"Hammer illustration and icon")

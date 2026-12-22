@@ -93,6 +93,7 @@ var quests := {}
 var voice_review := {}
 var items := {}
 var zone_cache := {}
+var merchants := {}
 var party: Array = []
 var active := 0
 var location := "9"
@@ -146,6 +147,9 @@ func load_catalog() -> void:
 			quests[id].rewards.append_array(quest_supplies[id])
 	voice_review = load_json("res://data/quest_voice_review.json")
 	items = load_json("res://data/items.json")
+	merchants = load_json("res://data/vendor_catalog.json")
+	for id in merchants.bundles:
+		items[id].buy_count = int(merchants.bundles[id])
 	items["wa-crude-dagger"] = items["2092"].duplicate(true)
 	items["wa-crude-dagger"].name = "Crude Dagger"
 	# Optional transparent PNGs stored verbatim in the shared data export.
@@ -246,7 +250,12 @@ func expand_catalog(extras: Dictionary) -> void:
 func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
 		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
-		add_visiting_trainers(zone_cache[id],id)
+		var data: Dictionary = zone_cache[id]
+		for npc in data.get("npcs", []):
+			attach_vendor(npc)
+		for vendor in merchants.extra.get(id, []):
+			data.npcs.append(vendor_contact(vendor))
+		add_visiting_trainers(data,id)
 	return zone_cache[id]
 
 func snapshot() -> Dictionary:
@@ -612,6 +621,7 @@ func ability_cost(actor: Dictionary, id: Variant) -> int:
 	var key := reward_item_key(id)
 	var group := ability_group(actor, key)
 	if group.is_empty(): return 0
+	if group == "Shared": return 100
 	var job: String = actor["class"]
 	for spell in class_kits[job][group]:
 		if str(spell.id) != key: continue
@@ -893,7 +903,7 @@ func remove(bag: Array, index: int, amount: int = 1) -> void:
 
 static func vendor_price(item: Dictionary) -> int:
 	# Copper is the smallest unit. Discard fractional copper once per item.
-	return maxi(0,int(item.get("buy",0))) * 3 / 4
+	return maxi(0,int(item.get("buy",0))) * 3 / (4 * maxi(1,int(item.get("buy_count",1))))
 
 func sell_stack_item(index: int) -> bool:
 	var member := hero()
@@ -1016,23 +1026,90 @@ func repurchase(index: int) -> bool:
 	save()
 	return true
 
-func buy(id: String) -> bool:
+func attach_vendor(npc: Dictionary) -> void:
+	var vendor: Dictionary = merchants.vendors.get(reward_item_key(npc.id), {})
+	if vendor.is_empty(): return
+	npc.vendor_type = vendor.title
+	npc.shop = vendor.offers
+	if not npc.role.contains("Vendor"): npc.role += " · Vendor"
+
+func vendor_contact(id: String) -> Dictionary:
+	var vendor: Dictionary = merchants.vendors[id]
+	var npc := {"id":int(id), "name":vendor.name, "role":"Vendor", "pin":[], "start":[],
+		"end":[], "voice_model":"", "greeting":"Welcome, $n."}
+	attach_vendor(npc)
+	return npc
+
+func visiting_merchants() -> Array:
+	var result := []
+	if table_mode:
+		for id in merchants.visiting:
+			result.append(vendor_contact(id))
+	return result
+
+func payment_text(cost: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for key in ["honor","arena"]:
+		if cost.get(key,0) > 0: parts.append("%d %s" % [cost[key],key.capitalize()])
+	for token in cost.get("tokens",{}):
+		parts.append("%d × %s" % [cost.tokens[token],items[token].name])
+	if cost.get("rating",0) > 0:
+		parts.append("%d rating%s" % [cost.rating," (3v3 or 5v5)" if cost.bracket else ""])
+	return " + ".join(parts)
+
+func payment_problem(member: Dictionary, cost: Dictionary) -> String:
+	for key in ["honor","arena"]:
+		if int(member.get(key,0)) < int(cost.get(key,0)): return "Not enough "+key.capitalize()+" points."
+	var rating := int(member.get("arena_rating_3plus",0))
+	if not cost.get("bracket",0): rating = maxi(rating,int(member.get("arena_rating",0)))
+	if rating < int(cost.get("rating",0)): return "Arena rating too low."
+	for token in cost.get("tokens",{}):
+		var need := int(cost.tokens[token])
+		for stack in member.bag:
+			if stack.id == token: need -= int(stack.qty)
+		if need > 0: return "Missing %d × %s." % [need,items[token].name]
+	return ""
+
+func buy(npc: Dictionary, index: int) -> bool:
 	var member := hero()
-	if member.is_empty() or not items.has(id) or int(items[id].buy) > member.coin or int(items[id].buy) <= 0:
+	var key := reward_item_key(npc.get("id",0))
+	var offers: Array = merchants.vendors.get(key,{}).get("offers",[])
+	if member.is_empty() or index < 0 or index >= offers.size(): return false
+	if not (table_mode and key in merchants.visiting) and not zone_data(location).get("npcs",[]).any(
+			func(entry): return reward_item_key(entry.id) == key):
 		return false
+	var offer: Array = offers[index]
+	var id: String = offer[0]
+	var price := int(offer[1])
+	if not items.has(id) or price < 0 or member.coin < price: return false
+	if offer[2] != "" and not merchants.costs.has(offer[2]): return false
+	var cost: Dictionary = merchants.costs.get(offer[2],{})
+	notice = payment_problem(member,cost)
+	if not notice.is_empty(): return false
 	var requirement: Array = items[id].get("reputation", [])
 	if not requirement.is_empty():
 		var rank := int(member.get("reputation", {}).get(requirement[0], 3))
 		if rank < Equipment.REPUTATION_RANKS.find(requirement[1]):
 			notice = "Requires %s with %s." % [requirement[1], requirement[0]]
 			return false
+	# Stage token removal and delivery together so a full pack never consumes currency.
 	var bag: Array = member.bag.duplicate(true)
-	receive(bag, id, 1)
+	for token in cost.get("tokens",{}):
+		var remaining := int(cost.tokens[token])
+		for i in range(bag.size()-1,-1,-1):
+			if bag[i].id != token: continue
+			var used := mini(remaining,int(bag[i].qty))
+			remove(bag,i,used)
+			remaining -= used
+			if remaining == 0: break
+	receive(bag,id,int(merchants.bundles.get(id,1)))
 	if slot_use(bag, member.equip) > bag_capacity(member):
 		notice = "Your backpack is full."
 		return false
 	member.bag = bag
-	member.coin -= int(items[id].buy)
+	member.coin -= price
+	for currency in ["honor","arena"]:
+		if cost.get(currency,0): member[currency] -= int(cost[currency])
 	save()
 	return true
 

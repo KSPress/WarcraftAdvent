@@ -1385,7 +1385,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var card := wood(split[0])
 	corner_trim(card.get_parent())
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
-	text(card, "Visit a class trainer to buy your first spells. Each class point counts as four levels for training prices.", 15, CREAM)
+	text(card, "Base toolkit spells cost 1 silver each at a class trainer.", 15, CREAM)
 	var options: Array = HOME_ZONES[draft_faction].duplicate()
 	if not book.party.is_empty() and not options.has(book.location):
 		options.append(book.location)
@@ -1708,6 +1708,7 @@ func zone_contacts(list: VBoxContainer, npcs: Array) -> void:
 	if contact_options:
 		find = field(list, "Find a contact", contact_query)
 		var filters := ["All contacts", "Quest givers", "Vendors", "Trainers", "Met"]
+		if book.table_mode: filters.append("Visiting vendors")
 		select_option(list, filters, filters.find(contact_filter), func(index: int) -> void:
 			contact_filter = filters[index]
 			fill_contacts(npcs))
@@ -1748,17 +1749,18 @@ func clear_group(group: Node) -> void:
 func fill_contacts(npcs: Array) -> void:
 	clear_group(contact_results)
 	var found := 0
+	if contact_filter == "Visiting vendors": npcs = book.visiting_merchants()
 	for npc: Dictionary in npcs:
 		if npc.has("teaches") and not book.trainer_for(book.hero(),npc): continue
 		var school := book.trainer_school(book.hero(),npc,zone_id)
-		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
+		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + npc.get("vendor_type","") + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
 			continue
 		match contact_filter:
 			"Quest givers":
 				if npc.start.is_empty() and npc.end.is_empty():
 					continue
 			"Vendors":
-				if not npc.role.contains("Vendor"):
+				if npc.shop.is_empty():
 					continue
 			"Trainers":
 				if not npc.role.contains("Trainer"):
@@ -1775,6 +1777,9 @@ func fill_contacts(npcs: Array) -> void:
 		if not school.is_empty():
 			button.text += "  ·  " + school
 			button.icon = services.school_icon(self,book.hero(),school)
+		if npc.has("vendor_type"):
+			button.text += "\n" + npc.vendor_type
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.tooltip_text = npc.role
 		found += 1
 	if not found:
@@ -2017,7 +2022,9 @@ func dialogue_window(shell: VBoxContainer) -> VBoxContainer:
 		names.reparent(plate,false)
 	names.alignment = BoxContainer.ALIGNMENT_CENTER
 	text(names,contact.name,18,GOLD if services.active() else CREAM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if not short_window:
+	if contact.has("vendor_type"):
+		text(names,contact.vendor_type,14,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	elif not short_window:
 		text(names,zone_name(zone_id),13,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var close := action(strip,"X",leave_dialogue)
 	close.custom_minimum_size.x = 44
@@ -2683,8 +2690,11 @@ func item_tooltip(item: Dictionary, prices := true) -> String:
 		var score := book.effective_stat(actor, item.get("stat", "Strength")) if not actor.is_empty() else 0
 		lines.append(Rules.formula(item.description, score))
 	if not prices: return "\n".join(lines)
-	if int(item.get("buy", 0)) > 0:
-		lines.append("Purchase price " + ChronicleScript.item_price(item.buy))
+	var purchase := int(item.get("offer_price",item.get("buy",0)))
+	var quantity := int(item.get("buy_count",1))
+	if purchase > 0:
+		lines.append(("Price for %d " % quantity if quantity > 1 else "Purchase price ") + ChronicleScript.item_price(purchase))
+	if item.get("offer_payment",""): lines.append("Requires " + item.offer_payment)
 	if ChronicleScript.vendor_price(item) > 0:
 		lines.append("Vendor value " + ChronicleScript.item_price(ChronicleScript.vendor_price(item)))
 	return "\n".join(lines)
@@ -2699,7 +2709,8 @@ func item_details(parent: Node, item: Dictionary, quantity: int) -> void:
 	var lines := item_tooltip(item,false).split("\n")
 	if lines.size() > 2:
 		text(parent, "\n".join(lines.slice(2)), 15, INK)
-	for price in [["Purchase price",int(item.get("buy",0))],["Vendor value",ChronicleScript.vendor_price(item)]]:
+	var purchase_label := "Price for %d" % int(item.buy_count) if item.get("buy_count",1)>1 else "Purchase price"
+	for price in [[purchase_label,int(item.get("buy",0))],["Vendor value",ChronicleScript.vendor_price(item)]]:
 		var total := int(price[1])
 		if total <= 0: continue
 		var coins := row(parent,4)
