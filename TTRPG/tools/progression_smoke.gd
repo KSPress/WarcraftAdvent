@@ -15,13 +15,17 @@ func run() -> void:
 	var stats := {"Strength": 1, "Spirit": 2, "Intellect": 1, "Agility": 0}
 	await book.create_hero("Runa", "Alliance", book.origins.Alliance[0], job, stats, "9", [], "", "female", [], {"kit": 0})
 	var actor := book.hero()
-	verify(actor.known_abilities == ["lightning_bolt", "healing_wave"], "Only two Primalist spells belong in the starting book")
+	verify(actor.known_abilities.is_empty(), "New heroes must purchase starter spells")
 	verify(not Kit.change_specialization(book, actor, "Elemental"), "Starting stats must not unlock specialization")
 	actor.stats[actor.primary] += 1
 	verify(not Kit.change_specialization(book, actor, "Elemental"), "Four combined points must leave specialization locked")
 	actor.stats[actor.secondary] += 1
 	verify(Kit.change_specialization(book, actor, "Elemental"), "Five combined points across the class stats must unlock specialization")
-	verify(book.ability_ready(actor, "flame_shock"), "Choosing a specialty grants its keystone")
+	book.setup_actor(actor)
+	verify(not book.ability_known(actor, "flame_shock") and "flame_shock" not in actor.prepared, "Specialization and reload cannot grant unpaid spells")
+	verify(book.ability_cost({"class":"Warrior"},"charge")==100, "Charge costs one silver")
+	verify(book.ability_cost(actor,"flame_shock")==400, "Flame Shock costs four silver")
+	var count := 0
 	for role in book.origins.classes:
 		var groups: Dictionary = book.class_kits[role[0]]
 		verify(groups.size() == 4, "Each class needs three lanes and General")
@@ -31,6 +35,22 @@ func run() -> void:
 			for entry in groups[lane]:
 				verify(not seen.has(entry.id), "Duplicate ability " + entry.id)
 				seen[entry.id] = true
+				var hero := {"class":role[0]}
+				var price := book.ability_cost(hero,entry.id)
+				var level := maxi(1,4*book.ability_tier(hero,entry.id))
+				var expected := int(book.class_training.prices[role[0]].get(entry.name,{}).get("copper",book.class_training.rates[role[0]][str(level)]))
+				verify(price > 0 and price == expected, "Wrong price for " + entry.name)
+				count += 1
+	verify(count == 385, "Verify all 385 class lessons")
+	var dwarf: Dictionary = book.zone_data("132").npcs.filter(func(n):return book.trainer_school(actor,n,"132")=="Elemental")[0]
+	book.location = "132"
+	actor.coin = 399
+	verify(not book.learn_ability("flame_shock",dwarf,"132") and actor.coin == 399, "Keystone requires full payment")
+	actor.coin = 400
+	verify(book.learn_ability("flame_shock",dwarf,"132") and actor.coin == 0, "Keystone charges the listed fee")
+	book.setup_actor(actor)
+	verify(book.ability_known(actor,"flame_shock"), "Preserve paid spells")
+	book.location = "9"
 	for ancestry in [6, 12]:
 		for power in [0, 10]:
 			var scores := {"Strength":power,"Spirit":10,"Agility":5,"Intellect":10-power}

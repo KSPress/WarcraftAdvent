@@ -661,7 +661,8 @@ func class_spell_info(body,popup,spell):
 	ui.text(body,ui.Rules.formula(spell.description,book.effective_stat(hero,hero.primary)),17,ui.CREAM)
 	var reason = book.ability_lock(hero,spell.id)
 	if reason!="": ui.text(body,reason,16,GOLD)
-	elif not book.ability_known(hero,spell.id): ui.text(body,ui.training_label(hero,spell.id),16,GOLD)
+	if not book.ability_known(hero,spell.id): ui.text(body,ui.training_label(hero,spell.id),16,GOLD)
+	elif reason!="": return
 	elif hero.get("preparing",false):
 		var ready = book.ability_ready(hero,spell.id)
 		ui.action(body,"Remove" if ready else "Prepare",func():
@@ -689,7 +690,8 @@ func zone():
 	if key!="": ui.show_map(view,key,npcs)
 	else:
 		var continent = int(book.zones[id].continent)
-		ui.show_map(view,ui.regional_map(continent),[],[],Callable(),ui.region_focus(continent,id))
+		var destinations: Array[Dictionary] = []
+		ui.show_map(view,ui.regional_map(continent),[],destinations,Callable(),ui.region_focus(continent,id))
 	tab(map,ui.zone_name(id),133,12,354,51,details)
 	if view.get_child_count():
 		var chart = view.get_child(0)

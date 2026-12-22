@@ -37,6 +37,11 @@ func run():
 	var race = book.origins.Alliance.filter(func(r): return r[0]=="Dwarf")[0]
 	await book.create_hero("Test","Alliance",race,book.origins.classes[0],{"Strength":3,"Agility":2,"Spirit":0,"Intellect":0},"9")
 	var hero = book.hero()
+	var teacher = book.zone_data("9").npcs.filter(func(n): return book.trainer_for(hero,n))[0]
+	hero.coin = book.ability_cost(hero,"charge")
+	check(book.learn_ability("charge",teacher,"9"),"Purchase Charge")
+	hero.preparing = true
+	check(book.toggle_prepared(hero,"charge"),"Prepare Charge")
 	book.rules.throw_faces = func(side,n):
 		var rolls = []
 		rolls.resize(n)

@@ -7,15 +7,6 @@ const ClassKit = preload("res://scripts/class_kit.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
 
 const Rules = preload("res://scripts/four_rules.gd")
-const STARTER_ABILITIES := {
-	"Paladin": ["righteousness", "judgment"],
-	"Primalist": ["lightning_bolt", "healing_wave"],
-	"Bard": ["stepping", "ballad"],
-	"Mage": ["fireball", "frostbolt"],
-	"Warrior": ["heroic_strike", "charge"],
-	"Druid": ["wrath", "healing_touch"],
-	"Rogue": ["cloak", "sinister_strike"],
-}
 const SPECIALIZATION_POINTS := 5
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const SAVE = "user://chronicle.cfg"
@@ -244,11 +235,6 @@ func expand_catalog(extras: Dictionary) -> void:
 					"dash": "Gain 15 ft of movement for one round."
 				}
 				var key: String = source.name.to_snake_case().replace("'", "")
-				var price := 100 if group == "Shared" or lane.size() < 4 else 500 if lane.size() < 9 else 1000
-				if not class_training.prices.has(job):
-					class_training.prices[job] = {}
-				if not class_training.prices[job].has(key):
-					class_training.prices[job][key] = {"copper": price}
 				lane.append({"id": key, "name": source.name, "profile": profile, "stat": stat, "die": die,
 					"ap": 2 if profile in ["strike", "heal"] else 1, "cost": 0,
 					"school": group if group != "Shared" else job, "description": detail[profile],
@@ -539,11 +525,6 @@ func spellbook_groups(actor: Dictionary) -> Dictionary:
 		if lane!="Shared": result[lane].append_array(source[lane])
 	return result
 
-func grant_keystone(actor: Dictionary, spec: String) -> void:
-	var key: String = class_kits[actor["class"]][spec][0].id
-	if not ability_known(actor, key):
-		actor.known_abilities.append(key)
-
 func sync_prepared(actor: Dictionary) -> void:
 	var selected: Array = []
 	for id in actor.get("prepared", actor.known_abilities):
@@ -628,7 +609,18 @@ func add_visiting_trainers(data: Dictionary, zone: String) -> void:
 				"greeting":"I teach the %s tradition. Shall we begin?" % lane})
 
 func ability_cost(actor: Dictionary, id: Variant) -> int:
-	return int(class_training.get("prices", {}).get(actor.get("class", ""), {}).get(reward_item_key(id), {}).get("copper", 0))
+	var key := reward_item_key(id)
+	var group := ability_group(actor, key)
+	if group.is_empty(): return 0
+	var job: String = actor["class"]
+	for spell in class_kits[job][group]:
+		if str(spell.id) != key: continue
+		var fee := int(class_training.prices[job].get(spell.name, {}).get("copper", 0))
+		if fee > 0: return fee
+		# Use the lesson's unlock tier, so the same spell costs the same for every hero.
+		var level := maxi(1, ability_tier(actor, key) * 4)
+		return int(class_training.rates[job].get(str(level), 0))
+	return 0
 
 func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: String) -> String:
 	if not trainer_for(actor, npc) or zone != location:
@@ -645,7 +637,10 @@ func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: Stri
 		return reason
 	if group != "Shared" and group != trainer_school(actor, npc, zone):
 		return "Visit a %s trainer." % group
-	if int(actor.coin) < ability_cost(actor, id):
+	var price := ability_cost(actor, id)
+	if price <= 0:
+		return "Training price unavailable."
+	if int(actor.coin) < price:
 		return "Not enough coin."
 	return ""
 
@@ -1297,11 +1292,7 @@ func setup_actor(actor: Dictionary) -> void:
 	if ClassKit.resource_max(actor) > 0:
 		ClassKit.state(actor)
 	if not actor.has("known_abilities"):
-		var initial: Array = STARTER_ABILITIES.get(actor.get("class", ""), [])
-		if initial.is_empty():
-			for spell: Dictionary in spellbook.get(actor.get("class", ""), []).slice(0, 2):
-				initial.append(str(int(spell.id)))
-		actor.known_abilities = initial.duplicate()
+		actor.known_abilities = []
 	if class_stat_total(actor) < SPECIALIZATION_POINTS and not str(actor.get("kit", {}).get("spec", "")).is_empty():
 		var kit := ClassKit.state(actor)
 		kit.spec = ""
@@ -1339,8 +1330,6 @@ func setup_actor(actor: Dictionary) -> void:
 	if spec != "":
 		spec = school_name(actor.get("class",""),spec)
 		actor.kit.spec = spec
-	if spec != "" and class_kits.get(actor.get("class",""), {}).has(spec):
-		grant_keystone(actor, spec)
 	sync_prepared(actor)
 	migrate_loadout(actor)
 	record_discoveries(actor)

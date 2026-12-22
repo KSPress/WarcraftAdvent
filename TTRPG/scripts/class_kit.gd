@@ -721,13 +721,8 @@ static func change_specialization(book, actor: Dictionary, spec: String) -> bool
 		return true
 	if titan_grip(actor) and not book.reconcile_grip(actor):
 		return false
-	var first_choice: bool = data.spec == ""
 	data.spec = spec
 	book.sync_prepared(actor)
-	if not spec.is_empty():
-		book.grant_keystone(actor, spec)
-		if first_choice and actor.prepared.size() < book.class_capacity(actor) and book.class_kits[actor["class"]][spec][0].id not in actor.prepared:
-			actor.prepared.append(book.class_kits[actor["class"]][spec][0].id)
 	for id in ["form", "stance", "berserk", "bones", "shadow_dance"]:
 		active(actor).erase(id)
 	if data.seal != "righteousness":

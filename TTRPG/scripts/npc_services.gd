@@ -145,7 +145,7 @@ func lesson(key,title,price,icon,description,reason,known=false):
 
 func class_rows(lane):
 	var entries = []
-	for group in [lane,"Shared"]:
+	for group in ["Shared",lane]:
 		for spell in book.class_kits[actor["class"]][group]:
 			var id = book.reward_item_key(spell.id)
 			var row = lesson(id,spell.name,book.ability_cost(actor,id),ui.spell_art(actor,spell),
@@ -255,12 +255,11 @@ func entry_card(parent,entry,merchant):
 	else:
 		var reason = entry.reason if entry.reason else entry.subtitle
 		ui.text(body,reason,13 if compact else 14,RED if entry.reason and not entry.known else MUTED)
-		if not entry.known:
+		if entry.price > 0 and (mode == "Talents" or not entry.known):
 			var cost = ui.column(line,0)
 			cost.size_flags_horizontal = Control.SIZE_SHRINK_END
 			cost.alignment = BoxContainer.ALIGNMENT_CENTER
-			if entry.price: coins(cost,entry.price)
-			else: ui.text(cost,"Free",14,GOLD)
+			coins(cost,entry.price)
 	var button = Button.new()
 	panel.add_child(button)
 	button.name = "Offer"

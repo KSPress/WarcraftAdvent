@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
@@ -154,29 +154,44 @@ def training(dump, spell_index, names):
                if r["Type"] == 0 and r["Requirement"] in CLASSES}
     vendors = {str(r["CreatureId"]): classes[r["TrainerId"]]
                for r in data["creature_default_trainer"] if r["TrainerId"] in classes}
-    market = defaultdict(lambda: defaultdict(list))
+    market = defaultdict(lambda: defaultdict(set))
+    fees = defaultdict(lambda: defaultdict(set))
     for row in data["trainer_spell"]:
-        class_name = classes.get(row["TrainerId"])
+        job = classes.get(row["TrainerId"])
         spell = spell_index.get(row["SpellId"])
-        if class_name and spell:
-            name = name_key(dbc_string(names, spell[136]))
-            market[class_name][name].append((row["ReqLevel"], row["MoneyCost"], row["SpellId"]))
+        level, cost = row["ReqLevel"], row["MoneyCost"]
+        if not job or not spell or cost <= 0 or level < 1:
+            continue
+        name = name_key(dbc_string(names, spell[136]))
+        market[job][name].add((level, cost, row["SpellId"]))
+        # Deduplicate the same lesson taught by different instructors.
+        fees[job][level].add((row["SpellId"], cost))
+        fees["all"][level].add((row["SpellId"], cost))
+
+    def usual_fee(job, level):
+        lessons = fees[job][level] or fees["all"][level]
+        counts = Counter(cost for _, cost in lessons)
+        return min(counts, key=lambda cost: (-counts[cost], cost))
+
     catalog = load("class_spellbook")
     for job, groups in load("class_kits").items():
         catalog[job] = [spell for group in groups.values() for spell in group]
-    prices = {}
+    for job, groups in load("techniques").items():
+        catalog[job].extend(spell for group in groups.values() for spell in group)
+    prices, rates = {}, {}
     for job, abilities in catalog.items():
+        source_job = {"Psion": "Mage", "Bard": "Rogue"}.get(job, job)
+        rates[job] = {str(level): usual_fee(source_job, level) for level in (1, 20, 40, 60)}
         prices[job] = {}
         for ability in abilities:
-            key = str(ability["id"])
+            key = str(ability.get("id", ""))
             name = NAME_ALIASES.get(key, ability["name"])
-            market_job = {"Psion": "Mage"}.get(job, job)
-            matches = market[market_job].get(name_key(name), [])
+            matches = market[source_job].get(name_key(name), set())
             exact = [entry for entry in matches if str(entry[2]) == key]
             if exact or matches:
-                _, cost, source = min(exact or matches)
-                prices[job][key] = {"copper": cost, "spell": source}
-    return {"trainers": vendors, "prices": prices}
+                level, cost, source = min(exact or matches)
+                prices[job][ability["name"]] = {"copper": cost, "spell": source, "level": level}
+    return {"trainers": vendors, "prices": prices, "rates": rates}
 
 
 def load(name):
@@ -187,9 +202,13 @@ def main():
     args = ArgumentParser(description=__doc__)
     args.add_argument("dump", type=Path)
     args.add_argument("dbc", type=Path)
+    args.add_argument("--training-only", action="store_true")
     options = args.parse_args()
     records, names = dbc(options.dbc / "Spell.dbc")
     spells = {row[0]: row for row in records}
+    if options.training_only:
+        write_json("class_training", training(options.dump, spells, names))
+        return
     periods, _ = dbc(options.dbc / "SpellDuration.dbc")
     durations = {row[0]: max(0, signed(row[1])) for row in periods}
     items = load("items")
@@ -206,7 +225,7 @@ def main():
             supplies[key] = entry
     trainers = training(options.dump, spells, names)
     assert supplies["117"]["kind"] == "heal" and supplies["159"]["kind"] == "mana"
-    assert trainers["prices"]["Mage"]["arcane_intellect"]["copper"] > 0
+    assert trainers["prices"]["Mage"]["Arcane Intellect"]["copper"] > 0
     write_json("consumable_effects", supplies)
     write_json("class_training", trainers)
     print(f"{len(supplies)} consumables, {len(trainers['trainers'])} class trainers, "

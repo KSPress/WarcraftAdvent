@@ -1385,6 +1385,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var card := wood(split[0])
 	corner_trim(card.get_parent())
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
+	text(card, "Visit a class trainer to buy your first spells. Each class point counts as four levels for training prices.", 15, CREAM)
 	var options: Array = HOME_ZONES[draft_faction].duplicate()
 	if not book.party.is_empty() and not options.has(book.location):
 		options.append(book.location)
@@ -3641,8 +3642,10 @@ func class_spellbook(parent: VBoxContainer, header: VBoxContainer, actor: Dictio
 		text(card, Rules.formula(spell.description, book.effective_stat(actor, actor.primary)), 15, CREAM if known else Color("#cec7bc"))
 		if not reason.is_empty():
 			text(card, reason, 14, SOFT)
-		elif not known:
+		if not known:
 			text(card, training_label(actor, id), 14, SOFT)
+		elif not reason.is_empty():
+			continue
 		elif preparing:
 			action(card, "Remove" if ready else "Prepare", toggle_spell.bind(actor, id), ready).disabled = not ready and actor.prepared.size() >= capacity
 		elif ready and spell.school != "Passive":
