@@ -1562,7 +1562,7 @@ func back_to_atlas() -> void:
 	go(zone_return)
 
 func visible_contact(npc: Dictionary) -> bool:
-	return book.table_mode or book.met.has(str(int(npc.id))) or (book.location == zone_id and (not npc.get("shop", []).is_empty() or "Trainer" in npc.role)) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
+	return book.location == zone_id or book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
 
 func contact_quest_marker(npc: Dictionary) -> String:
 	if npc.end.any(func(id: Variant) -> bool: return quest_display_status(str(int(id))) == "Ready"):
@@ -1644,6 +1644,9 @@ func regional_map(continent: int) -> String:
 	return WorldAtlas.continent_map(continent)
 
 func local_map_name(id: String) -> String:
+	var atlas: Dictionary = book.npc_locations.get(id,{})
+	if atlas.get("survey",false): return "survey"
+	if atlas.has("parent"): return atlas.parent
 	return "dalaran" if id == "4395" else str(book.zones.get(id, {}).get("map", ""))
 
 func region_focus(continent: int, id: String) -> Vector2:
@@ -1753,7 +1756,7 @@ func fill_contacts(npcs: Array) -> void:
 	for npc: Dictionary in npcs:
 		if npc.has("teaches") and not book.trainer_for(book.hero(),npc): continue
 		var school := book.trainer_school(book.hero(),npc,zone_id)
-		if not visible_contact(npc) or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + npc.get("vendor_type","") + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
+		if matching_roles(npc,"").is_empty() or (not contact_query.strip_edges().is_empty() and not (npc.name + " " + npc.role + " " + npc.get("vendor_type","") + " " + school).to_lower().contains(contact_query.strip_edges().to_lower())):
 			continue
 		match contact_filter:
 			"Quest givers":
@@ -1785,14 +1788,145 @@ func fill_contacts(npcs: Array) -> void:
 	if not found:
 		text(contact_results, "No matching contacts. The GM can reveal contacts from the zone directory.", 14, SOFT)
 
+const MapRoles = preload("res://scripts/npc_map.gd")
+var hidden_roles := {}
+
+func matching_roles(npc: Dictionary, term: String) -> Array:
+	if npc.name.begins_with("[DND]") or npc.name.begins_with("[PH]"): return []
+	if not visible_contact(npc): return []
+	var roles := MapRoles.roles(self,npc).filter(func(role): return not hidden_roles.has(role))
+	if not term.strip_edges().is_empty():
+		var search_text: String = " ".join([npc.name,npc.role,npc.get("vendor_type",""),book.trainer_school(book.hero(),npc,zone_id)," ".join(roles)])
+		if search_text.findn(term.strip_edges())<0: return []
+	return roles
+
+func map_people(view, npcs: Array, term: String = "") -> void:
+	var zone: String = world_zone if tab=="World" else zone_id
+	var atlas: Dictionary = book.npc_locations.get(zone,{})
+	var crop: Array = atlas.get("crop",[])
+	view.pins.clear()
+	for npc: Dictionary in npcs:
+		var roles := matching_roles(npc,term)
+		if roles.is_empty(): continue
+		var key := book.reward_item_key(npc.id)
+		var positions: Array = atlas.get("pins",{}).get(key,[])
+		if positions.is_empty() and npc.pin.size()==2: positions = [npc.pin]
+		if positions.is_empty(): continue
+		var marker := ""
+		if "Quests" in roles:
+			marker = contact_quest_marker(npc)
+			if marker.is_empty(): marker = "locked" if not npc.start.is_empty() else "silver"
+		var group: String = roles[1] if roles.size()>1 and roles[0]=="Quests" else roles[0]
+		var icon := MapRoles.icon(self,npc,group)
+		var priority := 0 if marker=="?" else 1 if marker=="!" else 2 if group=="Class trainers" else 4 if group=="Other NPCs" else 3
+		for pair in positions:
+			var uv := Vector2(pair[0],pair[1])
+			if not crop.is_empty():
+				uv = (uv-Vector2(crop[0],crop[1]))/Vector2(crop[2]-crop[0],crop[3]-crop[1])
+			view.pins.append({"uv":uv,"contact":npc,"marker":marker,"icon":icon,"group":group,"priority":priority})
+	view.pins.sort_custom(func(a,b):return a.priority<b.priority)
+	view.queue_redraw()
+
+func choose_map_contact(people: Array) -> void:
+	var popup := PopupPanel.new()
+	popup.name = "NearbyContacts"
+	add_child(popup)
+	var view := ScrollContainer.new()
+	view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	popup.add_child(view)
+	var list := wood(view,10)
+	list.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
+	text(list,"Nearby contacts",19,GOLD,true)
+	for npc in people:
+		var select := action(list,npc.name+"\n"+npc.get("vendor_type",npc.role),func():
+			popup.hide()
+			open_contact(npc))
+		select.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		select.custom_minimum_size.y = 50
+		select.add_theme_font_size_override("font_size",15)
+	action(list,"Close",popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	open_map_popup(popup,Vector2i(minf(410,get_viewport_rect().size.x-24),minf(get_viewport_rect().size.y*.72,130+people.size()*65)))
+
+func map_filters(update: Callable) -> void:
+	var popup := PopupPanel.new()
+	popup.name = "MapFilters"
+	add_child(popup)
+	var box := wood(popup,10)
+	var bar := row(box,5)
+	var title := text(bar,"Map filters",20,GOLD,true)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	action(bar,"Done",popup.hide,true)
+	var quick := row(box,5)
+	var scroller := ScrollContainer.new()
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroller.size_flags_vertical = SIZE_EXPAND_FILL
+	box.add_child(scroller)
+	var entries := column(scroller,2)
+	scroller.follow_focus = true
+	entries.size_flags_horizontal = SIZE_EXPAND_FILL
+	var checks := {}
+	for group in MapRoles.TYPES:
+		var check := CheckBox.new()
+		check.text = group
+		check.custom_minimum_size.y = 39
+		check.button_pressed = not hidden_roles.has(group)
+		check.add_theme_font_override("font",reading_font)
+		check.add_theme_font_size_override("font_size",16)
+		check.add_theme_color_override("font_color",CREAM)
+		check.add_theme_color_override("font_pressed_color",GOLD)
+		entries.add_child(check)
+		checks[group] = check
+		check.toggled.connect(func(enabled):
+			if enabled: hidden_roles.erase(group)
+			else: hidden_roles[group] = true
+			update.call())
+	for preset in ["All","Quests","Vendors","Trainers"]:
+		var option := action(quick,preset,func():
+			hidden_roles.clear()
+			for group in checks:
+				var enabled: bool = preset=="All" or preset==group or (preset=="Vendors" and group in MapRoles.VENDORS) or (preset=="Trainers" and group in MapRoles.TRAINERS)
+				checks[group].set_pressed_no_signal(enabled)
+				if not enabled: hidden_roles[group] = true
+			update.call())
+		option.add_theme_font_size_override("font_size",13)
+		option.custom_minimum_size.x = 0
+		option.size_flags_horizontal = SIZE_EXPAND_FILL
+	text(box,"Show NPCs with any checked role.",13,CREAM).autowrap_mode = TextServer.AUTOWRAP_OFF
+	popup.popup_hide.connect(popup.queue_free)
+	var bounds := Vector2i(minf(420,get_viewport_rect().size.x-16),minf(780,get_viewport_rect().size.y-42))
+	open_map_popup(popup,bounds)
+
+func open_map_popup(popup: PopupPanel, bounds: Vector2i) -> void:
+	popup.popup_centered(bounds)
+	# Scrollbars settle after the list has received its first layout pass.
+	await get_tree().process_frame
+	if is_instance_valid(popup) and popup.visible:
+		popup.size = bounds
+		popup.position = (Vector2i(get_viewport_rect().size)-bounds)/2
+
 func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[Dictionary] = [], pick := Callable(), focus := Vector2(-1, -1)) -> void:
-	var image_texture := texture(WorldAtlas.art_path(map_name))
+	var image_texture: Texture2D
+	if map_name=="survey":
+		var surface := GradientTexture2D.new()
+		surface.width = 600
+		surface.height = 400
+		image_texture = surface
+	else:
+		image_texture = texture(WorldAtlas.art_path(map_name))
 	if image_texture == null:
 		return
 	var current_area := world_zone if tab == "World" else zone_id
 	var key := tab + ":" + map_name + ":" + current_area
 	var view := MapView.new()
 	view.name = "InteractiveMap"
+	view.survey = map_name=="survey"
+	var crop: Array = book.npc_locations.get(current_area,{}).get("crop",[]) if map_name==local_map_name(current_area) else []
+	if not crop.is_empty():
+		var region := AtlasTexture.new()
+		region.atlas = image_texture
+		region.region = Rect2(Vector2(crop[0],crop[1])*image_texture.get_size(),Vector2(crop[2]-crop[0],crop[3]-crop[1])*image_texture.get_size())
+		image_texture = region
 	view.map_texture = image_texture
 	view.pin_font = reading_font
 	view.destinations = destinations
@@ -1803,14 +1937,9 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 	view.custom_minimum_size.y = clampf(size.y * (0.47 if wide else 0.32), 166.0, 480.0) if map_name != gallery else clampf(size.y * 0.60, 170.0, 670.0)
 	if tab == "World":
 		view.custom_minimum_size.y = clampf(size.y * (0.67 if wide else 0.53), 208.0, 640.0)
-	for npc: Dictionary in npcs:
-		if not visible_contact(npc) or (npc.start.is_empty() and npc.end.is_empty()):
-			continue
-		var coordinates: Array = npc.pin
-		if int(npc.id) == 197 and map_name == "northshire":
-			coordinates = [0.33, 0.55]
-		if coordinates.size() == 2:
-			view.pins.append({"uv": Vector2(coordinates[0], coordinates[1]), "contact": npc, "marker": contact_quest_marker(npc)})
+	if not npcs.is_empty() and not parent.has_meta("pane_map"):
+		map_people(view,npcs)
+	view.group_selected.connect(choose_map_contact)
 	parent.add_child(view)
 	view.pin_selected.connect(open_contact)
 	if pick.is_valid():
@@ -1823,6 +1952,10 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 	var tools := row(parent, 5)
 	if short_window:
 		parent.move_child(tools, view.get_index())
+	if not npcs.is_empty() and not parent.has_meta("dialogue_map"):
+		action(tools,"Filter",func(): map_filters(func():
+			map_people(view,npcs)
+			if is_instance_valid(contact_results) and zone_panel=="Contacts": fill_contacts(npcs)))
 	var zoom_out := action(tools, "−", func() -> void: view.change_zoom(1.0 / 1.3, view.size * 0.5))
 	var zoom_in := action(tools, "+", func() -> void: view.change_zoom(1.3, view.size * 0.5))
 	var reset := action(tools, "Fit", view.fit_map)
@@ -3365,7 +3498,7 @@ func world_screen(parent: VBoxContainer) -> void:
 	if place.is_empty():
 		show_map(chart, regional_map(world_continent), [], [], Callable(), region_focus(world_continent, world_zone))
 	else:
-		show_map(chart, place, [])
+		show_map(chart, place, book.zone_data(world_zone).get("npcs",[]) if marked or book.table_mode or book.visited.has(world_zone) else [])
 
 func open_world_continent(id: String) -> void:
 	world_continent = int(id)

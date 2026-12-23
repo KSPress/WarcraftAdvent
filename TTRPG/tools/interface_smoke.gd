@@ -202,7 +202,11 @@ func run() -> void:
 	map = hub.find_child("InteractiveMap", true, false)
 	expect(map != null and is_equal_approx(map.zoom, old_zoom), "Map view did not survive a panel switch")
 	map.fit_map()
-	var pin: Dictionary = map.pins[0]
+	var pin: Dictionary = map.pins.filter(func(p): return int(p.contact.id)==197)[0]
+	map.change_zoom(25,map.size/2)
+	map.center_uv = pin.uv
+	map._update_view()
+	await settle()
 	var at: Vector2 = map.global_position + map.map_rect().position + map.map_rect().size * pin.uv
 	touch(at, 0, true)
 	touch(at, 0, false)

@@ -1,11 +1,13 @@
 extends Control
 
 signal view_changed(zoom_factor: float, center: Vector2)
+signal group_selected(contacts: Array)
 signal pin_selected(contact: Dictionary)
 signal destination_selected(id: String)
 
 var map_texture: Texture2D
 var pin_font: Font
+var survey := false
 var pins: Array[Dictionary] = []
 var destinations: Array[Dictionary] = []
 var zoom := 1.0
@@ -41,7 +43,7 @@ func change_zoom(factor: float, at: Vector2) -> void:
 	if before.size.x <= 0 or before.size.y <= 0:
 		return
 	var anchor := (at - before.position) / before.size
-	zoom = clampf(zoom * factor, 1.0, 8.0)
+	zoom = clampf(zoom * factor, 1.0, 8.0 if not destinations.is_empty() else 40.0)
 	center_uv = anchor + (size * 0.5 - at) / map_rect().size
 	_update_view()
 
@@ -74,7 +76,20 @@ func _draw() -> void:
 	if map_texture == null:
 		return
 	var rect := map_rect()
-	draw_texture_rect(map_texture, rect, false)
+	if survey:
+		draw_rect(rect,Color("#735332"))
+		for i in range(11):
+			var uv := float(i)/10
+			var x := rect.position.x+rect.size.x*uv
+			var y := rect.position.y+rect.size.y*uv
+			draw_line(Vector2(x,rect.position.y),Vector2(x,rect.end.y),Color("#debb794d"))
+			draw_line(Vector2(rect.position.x,y),Vector2(rect.end.x,y),Color("#debb794d"))
+			if i>0 and i<10:
+				draw_string(pin_font,Vector2(x+2,maxf(16,rect.position.y+16)),str(i*10),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHEAT)
+				draw_string(pin_font,Vector2(maxf(2,rect.position.x+2),y-2),str(i*10),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHEAT)
+		draw_string(pin_font,Vector2(8,size.y-10),"Local survey  ·  N ↑",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHEAT)
+	else:
+		draw_texture_rect(map_texture, rect, false)
 	for index in range(destinations.size()):
 		var target: Dictionary = destinations[index]
 		var point: Vector2 = rect.position + rect.size * target.uv
@@ -84,40 +99,101 @@ func _draw() -> void:
 		if not target.has("area") and (zoom >= 1.8 or (has_focus() and index == focused_destination)):
 			draw_string_outline(pin_font, point + Vector2(9, 4), target.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#27180e"))
 			draw_string(pin_font, point + Vector2(9, 4), target.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff1c7"))
+	draw_pins()
+
+func marker_radius() -> float:
+	return minf(34.0, 14.0 * pow(zoom,0.38))
+
+func groups_at_view() -> Array:
+	var groups := []
+	var rect := map_rect()
+	var spacing := marker_radius() * 2.1
+	var cells := {}
 	for pin in pins:
 		var point: Vector2 = rect.position + rect.size * pin.uv
-		draw_circle(point + Vector2(0, 3), 17, Color("#180d08b0"))
-		draw_circle(point, 16, Color("#f0cc76"))
-		draw_circle(point, 13.5, Color("#643716"))
-		draw_string(pin_font, point + Vector2(-5, 7), "?" if pin.get("marker","") in ["?","silver"] else "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color("#bcbcc2") if pin.get("marker","") == "silver" else Color("#ffdf48"))
+		if not Rect2(Vector2.ZERO,size).has_point(point): continue
+		var cell := Vector2i((point/spacing).floor())
+		var match_index := -1
+		for dx in range(-1,2):
+			for dy in range(-1,2):
+				for index in cells.get(cell+Vector2i(dx,dy),[]):
+					if point.distance_to(groups[index].point) < spacing:
+						match_index = index
+						break
+				if match_index >= 0: break
+			if match_index >= 0: break
+		if match_index < 0:
+			if not cells.has(cell): cells[cell] = []
+			cells[cell].append(groups.size())
+			groups.append({"point":point,"pin":pin,"people":[pin.contact]})
+		else:
+			var group: Dictionary = groups[match_index]
+			if not pin.contact in group.people: group.people.append(pin.contact)
+	return groups
+
+func draw_pins() -> void:
+	var r := marker_radius()
+	for group in groups_at_view():
+		var point: Vector2 = group.point
+		var pin: Dictionary = group.pin
+		var marker: String = pin.marker
+		var dot: bool = pin.group=="Other NPCs" and group.people.size()==1
+		var radius := r*.48 if dot else r
+		draw_circle(point+Vector2(0,1),radius+1.8,Color("#1c110ceb"),true,-1,true)
+		draw_circle(point,radius,Color("#f7cd7a"),true,-1,true)
+		if dot: continue
+		draw_circle(point,r-1.3,Color("#211715"),true,-1,true)
+		if pin.group != "Quests" and pin.icon:
+			var width := r*1.85 if pin.group=="Class trainers" else r*1.32
+			var dim: Vector2 = pin.icon.get_size()
+			dim *= width / maxf(dim.x,dim.y)
+			draw_texture_rect(pin.icon,Rect2(point-dim/2,dim),false)
+		if marker!="":
+			var main: bool = pin.group=="Quests"
+			var pos := point if main else point+Vector2(-.72,-.55)*r
+			var font_size := int(r*(1.72 if main else 1.24))
+			var glyph := "?" if marker in ["?","silver"] else "!"
+			var color := Color("#c3c8d3") if marker in ["silver","locked"] else Color("#ffdf29")
+			badge_text(pos,glyph,font_size,color)
+		if group.people.size()>1:
+			var pos := point + Vector2(.74,.61)*r
+			var number := str(group.people.size())
+			draw_circle(pos,maxf(6,r*.57) + (2 if number.length()>1 else 0),Color("#31170b"),true,-1,true)
+			badge_text(pos,number,maxi(15,int(r*.88)),Color.WHITE)
+
+func badge_text(point: Vector2, glyph: String, height: int, color: Color) -> void:
+	var pos := point + Vector2(-.5*pin_font.get_string_size(glyph,HORIZONTAL_ALIGNMENT_LEFT,-1,height).x,.32*height)
+	draw_string_outline(pin_font,pos,glyph,HORIZONTAL_ALIGNMENT_LEFT,-1,height,3,Color("#160900"))
+	draw_string(pin_font,pos,glyph,HORIZONTAL_ALIGNMENT_LEFT,-1,height,color)
+
+func group_at(at: Vector2) -> Array:
+	var people := []
+	var distance := maxf(15,marker_radius()*1.35)
+	for group in groups_at_view():
+		var next := at.distance_to(group.point)
+		if next < distance:
+			distance = next
+			people = group.people
+	return people
 
 func _get_tooltip(at_position: Vector2) -> String:
 	var target := _destination_at(at_position)
-	if not target.is_empty():
-		return target.name
-	var pin := _pin_at(at_position)
-	return pin.get("name", "")
-
-func _pin_at(at: Vector2) -> Dictionary:
-	var rect := map_rect()
-	var nearest := {}
-	var distance := 20.0
-	for pin in pins:
-		var point: Vector2 = rect.position + rect.size * pin.uv
-		var next := at.distance_to(point)
-		if next < distance:
-			distance = next
-			nearest = pin.contact
-	return nearest
+	if not target.is_empty(): return target.name
+	var people := group_at(at_position)
+	var lines := PackedStringArray()
+	for npc in people.slice(0,5):
+		lines.append(npc.name+" · "+npc.get("vendor_type",npc.role))
+	if people.size()>5: lines.append("+%d more" % (people.size()-5))
+	return "\n".join(lines)
 
 func _activate(at: Vector2) -> void:
 	var target := _destination_at(at)
 	if not target.is_empty():
 		destination_selected.emit(target.id)
 		return
-	var pin := _pin_at(at)
-	if not pin.is_empty():
-		pin_selected.emit(pin)
+	var people := group_at(at)
+	if people.size()==1: pin_selected.emit(people[0])
+	elif people.size()>1: group_selected.emit(people)
 
 func _destination_at(at: Vector2) -> Dictionary:
 	var rect := map_rect()

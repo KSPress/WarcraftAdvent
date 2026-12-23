@@ -20,7 +20,6 @@ var detailed := false
 var reopen := Callable()
 var page := 0
 var query := ""
-var filter := false
 var trading := false
 var raw := {}
 var cache := {}
@@ -30,7 +29,6 @@ func reset():
 	detailed = false
 	page = 0
 	query = ""
-	filter = false
 	trading = false
 
 func load_art():
@@ -698,6 +696,8 @@ func zone():
 		tab(map,"+",541,14,61,58,func(): chart.change_zoom(1.3,chart.size*.5))
 		tab(map,"−",541,74,61,58,func(): chart.change_zoom(1.0/1.3,chart.size*.5))
 		tab(map,"Fit",541,134,61,58,chart.fit_map)
+		var percent = label(map,"%d%%" % roundi(chart.zoom*100),18,14,100,45,23,GOLD)
+		chart.view_changed.connect(func(factor,center): percent.text = "%d%%" % roundi(factor*100))
 	frame(right,40,10,640,519,"slot",11)
 	mask(pic(right,"scroll",49,-4,97,97),"if(distance(UV,vec2(.5))>.49) discard;")
 	button(right,"Zone details & active quests",49,-4,97,97,details)
@@ -706,26 +706,24 @@ func zone():
 	view_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var rows = ui.column(view_list,3)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var update = func(): fill_zone(rows,npcs)
+	var badge = pic(right,"filter",589,29,64,54)
+	var update = func():
+		badge.modulate = Color(1.35,1.28,.55) if not ui.hidden_roles.is_empty() else Color.WHITE
+		if key!="" and view.get_child_count(): ui.map_people(view.get_child(0),npcs,query)
+		fill_zone(rows,npcs)
 	search(right,"Search NPCs in "+ui.zone_name(id),151,29,424,update)
-	pic(right,"filter",589,29,64,54).modulate = Color(1.35,1.28,.55) if filter else Color.WHITE
-	button(right,"Toggle quest contacts",582,23,76,68,func():
-		filter = not filter
-		ui.refresh())
+	button(right,"Map filters",582,23,76,68,ui.map_filters.bind(update)).name = "MapFilterButton"
 	update.call()
 
 func fill_zone(rows,npcs):
 	ui.clear_group(rows)
 	var contacts = []
-	if book.table_mode and query.strip_edges()!="" and not filter:
+	if book.table_mode and query.strip_edges()!="" and not ui.hidden_roles.has("Other vendors"):
 		npcs = npcs + book.visiting_merchants()
 	for npc in npcs:
-		if npc.name.begins_with("[DND]") or npc.name.begins_with("[PH]"): continue
-		if not ui.visible_contact(npc): continue
+		if ui.matching_roles(npc,query).is_empty(): continue
 		var school = book.trainer_school(hero,npc,ui.zone_id)
-		if query!="" and (npc.name+" "+npc.role+" "+npc.get("vendor_type","")+" "+school).findn(query)<0: continue
-		var status = ui.contact_quest_marker(npc)
-		if filter and status=="": continue
+		var status = ui.contact_quest_marker(npc) if not ui.hidden_roles.has("Quests") else ""
 		contacts.append([npc,status,school])
 	contacts.sort_custom(func(a,b): return ["?","silver","!",""].find(a[1])<["?","silver","!",""].find(b[1]))
 	for pair in contacts:
@@ -738,8 +736,9 @@ func fill_zone(rows,npcs):
 		frame(row,0,0,559,79,"slot",6,Color("#381440") if status=="?" else Color("#301b14"))
 		label(row,"?" if status=="silver" else status,8,5,58,69,41,Color.SILVER if status=="silver" else GOLD)
 		var role = npc.role if npc.role!="" else ("Quest giver" if status!="" else "Contact")
-		var icon = "inv_misc_coin_01" if "Vendor" in role else "inv_misc_book_09" if "Trainer" in role else "inv_misc_note_01"
-		var portrait = ui.npc_face(npc.name) if ui.NPC_ART.has(npc.name) else ui.icon_path(icon)
+		var groups = ui.matching_roles(npc,query)
+		var group = groups[1] if groups.size()>1 and groups[0]=="Quests" else groups[0]
+		var portrait = ui.npc_face(npc.name) if ui.NPC_ART.has(npc.name) else ui.MapRoles.icon(ui,npc,group)
 		if school:
 			role = school+" "+hero["class"]+" Trainer"
 			portrait = ui.services.school_icon(ui,hero,school)

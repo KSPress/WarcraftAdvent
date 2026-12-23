@@ -94,6 +94,7 @@ var voice_review := {}
 var items := {}
 var zone_cache := {}
 var merchants := {}
+var npc_locations := {}
 var party: Array = []
 var active := 0
 var location := "9"
@@ -140,6 +141,7 @@ func load_catalog() -> void:
 	configure_schools()
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
+	npc_locations = load_json("res://data/npc_locations.json")
 	quests = load_json("res://data/quests.json")
 	var quest_supplies := load_json("res://data/quest_supplies.json")
 	for id in quest_supplies:
@@ -262,9 +264,19 @@ func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
 		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
 		var data: Dictionary = zone_cache[id]
-		for npc in data.get("npcs", []):
-			attach_vendor(npc)
 		if not data.has("npcs"): data.npcs = []
+		var atlas: Dictionary = npc_locations.get(id,{})
+		if id in ["4395","90020"]:
+			for person in zone_data("2817").npcs:
+				if atlas.get("pins",{}).has(reward_item_key(person.id)):
+					data.npcs.append(person.duplicate(false))
+		for key in atlas.get("extra",{}):
+			if key in merchants.extra.get(id,[]): continue
+			var entry: Array = atlas.extra[key]
+			data.npcs.append({"id":int(key),"name":entry[0],"role":entry[1],"pin":[],
+				"start":[],"end":[],"shop":[],"voice_model":"","greeting":""})
+		for npc in data.npcs:
+			attach_vendor(npc)
 		for vendor in merchants.extra.get(id, []):
 			data.npcs.append(vendor_contact(vendor))
 		add_visiting_trainers(data,id)
