@@ -367,6 +367,8 @@ func render(host,parent):
 			var change = book.renown_price(100,rank)-100
 			var rate = "%+d%%" % change if change else "Base prices"
 			title = faction+"\n"+Equipment.REPUTATION_RANKS[rank]+" · "+rate
+		if entries.any(func(entry): return entry.item.get("roleplay",false)):
+			filters.append("Roleplay")
 		for entry in entries:
 			if not entry.group in filters: filters.append(entry.group)
 	elif mode == "Talents":
@@ -404,6 +406,7 @@ func render(host,parent):
 		entries = entries.filter(func(entry):
 			match choice:
 				"Affordable","Available": return problem(entry).is_empty()
+				"Roleplay": return entry.item.get("roleplay",false)
 				"Usable": return actor and book.item_gate(actor,entry.item).is_empty() and Equipment.restriction(actor,entry.item).is_empty()
 				"Learned": return entry.known
 				"Locked": return not entry.known and not problem(entry).is_empty()

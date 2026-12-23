@@ -6,7 +6,8 @@
     "description": "Tie off a climb, secure cargo, lash a bridge, or lower an ally.",
     "buy": 50,
     "sell": 12,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-grappling-hook": {
     "name": "Grappling Hook",
@@ -15,7 +16,8 @@
     "description": "Attach to rope to catch an anchor point. The GM calls for a check when the throw is risky.",
     "buy": 150,
     "sell": 37,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-canteen": {
     "name": "Water Canteen",
@@ -24,7 +26,8 @@
     "description": "Holds drinking water. Refill at a safe water source. The canteen stays in your pack.",
     "buy": 70,
     "sell": 17,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-torch": {
     "name": "Travel Torch",
@@ -33,16 +36,18 @@
     "description": "Provides light for about one hour after lighting.",
     "buy": 20,
     "sell": 5,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-tinderbox": {
-    "name": "Tinderbox",
+    "name": "Fire Starter (Tinderbox)",
     "icon": "inv_misc_enggizmos_26",
     "category": "Travel Gear",
     "description": "Light a torch or campfire when conditions allow.",
     "buy": 80,
     "sell": 20,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-bedroll": {
     "name": "Wool Bedroll",
@@ -51,7 +56,8 @@
     "description": "Lay out a dry place to sleep when making camp.",
     "buy": 120,
     "sell": 30,
-    "stack": 1
+    "stack": 1,
+    "roleplay": true
   },
   "wa-ration": {
     "name": "Trail Rations",
@@ -195,5 +201,205 @@
       "target": "enemies",
       "radius": 10
     }
+  },
+  "wa-chain": {
+    "name": "Iron Chain (25 ft)",
+    "icon": "inv_misc_wartornscrap_chain",
+    "category": "Travel Gear",
+    "description": "Secure a gate, bind a heavy load or lower a bucket down a well.",
+    "buy": 300,
+    "sell": 225,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-tarp": {
+    "name": "Waterproof Tarp",
+    "icon": "inv_fabric_frostweave_bolt",
+    "category": "Travel Gear",
+    "description": "Pitch a rain shelter with rope or wrap your pack before crossing a river.",
+    "buy": 175,
+    "sell": 131,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-chalice": {
+    "name": "Gold Chalice",
+    "icon": "inv_drink_02",
+    "category": "Travel Gear",
+    "description": "Offer a ceremonial toast, present a gift or furnish a shrine.",
+    "buy": 1500,
+    "sell": 1125,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-cup": {
+    "name": "Glass Cup",
+    "icon": "inv_drink_22",
+    "category": "Travel Gear",
+    "description": "Share a drink or hold a sample up to the light to check its color.",
+    "buy": 18,
+    "sell": 13,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-utensils": {
+    "name": "Travel Utensils",
+    "icon": "inv_misc_armorkit_02",
+    "category": "Travel Gear",
+    "description": "A nesting spoon, fork and knife for cooking and sharing a meal.",
+    "buy": 25,
+    "sell": 18,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-drum": {
+    "name": "Hand Drum",
+    "icon": "inv_misc_drum_01",
+    "category": "Travel Gear",
+    "description": "Keep a marching beat or signal allies with a rhythm agreed on in advance.",
+    "buy": 220,
+    "sell": 165,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-lyre": {
+    "name": "Ashwood Lyre",
+    "icon": "inv_misc_note_01",
+    "category": "Travel Gear",
+    "description": "Accompany a ballad, lead a hymn or perform for a tavern crowd.",
+    "buy": 450,
+    "sell": 337,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-flute": {
+    "name": "Reed Flute",
+    "icon": "inv_misc_flute_01",
+    "category": "Travel Gear",
+    "description": "Play a tune or mimic a birdcall to signal a scout.",
+    "buy": 85,
+    "sell": 63,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-horn": {
+    "name": "Signal Horn",
+    "icon": "inv_misc_horn_02",
+    "category": "Travel Gear",
+    "description": "Sound a warning or call scattered companions back to camp.",
+    "buy": 160,
+    "sell": 120,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-bell": {
+    "name": "Brass Handbell",
+    "icon": "inv_misc_bell_01",
+    "category": "Travel Gear",
+    "description": "Announce a visitor or tie the bell to a line as a camp alarm.",
+    "buy": 65,
+    "sell": 48,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-pipes": {
+    "name": "Panpipes",
+    "icon": "inv_misc_pipe_01",
+    "category": "Travel Gear",
+    "description": "Play a shepherd’s melody or trade tunes with a local musician.",
+    "buy": 130,
+    "sell": 97,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-dice": {
+    "name": "Bone Dice",
+    "icon": "inv_misc_dice_01",
+    "category": "Travel Gear",
+    "description": "Play a tavern game, draw lots or settle who takes first watch.",
+    "buy": 35,
+    "sell": 26,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-spyglass": {
+    "name": "Brass Spyglass",
+    "icon": "inv_misc_spyglass_01",
+    "category": "Travel Gear",
+    "description": "Survey a distant shoreline, watch a road or identify a ship’s flags.",
+    "buy": 625,
+    "sell": 468,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-lantern": {
+    "name": "Hooded Lantern",
+    "icon": "inv_misc_lantern_01",
+    "category": "Travel Gear",
+    "description": "Carry a sheltered light or use the shutter to send signals.",
+    "buy": 180,
+    "sell": 135,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-journal": {
+    "name": "Blank Journal",
+    "icon": "inv_misc_book_09",
+    "category": "Travel Gear",
+    "description": "Keep a travel log, sketch a suspect or copy an inscription.",
+    "buy": 75,
+    "sell": 56,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-spade": {
+    "name": "Folding Spade",
+    "icon": "inv_misc_shovel_01",
+    "category": "Travel Gear",
+    "description": "Dig a fire pit, uncover a buried cache or clear a campsite.",
+    "buy": 120,
+    "sell": 90,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-map": {
+    "name": "Blank Map Sheet",
+    "icon": "inv_misc_map_01",
+    "category": "Travel Gear",
+    "description": "Chart a passage or draw directions for another traveler.",
+    "buy": 15,
+    "sell": 11,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-watch": {
+    "name": "Pocket Watch",
+    "icon": "inv_misc_pocketwatch_01",
+    "category": "Travel Gear",
+    "description": "Time a patrol, coordinate a meeting or track a guard shift.",
+    "buy": 750,
+    "sell": 562,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-silk": {
+    "name": "Silk Scarf",
+    "icon": "inv_fabric_silk_01",
+    "category": "Travel Gear",
+    "description": "Mark a trail, conceal your face or display a token of favor.",
+    "buy": 45,
+    "sell": 33,
+    "stack": 1,
+    "roleplay": true
+  },
+  "wa-sewing": {
+    "name": "Mending Kit",
+    "icon": "inv_misc_thread_eternium",
+    "category": "Travel Gear",
+    "description": "Patch a torn cloak, sew a hidden pocket or repair a tent seam.",
+    "buy": 60,
+    "sell": 45,
+    "stack": 1,
+    "roleplay": true
   }
 }

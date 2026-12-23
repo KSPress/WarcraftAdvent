@@ -197,6 +197,9 @@ func load_catalog() -> void:
 		items["wa-mount-" + id] = normalize_item({"name": spell[0], "icon": spell[2], "category": "Mounts",
 			"collection": 5, "mount_class": spell[1], "mount_tags": ["Class mounts"],
 			"description": "Learned from a class trainer or class quest."})
+	var props := ["1191","3371"]
+	items["1191"].description = "Scatter the marbles to reveal a sloping floor, distract a guard or complicate a pursuit."
+	items["3371"].description = "Collect small samples of water, ink or potion ingredients. Sold in packs of five."
 	var adventure := load_json("res://data/adventure_items.json")
 	for id in adventure:
 		var item := normalize_item(adventure[id])
@@ -204,7 +207,11 @@ func load_catalog() -> void:
 		item.catalog_group = "Consumables" if group in ["Scrolls", "Potions", "Food & Drink"] else group
 		item["class"] = 0 if item.catalog_group == "Consumables" else 15
 		item.subclass = {"Scrolls": 4, "Potions": 1, "Food & Drink": 5}.get(group, 0)
+		if item.get("roleplay",false):
+			item.catalog_key = id
+			props.append(id)
 		items[id] = item
+	stock_roleplay_goods(props)
 	seed_items = load_json("res://data/fourrunner_library.json")
 	for id in RETIRED_SKILLS:
 		seed_items.erase(id)
@@ -930,6 +937,42 @@ const HERITAGE := {
 	"vrykul": [9800116,"Vrykul Exiles",[41353,41351,41347,43858,36607,44225]],
 	"draenei": [9800117,"Exodar",[23487,23488,23489,20504,2072,28481]],
 }
+
+# Draw from the least stocked goods for each race. Sorting and using a private
+# seed keeps shops identical across saves and devices without affecting rolls.
+func stock_roleplay_goods(props: Array) -> void:
+	props.sort()
+	for id in props: items[id].roleplay = true
+	var counts := {}
+	var keys: Array = merchants.vendors.keys()
+	keys.sort()
+	var rng := RandomNumberGenerator.new()
+	for key in keys:
+		var vendor: Dictionary = merchants.vendors[key]
+		if not ("General Goods" in vendor.title or vendor.title in [
+				"General Supplies","General & Trade Supplies","General Provisioner"]): continue
+		var race: String = vendor.get("race","")
+		if not counts.has(race): counts[race] = {}
+		var sold: Dictionary = counts[race]
+		var available := props.duplicate()
+		for offer in vendor.offers: available.erase(offer[0])
+		rng.seed = ("general:"+key).hash()
+		# A couple of shops already sell vials. Keep the filtered list at three or fewer.
+		var draws := 2 if available.size() < props.size() else rng.randi_range(2,3)
+		for draw in range(draws):
+			var choices := []
+			var lowest := 2147483647
+			for id in available:
+				var total := int(sold.get(id,0))
+				if total < lowest:
+					choices.clear()
+					lowest = total
+				if total == lowest: choices.append(id)
+			if choices.is_empty(): break
+			var id: String = choices[rng.randi_range(0,choices.size()-1)]
+			vendor.offers.append([id,int(items[id].buy),""])
+			available.erase(id)
+			sold[id] = lowest+1
 
 func prepare_merchants() -> void:
 	# Convert the Honor component once. Mixed offers retain other requirements.

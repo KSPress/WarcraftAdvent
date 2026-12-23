@@ -52,12 +52,40 @@ func run():
 	actor = book.hero()
 	actor.coin = 123456
 	check(book.merchants.vendors.size()==2035,"Vendor coverage")
+	var original = book.load_json("res://data/vendor_catalog.json")
+	var vendors = 0
+	var additions = 0
+	var distinct = {}
+	for key in original.vendors:
+		var base = original.vendors[key]
+		var stock = book.merchants.vendors[key].offers
+		var extra = stock.size()-base.offers.size()
+		if not "General" in base.title:
+			check(extra==0,"Specialty shop changed "+key)
+			continue
+		vendors += 1
+		additions += extra
+		check(extra in [2,3],"General shop count "+key)
+		var seen = base.offers.map(func(o):return o[0])
+		for offer in stock.slice(base.offers.size()):
+			var id = offer[0]
+			var info = book.items[id]
+			check(id not in seen and info.roleplay and info.description!="" and info.buy==offer[1] and info.buy>0,"Invalid prop "+id)
+			check(ui.has_art(ui.icon_path(info.icon)),"Missing prop icon "+id)
+			seen.append(id)
+			distinct[id] = true
+	check(vendors==146 and distinct.size()==28,"Roleplay coverage")
+	print("Roleplay goods: ",vendors," shops, ",additions," additions, ",distinct.size()," different items")
 	var old_bag = actor.bag.duplicate(true)
 	actor.bag = []
 	book.location = "1"
 	var general = book.zone_data("1").npcs.filter(func(n):return n.id==5101)[0]
 	check(general.vendor_type=="General Goods","Vendor title")
 	check(book.buy(general,0) and actor.coin==123431 and actor.bag[0].id=="159" and actor.bag[0].qty==5,"Water bundle")
+	for idx in range(original.vendors["5101"].offers.size(),general.shop.size()):
+		var offer = general.shop[idx]
+		var before_coin = actor.coin
+		check(book.buy(general,idx) and actor.coin==before_coin-offer[1] and actor.bag.back().id==offer[0],"Buy roleplay gear")
 	actor.reputation = {"Stormwind":6}
 	for rank in range(8):
 		actor.reputation.Ironforge = rank
