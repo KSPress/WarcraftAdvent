@@ -55,7 +55,7 @@ func run() -> void:
 		for power in [0, 10]:
 			var scores := {"Strength":power,"Spirit":10,"Agility":5,"Intellect":10-power}
 			verify(book.starting_health(scores, ancestry) == ancestry + 25 + power, "Wrong racial HP")
-	verify(book.ability_lock(actor, "lightning_shield") == "" and book.ability_lock(actor, "earth_shock") != "", "Ordinary training crosses lanes, keystones stay exclusive")
+	verify(book.ability_tier(actor, "lightning_shield") == 6 and book.ability_lock(actor, "lightning_shield") != "" and book.ability_lock(actor, "earth_shock") != "", "Branch lessons need six points, keystones stay exclusive")
 	verify(book.ability_lock(actor, "thunderstorm") != "", "Capstone must wait for mastery")
 	var shields: int = pack_index(actor, "2362")
 	verify(shields >= 0 and not book.equip(shields, "gear1") and book.equip(shields, "off"), "A starter shield must fit only the off hand")

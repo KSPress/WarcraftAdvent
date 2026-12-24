@@ -168,7 +168,7 @@ func roster(parent: VBoxContainer) -> void:
 			var photos: HFlowContainer = ui.flow(stage, 4)
 			ui.action(photos, "‹", ui.change_reference.bind(-1, references)).accessibility_name = "Previous reference photo"
 			ui.action(photos, "›", ui.change_reference.bind(1, references)).accessibility_name = "Next reference photo"
-		ui.text(stage, member.name, 34, ui.GOLD, true)
+		ui.text(stage, member.name, 34, ui.book.class_color(member), true)
 		ui.text(stage, "%s %s · %s" % [member.race, member["class"], faction], 17, ui.CREAM)
 		var zone: String = ui.zone_name(ui.book.character_zone(member))
 		var points := Equipment.total_points(member)
@@ -190,6 +190,7 @@ func roster(parent: VBoxContainer) -> void:
 		var button: Button = ui.action(rows, "%s\n%s %s · %s\n%s  ·  ◆ %d" % [
 			actor.name, actor.race, actor["class"], actor.faction, zone, points],
 			choose_member.bind(actor.identity), selected)
+		button.add_theme_color_override("font_color",ui.book.class_color(actor))
 		button.add_theme_font_size_override("font_size", 16)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = 74

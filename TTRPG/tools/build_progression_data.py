@@ -181,7 +181,7 @@ def training(dump, spell_index, names):
     prices, rates = {}, {}
     for job, abilities in catalog.items():
         source_job = {"Psion": "Mage", "Bard": "Rogue"}.get(job, job)
-        rates[job] = {str(level): usual_fee(source_job, level) for level in (1, 20, 40, 60)}
+        rates[job] = {str(level): usual_fee(source_job, level) for level in (1, *range(20, 61, 4))}
         prices[job] = {}
         for ability in abilities:
             key = str(ability.get("id", ""))

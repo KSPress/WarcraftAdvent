@@ -7,6 +7,15 @@ const ClassKit = preload("res://scripts/class_kit.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
 
 const Rules = preload("res://scripts/four_rules.gd")
+const CLASS_COLORS := {
+	"Warrior":"#C79C6E", "Mage":"#69CCF0", "Paladin":"#F58CBA", "Rogue":"#FFF569",
+	"Primalist":"#0070DE", "Hunter":"#ABD473", "Priest":"#FFFFFF", "Death Knight":"#C41F3B",
+	"Druid":"#FF7D0A", "Bard":"#36D5AF", "Psion":"#B687F5"
+}
+
+static func class_color(actor: Dictionary) -> Color:
+	return Color(CLASS_COLORS.get(actor.get("class",""),"#FFDA80"))
+
 const SPECIALIZATION_POINTS := 5
 const STATS = ["Strength", "Intellect", "Spirit", "Agility"]
 const SAVE = "user://chronicle.cfg"
@@ -522,19 +531,47 @@ func ability_group(actor: Dictionary, id: String) -> String:
 func class_capacity(actor: Dictionary) -> int:
 	return mini(15, class_stat_total(actor))
 
+# Ordered from keystone to capstone. A fork may converge in a nearby school.
+const TALENT_LEVELS := [5,6,6,8,10,10,11,13,13,15]
+const TALENT_PARENTS := [[],[0],[0],[1,2],[3],[3],[4,5],[6],[6],[7,8]]
+
+func talent_parents(job: String, lane: String, index: int) -> Array:
+	var lanes: Array = SCHOOL_ART[job]
+	var col := lanes.find(lane)
+	var options := []
+	for i in TALENT_PARENTS[index]:
+		options.append(class_kits[job][lane][i])
+	if index in [3,6,9]:
+		if col>0: options.append(class_kits[job][lanes[col-1]][index-1])
+		if col<2: options.append(class_kits[job][lanes[col+1]][index-2])
+	return options
+
+func talent_path_problem(actor: Dictionary, lane: String, id: String) -> String:
+	if lane=="Shared": return ""
+	var job: String = actor["class"]
+	var index: int = class_kits[job][lane].find_custom(func(s): return s.id==id)
+	var parents := talent_parents(job,lane,index)
+	if parents.is_empty() or parents.any(func(s): return ability_known(actor,s.id)): return ""
+	var names := PackedStringArray()
+	for spell in parents: names.append(spell.name)
+	return "Learn one first · " + " / ".join(names)
+
 func ability_tier(actor: Dictionary, id: String) -> int:
 	var group := ability_group(actor, id)
 	if group == "Shared" or group.is_empty():
 		return 0
 	var lane: Array = class_kits[actor["class"]][group]
 	var index := lane.find_custom(func(spell): return str(spell.id) == id)
-	return 15 if index == lane.size() - 1 else 10 if index >= 4 else 5
+	return TALENT_LEVELS[index]
 
 func ability_lock(actor: Dictionary, id: String) -> String:
 	var tier := ability_tier(actor, id)
 	if tier == 0:
 		return ""
 	var group := ability_group(actor, id)
+	# Previously bought lessons retain the old casting thresholds.
+	if ability_known(actor,id) and id in actor.get("legacy_talents",[]):
+		tier = 5 if tier < 10 else 10 if tier < 15 else 15
 	if class_stat_total(actor) < tier:
 		return "Requires %d class points" % tier
 	var first: Dictionary = class_kits[actor["class"]][group][0]
@@ -691,6 +728,8 @@ func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: Stri
 		return reason
 	if group != "Shared" and group != trainer_school(actor, npc, zone):
 		return "Visit a %s trainer." % group
+	var path := talent_path_problem(actor,group,id)
+	if not path.is_empty(): return path
 	var price := ability_cost(actor, id)
 	if price <= 0:
 		return "Training price unavailable."
@@ -1535,6 +1574,8 @@ func setup_actor(actor: Dictionary) -> void:
 		"door": Rules.empty_door(), "temporary": {}, "boss_health": 0}, false)
 	if ClassKit.resource_max(actor) > 0:
 		ClassKit.state(actor)
+	if not actor.has("legacy_talents"):
+		actor.legacy_talents = actor.get("known_abilities",[]).duplicate()
 	if not actor.has("known_abilities"):
 		actor.known_abilities = []
 	if class_stat_total(actor) < SPECIALIZATION_POINTS and not str(actor.get("kit", {}).get("spec", "")).is_empty():

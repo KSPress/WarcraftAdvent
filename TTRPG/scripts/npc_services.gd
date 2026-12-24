@@ -376,11 +376,8 @@ func render(host,parent):
 		if lane == "":
 			ui.text(parent,"Visit a trainer for your class.")
 			return
-		var badge = ui.picture(bar,"",Vector2.ONE*40)
-		badge.texture = school_icon(ui,actor,lane)
-		badge.name = "Specialization"
-		title = lane
-		entries = class_rows(lane)
+		render_talents(parent,bar,lane)
+		return
 	elif mode == "Profession":
 		title = profession(npc)
 		ui.picture(bar,ui.icon_path(TRADES[title][0]),Vector2.ONE*38)
@@ -397,10 +394,6 @@ func render(host,parent):
 	picker.clip_text = true
 	picker.add_theme_stylebox_override("normal",ui.box(Color("#100f11"),Color("#766958"),5,2,8))
 	picker.add_theme_color_override("font_color",WHITE)
-	if lane != "" and Kit.state(actor).spec != lane:
-		var switch = ui.action(parent,"Specialize in "+lane,ui.set_specialty.bind(actor,lane))
-		switch.disabled = region != book.location or book.encounter or book.class_stat_total(actor)<5
-		if book.class_stat_total(actor)<5: switch.text += " (5 class points)"
 	if filter_index:
 		var choice = filters[filter_index]
 		entries = entries.filter(func(entry):
@@ -489,3 +482,73 @@ func render(host,parent):
 		for name in ["Merchant","Buyback","Sell"]:
 			var tab = ui.action(tabs,name,open.bind(name),mode==name)
 			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func render_talents(parent,bar,lane):
+	var badge = ui.picture(bar,"",Vector2.ONE*36)
+	badge.texture = school_icon(ui,actor,lane)
+	badge.name = "Specialization"
+	var points = book.class_stat_total(actor)
+	var title = ui.text(bar,lane+" · "+str(points)+" class points",14,GOLD)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if Kit.state(actor).spec != lane:
+		var switch = ui.action(bar,"Specialize",ui.set_specialty.bind(actor,lane))
+		switch.disabled = region!=book.location or not book.encounter.is_empty() or points<5
+		switch.tooltip_text = "Specialize in "+lane+" at 5 combined class points"
+	var basic = ui.row(parent,4)
+	var label = ui.text(basic,"Basic toolkit",13,WHITE)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var current = {}
+	for entry in class_rows(lane):
+		if entry.key==selected: current = entry
+		if book.ability_group(actor,entry.key)!="Shared": continue
+		var button = Button.new()
+		button.custom_minimum_size = Vector2.ONE*37
+		button.icon = ui.texture(entry.icon)
+		button.expand_icon = true
+		button.tooltip_text = entry.name+" · 1 silver"
+		button.accessibility_name = entry.name
+		button.pressed.connect(pick.bind(entry.key))
+		for style in ["normal","hover","pressed"]:
+			button.add_theme_stylebox_override(style,ui.box(Color("#121014"),GOLD if entry.known or entry.key==selected or style=="hover" else MUTED,4,2,3))
+		basic.add_child(button)
+	var view = ScrollContainer.new()
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(view)
+	ui.scroll = view
+	var tree = preload("res://scripts/talent_tree.gd").new()
+	view.add_child(tree)
+	tree.configure(ui,actor,selected,pick)
+	if ui.zone_scroll: view.set_deferred("scroll_vertical",ui.zone_scroll)
+	ui.zone_scroll = 0
+	if selected and not current:
+		var group = book.ability_group(actor,selected)
+		for spell in book.class_kits[actor["class"]].get(group,[]):
+			if selected==spell.id:
+				current = lesson(selected,spell.name,book.ability_cost(actor,selected),ui.spell_art(actor,spell),
+					spell.description,book.training_problem(actor,selected,npc,region),book.ability_known(actor,selected))
+	var detail = ui.column(framed(parent,"#121019","#796244",5),2)
+	if current:
+		var line = ui.row(detail,4)
+		var tier = book.ability_tier(actor,selected)
+		var kind = "Keystone" if tier==5 else "Capstone" if tier==15 else ""
+		var info = ui.text(line,current.name+(" · "+str(tier)+" pts" if tier else ""),15,GOLD)
+		if kind: ui.text(detail,kind+" · "+book.ability_group(actor,selected),13,GOLD)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not current.known: coins(line,current.price)
+		ui.text(detail,current.description,13,WHITE)
+		if problem(current): ui.text(detail,problem(current),13,GOLD if current.known else RED)
+	else:
+		ui.text(detail,"Keystone at 5 · Capstone at 15. Follow arrows to branch into another school. Visit its trainer to learn.",13,WHITE)
+	var foot = ui.row(parent,4)
+	var wallet = ui.column(foot,0)
+	wallet.alignment = BoxContainer.ALIGNMENT_CENTER
+	coins(wallet,int(actor.coin))
+	var confirm = ui.action(foot,"Train",transact.bind(current))
+	confirm.name = "ConfirmOffer"
+	confirm.disabled = current.is_empty() or not problem(current).is_empty()
+	if not confirm.disabled: ui.crimson(confirm)

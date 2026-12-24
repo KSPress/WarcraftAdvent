@@ -487,7 +487,7 @@ func make_footer() -> void:
 	var message := book.notice
 	if message.is_empty():
 		message = "Offline table" if book.hero().is_empty() else "●  %s   /   %s" % [book.hero().name, zone_name(book.location)]
-	toast = text(footer, message, 13, SOFT)
+	toast = text(footer, message, 13, book.class_color(book.hero()) if book.notice.is_empty() and book.hero() else SOFT)
 	toast.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toast.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if middle:
@@ -504,8 +504,8 @@ func half(parent: Node, uneven: bool = false) -> Array:
 		left.size_flags_stretch_ratio = 1.45
 	return [left, right]
 
-func heading(parent: Node, title: String, description: String = "") -> void:
-	text(parent, title, 35 if middle and not short_window else 28, GOLD, true)
+func heading(parent: Node, title: String, description: String = "", tint: Color = GOLD) -> void:
+	text(parent, title, 35 if middle and not short_window else 28, tint, true)
 	if not description.is_empty():
 		text(parent, description, 15, SOFT)
 
@@ -2653,7 +2653,7 @@ func inventory(parent: VBoxContainer) -> void:
 		var tab_button := action(modes, "Gear & bags" if mode == "Backpack" else mode, set_inventory_mode.bind(mode), inventory_mode == mode)
 		tab_button.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab_button.add_theme_font_size_override("font_size", 12 if not middle else 15)
-	text(header, "%s  ·  %d / %d slots" % [member.name, book.slot_use(member.bag), book.bag_capacity(member)], 15, SOFT)
+	text(header, "%s  ·  %d / %d slots" % [member.name, book.slot_use(member.bag), book.bag_capacity(member)], 15, book.class_color(member))
 	if inventory_mode in ["Library", "Training"]:
 		tabletop.library(parent, member)
 		return
@@ -3099,7 +3099,7 @@ func equipment_panel(parent: Node, member: Dictionary) -> void:
 	var identity := row(parent, 9)
 	picture(identity, "res://assets/crests/%s.webp" % member.crest, Vector2(88, 88) if middle else Vector2(72, 72))
 	var info := column(identity, 4)
-	heading(info, member.name, "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])])
+	heading(info, member.name, "%s · Up to %s armor" % [member["class"], Equipment.armor_limit(member["class"])],book.class_color(member))
 	var armor := book.armor_pool(member)
 	var total := text(info, "Armor total  ·  " + str(armor.formula), 14, SOFT)
 	total.mouse_filter = MOUSE_FILTER_PASS

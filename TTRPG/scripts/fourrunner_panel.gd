@@ -186,7 +186,7 @@ func companion_sheet(parent: VBoxContainer) -> void:
 	var guise := Racials.appearance(actor)
 	ui.picture(title, "", Vector2(52, 52)).texture = ui.race_badge(ui.portrait_path(guise.get("portrait", actor.portrait), guise.get("gender", actor.get("gender", "male"))))
 	ui.picture(title, "res://assets/crests/%s.webp" % actor.crest, Vector2(76, 76))
-	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], Kit.movement(actor)])
+	ui.heading(ui.column(title, 2), actor.name, "%s  ·  %s  ·  %d ft" % [actor.race, actor["class"], Kit.movement(actor)],ui.book.class_color(actor))
 	ui.text(character, "%s  ·  %d / 25 attributes  ·  %d / 15 mastery" % [actor.faction, Equipment.total_points(actor), mini(15, book.class_stat_total(actor))], 14, ui.SOFT)
 	ui.class_status(character, actor)
 	if book.table_mode:

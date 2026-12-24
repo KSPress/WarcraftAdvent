@@ -7,7 +7,6 @@ const Equipment = preload("res://scripts/equipment_rules.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
 const GOLD = Color("#ffda79")
 const INK = Color("#321507")
-const PURPLE = Color("#dd63ff")
 var ui
 var book
 var hero
@@ -277,7 +276,7 @@ func header():
 			wing.flip_h = x>100
 			mask(wing,"if ((UV.y>.52 && (UV.x<.18 || UV.x>.53)) || (UV.y>.36 && UV.x<.16) || (UV.y<.15 && UV.x<.59-UV.y*2.7) || (UV.y<.16 && UV.x>.68+UV.y*2.0) || (UV.y<.29 && UV.x<.11) || (UV.y>.942+abs(UV.x-.34)*.32)) discard;")
 			if hero.faction=="Horde": pic(left,"Horde Hex Icon",x+(4 if x>100 else 40),0,90,103)
-	label(left,hero.name,140,-8,440,65,55,PURPLE,true)
+	label(left,hero.name,140,-8,440,65,55,book.class_color(hero),true)
 	button(left,"Character details",142,0,435,77,ui.go.bind("Party"))
 
 func mask(node,code):
@@ -345,7 +344,7 @@ func character():
 	left.add_child(backing)
 	pic(left,badge,33,190,82,91)
 	label(left,points,46,207,56,56,34)
-	label(left,hero.name,217,4,374,81,60,PURPLE,true)
+	label(left,hero.name,217,4,374,81,60,book.class_color(hero),true)
 	pic(left,crop(hero.faction+" Dice UI",3,2,0),598,2,104,104)
 	bind_gesture(button(left,"Roll d20 · Hold for custom dice",596,0,110,106,Callable()),ui.run_dice_action.bind(roll_die),custom_dice)
 	var data = Kit.state(hero)
@@ -364,7 +363,7 @@ func character():
 		hit.name = "HealthControl" if i==1 else "ResourceControl"
 		bind_gesture(hit,edit,edit)
 	label(left,hero.race,208,218,157,50,34,Color("#66caff"),true)
-	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,PURPLE,true)
+	label(left,(str(data.spec)+" "+hero["class"]).strip_edges(),369,218,220,50,33,book.class_color(hero),true)
 	pic(left,"Rest Icon",604,219,86,60)
 	button(left,"Rest",598,218,102,65,ui.run_dice_action.bind(t.rest.bind(hero),0)).disabled = not book.encounter.is_empty() or hero.healing_die<2 or hero.door.failures>=3
 	var diamonds = place(left,Control.new(),0,0,720,440)
@@ -508,7 +507,7 @@ func spells():
 		groups.Shared.append({"id":entry[0],"name":entry[1],"description":entry[5],"racial":entry})
 	if not groups.has(ui.spell_lane): ui.spell_lane = "Shared"
 	tab(left,"Spellbook",116,99,240,79,ui.go.bind("Spells"),true)
-	tab(left,"Talents",363,99,235,79,details)
+	tab(left,"Talents",363,99,235,79,talent_preview)
 	var lanes = ["Shared"]
 	for key in groups:
 		if key!="Shared": lanes.append(key)
@@ -836,7 +835,7 @@ func overlay(height,title=""):
 	p.scale = Vector2.ONE*scale
 	if title!="":
 		frame(p,6,6,708,height-12,"slot",19,Color("#190e18fc"))
-		label(p,title,73,16,574,70,43,GOLD,true)
+		label(p,title,73,16,574,70,43,book.class_color(hero) if title==hero.name else GOLD,true)
 		tab(p,"X",627,22,66,58,dismiss,true)
 	return p
 
@@ -1561,7 +1560,7 @@ func vitals(health):
 	p.name = "HealthEditor" if health else "ResourceEditor"
 	var icon = key+" Icon" if raw.has(key.to_lower()+" icon") else crest
 	pic(p,icon,52,25,88,88)
-	label(p,hero.name,132,84,456,48,29,GOLD)
+	label(p,hero.name,132,84,456,48,29,book.class_color(hero))
 	if limit<=0:
 		label(p,"This class has no tracked resource.",40,163,640,77,32)
 		tab(p,"Done",207,293,306,83,dismiss)
@@ -1648,3 +1647,23 @@ func character_fields(section):
 		"Resolve damage": t.defenses(body,hero)
 	ui.allow_content_drag(body)
 
+
+func talent_preview(id=""):
+	var p = overlay(1150,hero["class"]+" Talents")
+	var tree = preload("res://scripts/talent_tree.gd").new()
+	place(p,tree,27,98,666,806)
+	tree.configure(ui,hero,id,talent_preview,true)
+	if not id:
+		label(p,"%d class points · %s + %s" % [book.class_stat_total(hero),hero.primary,hero.secondary],30,941,660,62,32,book.class_color(hero))
+		label(p,"Choose a talent to inspect it. Learn at a class trainer.",30,1012,660,60,25,GOLD)
+		return
+	var lane = book.ability_group(hero,id)
+	var spell = book.class_kits[hero["class"]][lane].filter(func(s): return s.id==id)[0]
+	label(p,spell.name+" · "+lane+" · "+str(book.ability_tier(hero,id))+" points",30,915,660,54,30,GOLD)
+	var desc = ui.text(p,spell.description,24,Color.WHITE)
+	desc.position = Vector2(37,974)
+	desc.size = Vector2(646,92)
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.max_lines_visible = 3
+	var status = "Learned" if book.ability_known(hero,id) else lane+" trainer · "+book.coin_text(book.ability_cost(hero,id))
+	label(p,status,30,1072,660,52,26,GOLD)
