@@ -142,6 +142,17 @@ func load_catalog() -> void:
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	npc_locations = load_json("res://data/npc_locations.json")
+	zones["188"] = {"name":"Shadowglen","continent":1,"quests":0,"npcs":0,"map":""}
+	for id in WorldAtlas.INSETS:
+		var region := WorldAtlas.region(id)
+		var bounds: Rect2 = WorldAtlas.STARTERS[id][2]
+		var pins := {}
+		for key in npc_locations[region].pins:
+			var points: Array = npc_locations[region].pins[key].filter(func(pt): return bounds.has_point(Vector2(pt[0],pt[1])))
+			if not points.is_empty(): pins[key] = points
+		npc_locations[id] = {"pins":pins,"parent":zones[region].map,
+			"crop":[bounds.position.x,bounds.position.y,bounds.end.x,bounds.end.y]}
+		zones[id].npcs = pins.size()
 	quests = load_json("res://data/quests.json")
 	var quest_supplies := load_json("res://data/quest_supplies.json")
 	for id in quest_supplies:
@@ -266,6 +277,15 @@ func zone_data(id: String) -> Dictionary:
 		var data: Dictionary = zone_cache[id]
 		if not data.has("npcs"): data.npcs = []
 		var atlas: Dictionary = npc_locations.get(id,{})
+		if id in WorldAtlas.INSETS:
+			if not data.has("quests"): data.quests = []
+			for npc in zone_data(WorldAtlas.region(id)).npcs:
+				if not atlas.pins.has(reward_item_key(npc.id)): continue
+				data.npcs.append(npc.duplicate(false))
+				for q in npc.start + npc.end:
+					if q not in data.quests: data.quests.append(q)
+			zones[id].quests = data.quests.size()
+			return data
 		if id in ["4395","90020"]:
 			for person in zone_data("2817").npcs:
 				if atlas.get("pins",{}).has(reward_item_key(person.id)):

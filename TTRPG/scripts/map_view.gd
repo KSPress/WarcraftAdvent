@@ -43,7 +43,7 @@ func change_zoom(factor: float, at: Vector2) -> void:
 	if before.size.x <= 0 or before.size.y <= 0:
 		return
 	var anchor := (at - before.position) / before.size
-	zoom = clampf(zoom * factor, 1.0, 8.0 if not destinations.is_empty() else 40.0)
+	zoom = clampf(zoom * factor, 1.0, 8.0 if not destinations.is_empty() and not destinations[0].has('starter') else 40.0)
 	center_uv = anchor + (size * 0.5 - at) / map_rect().size
 	_update_view()
 
@@ -93,6 +93,7 @@ func _draw() -> void:
 	for index in range(destinations.size()):
 		var target: Dictionary = destinations[index]
 		var point: Vector2 = rect.position + rect.size * target.uv
+		if target.has("starter"): continue
 		var emphasized: bool = target.get("marked", false) or (has_focus() and index == focused_destination)
 		draw_circle(point, 8 if emphasized else 6, Color("#291a16"))
 		draw_circle(point, 5 if emphasized else 3.5, Color("#fff0a5" if emphasized else "#d4ad72"))
@@ -100,6 +101,13 @@ func _draw() -> void:
 			draw_string_outline(pin_font, point + Vector2(9, 4), target.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#27180e"))
 			draw_string(pin_font, point + Vector2(9, 4), target.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff1c7"))
 	draw_pins()
+	for target in destinations:
+		if not target.has("starter"): continue
+		var point: Vector2 = rect.position + rect.size * target.uv
+		draw_circle(point,20,Color("#26130e"),true,-1,true)
+		draw_arc(point,18,0,TAU,36,Color("#ffc967"),3,true)
+		badge_text(point,"+",29,Color("#ffdf80"))
+		badge_text(point+Vector2(0,-32),target.name,20,Color("#fff1c7"))
 
 func marker_radius() -> float:
 	return minf(34.0, 14.0 * pow(zoom,0.38))
@@ -112,6 +120,10 @@ func groups_at_view() -> Array:
 	for pin in pins:
 		var point: Vector2 = rect.position + rect.size * pin.uv
 		if not Rect2(Vector2.ZERO,size).has_point(point): continue
+		# The starter link owns the center of the settlement at low zoom.
+		if not destinations.is_empty() and destinations[0].has("starter"):
+			var center: Vector2 = rect.position + rect.size * destinations[0].uv
+			if point.distance_to(center)<20+marker_radius(): continue
 		var cell := Vector2i((point/spacing).floor())
 		var match_index := -1
 		for dx in range(-1,2):
@@ -206,6 +218,11 @@ func _destination_at(at: Vector2) -> Dictionary:
 				return target
 			continue
 		var distance := at.distance_to(rect.position + rect.size * target.uv)
+		if target.has("starter"):
+			var label_center: Vector2 = rect.position + rect.size * target.uv + Vector2(0,-32)
+			var label_size := pin_font.get_string_size(target.name,HORIZONTAL_ALIGNMENT_LEFT,-1,20)
+			if distance<=24 or Rect2(label_center-label_size/2,label_size).has_point(at): return target
+			continue
 		if distance < best:
 			nearest = target
 			best = distance

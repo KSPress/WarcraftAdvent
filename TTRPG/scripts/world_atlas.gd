@@ -62,7 +62,22 @@ const EXTRA_ZONES := {
 	"90020": {"name": "Underbelly", "continent": 571, "map": "underbelly"},
 }
 
-const SUBREGIONS := {"1": ["132"], "12": ["9"], "14": ["363"], "85": ["154"], "4395": ["90020"]}
+# Source coordinates are normalized to the parent map. The four illustrated
+# sheets have their own scale, calibrated against the starter settlements.
+const STARTERS := {
+	"9":   ["12", Vector2(.489,.416), Rect2(.342,.279,.42,.266)],
+	"132": ["1", Vector2(.288,.67), Rect2(.13,.535,.245,.29)],
+	"154": ["85", Vector2(.311,.66), Rect2(.182,.523,.234,.253)],
+	"363": ["14", Vector2(.426,.688), Rect2(.332,.596,.216,.14)],
+	"188": ["141", Vector2(.59,.41), Rect2(.505,.29,.19,.195)],
+	"220": ["215", Vector2(.445,.765), Rect2(.35,.715,.31,.235)]
+}
+const INSETS := ["188","220"]
+
+static func region(id: String) -> String:
+	return STARTERS[id][0] if STARTERS.has(id) else id
+
+const SUBREGIONS := {"141": ["188"], "215": ["220"], "1": ["132"], "12": ["9"], "14": ["363"], "85": ["154"], "4395": ["90020"]}
 const MAPS := {
 	"world": "azeroth", "northrend": "northrend", "broken_isles": "broken-isles", "kul_tiras": "kul-tiras",
 	"zandalar": "zandalar", "zuldazar": "zuldazar", "gilneas": "gilneas", "dalaran": "dalaran",

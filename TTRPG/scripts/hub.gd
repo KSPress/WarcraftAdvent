@@ -1561,8 +1561,11 @@ func back_to_atlas() -> void:
 	contact = {}
 	go(zone_return)
 
+func local_region(id: String) -> bool:
+	return WorldAtlas.region(book.location) == WorldAtlas.region(id)
+
 func visible_contact(npc: Dictionary) -> bool:
-	return book.location == zone_id or book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
+	return local_region(world_zone if tab=="World" else zone_id) or book.table_mode or book.met.has(str(int(npc.id))) or ((book.location == zone_id or book.marked_regions.has(zone_id)) and contact_quest_marker(npc) != "")
 
 func contact_quest_marker(npc: Dictionary) -> String:
 	if npc.end.any(func(id: Variant) -> bool: return quest_display_status(str(int(id))) == "Ready"):
@@ -1607,7 +1610,7 @@ func zone_screen(parent: VBoxContainer) -> void:
 				npcs.push_front(npcs.pop_at(index))
 				break
 	var map_name := local_map_name(zone_id)
-	var available_map := book.table_mode or book.visited.has(zone_id) or book.marked_regions.has(zone_id) or book.hero().is_empty()
+	var available_map := local_region(zone_id) or book.table_mode or book.visited.has(zone_id) or book.marked_regions.has(zone_id) or book.hero().is_empty()
 	if not available_map:
 		text(chart, "Visit this zone to unlock its map.", 16, SOFT)
 	elif not map_name.is_empty():
@@ -1617,6 +1620,9 @@ func zone_screen(parent: VBoxContainer) -> void:
 	else:
 		show_map(chart, regional_map(int(zone.continent)), [], [], Callable(), region_focus(int(zone.continent), zone_id))
 		text(chart, "Regional overview", 13, SOFT)
+	if WorldAtlas.STARTERS.has(zone_id):
+		var region := WorldAtlas.region(zone_id)
+		action(chart,"‹ "+zone_name(region),open_zone.bind(region,"Journal"))
 	for subzone: String in WorldAtlas.SUBREGIONS.get(zone_id, []):
 		if book.zones.has(subzone):
 			action(chart, zone_name(subzone), open_zone.bind(subzone, "Journal"))
@@ -1646,7 +1652,7 @@ func regional_map(continent: int) -> String:
 func local_map_name(id: String) -> String:
 	var atlas: Dictionary = book.npc_locations.get(id,{})
 	if atlas.get("survey",false): return "survey"
-	if atlas.has("parent"): return atlas.parent
+	if id in WorldAtlas.INSETS: return atlas.parent
 	return "dalaran" if id == "4395" else str(book.zones.get(id, {}).get("map", ""))
 
 func region_focus(continent: int, id: String) -> Vector2:
@@ -1803,9 +1809,11 @@ func matching_roles(npc: Dictionary, term: String) -> Array:
 func map_people(view, npcs: Array, term: String = "") -> void:
 	var zone: String = world_zone if tab=="World" else zone_id
 	var atlas: Dictionary = book.npc_locations.get(zone,{})
-	var crop: Array = atlas.get("crop",[])
+	var starter: Array = WorldAtlas.STARTERS.get(zone,[])
 	view.pins.clear()
 	for npc: Dictionary in npcs:
+		var job := MapRoles.job(self,npc)
+		if job!="" and job!=book.hero().get("class",""): continue
 		var roles := matching_roles(npc,term)
 		if roles.is_empty(): continue
 		var key := book.reward_item_key(npc.id)
@@ -1821,8 +1829,9 @@ func map_people(view, npcs: Array, term: String = "") -> void:
 		var priority := 0 if marker=="?" else 1 if marker=="!" else 2 if group=="Class trainers" else 4 if group=="Other NPCs" else 3
 		for pair in positions:
 			var uv := Vector2(pair[0],pair[1])
-			if not crop.is_empty():
-				uv = (uv-Vector2(crop[0],crop[1]))/Vector2(crop[2]-crop[0],crop[3]-crop[1])
+			if not starter.is_empty():
+				var area: Rect2 = starter[2]
+				uv = (uv-area.position)/area.size
 			view.pins.append({"uv":uv,"contact":npc,"marker":marker,"icon":icon,"group":group,"priority":priority})
 	view.pins.sort_custom(func(a,b):return a.priority<b.priority)
 	view.queue_redraw()
@@ -1921,7 +1930,7 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 	var view := MapView.new()
 	view.name = "InteractiveMap"
 	view.survey = map_name=="survey"
-	var crop: Array = book.npc_locations.get(current_area,{}).get("crop",[]) if map_name==local_map_name(current_area) else []
+	var crop: Array = book.npc_locations.get(current_area,{}).get("crop",[]) if current_area in WorldAtlas.INSETS and map_name==local_map_name(current_area) else []
 	if not crop.is_empty():
 		var region := AtlasTexture.new()
 		region.atlas = image_texture
@@ -1929,6 +1938,11 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 		image_texture = region
 	view.map_texture = image_texture
 	view.pin_font = reading_font
+	if map_name==local_map_name(current_area) and not parent.has_meta("dialogue_map") and tab in ["Atlas","World"]:
+		for child in WorldAtlas.SUBREGIONS.get(current_area,[]):
+			if not WorldAtlas.STARTERS.has(child): continue
+			destinations = [{"id":child,"name":zone_name(child),"uv":WorldAtlas.STARTERS[child][1],"starter":true}]
+			pick = preview_world_zone if tab=="World" else open_zone
 	view.destinations = destinations
 	var saved: Array = map_positions.get(key, [2.7, focus] if focus.x >= 0 else [1.0, Vector2(0.5, 0.5)])
 	view.zoom = saved[0]
@@ -3492,6 +3506,9 @@ func world_screen(parent: VBoxContainer) -> void:
 		action(actions, "Open in Quest Maps", open_zone.bind(world_zone, "Journal"), true)
 	else:
 		action(actions, "Mark region", mark_world_zone, true)
+	if WorldAtlas.STARTERS.has(world_zone):
+		var region := WorldAtlas.region(world_zone)
+		action(actions,"‹ "+zone_name(region),preview_world_zone.bind(region))
 	for child: String in WorldAtlas.SUBREGIONS.get(world_zone, []):
 		if book.zones.has(child):
 			action(actions, zone_name(child), preview_world_zone.bind(child))

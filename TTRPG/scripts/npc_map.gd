@@ -18,7 +18,7 @@ static func job(ui, npc: Dictionary) -> String:
 	if title == "" and "Trainer" in npc.role:
 		for name in ui.book.SCHOOL_ART:
 			if name+" Trainer" in npc.role: return name
-		if "Warlock Trainer" in npc.role: return "Warlock"
+		if "Warlock Trainer" in npc.role or npc.name=="Warlock Trainer": return "Warlock"
 		if "Shaman Trainer" in npc.role: return "Primalist"
 	if title in ["Mage","Rogue"] and ui.book.trainer_for(ui.book.hero(),npc):
 		return ui.book.hero().get("class",title)

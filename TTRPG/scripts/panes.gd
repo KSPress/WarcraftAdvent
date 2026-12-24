@@ -195,7 +195,7 @@ func build(host,bg):
 		"Pack":
 			if ui.inventory_mode != "Backpack": return false
 		"Atlas":
-			if ui.zone_id != book.location or not ui.contact.is_empty() or not ui.gallery.is_empty() or not book.zones.has(ui.zone_id): return false
+			if not ui.local_region(ui.zone_id) or not ui.contact.is_empty() or not ui.gallery.is_empty() or not book.zones.has(ui.zone_id): return false
 		"Spells": pass
 		_: return false
 	load_art()
@@ -270,12 +270,13 @@ func dock():
 		b.name = "Dock"+destinations[i]
 
 func header():
-	pic(left,"rail",101,52,518,55)
-	for x in [15,573]:
-		var wing = pic(left,"cap",x,0,132,201)
-		wing.flip_h = x>100
-		mask(wing,"if ((UV.y>.52 && (UV.x<.18 || UV.x>.53)) || (UV.y>.36 && UV.x<.16) || (UV.y<.15 && UV.x<.59-UV.y*2.7) || (UV.y<.16 && UV.x>.68+UV.y*2.0) || (UV.y<.29 && UV.x<.11) || (UV.y>.942+abs(UV.x-.34)*.32)) discard;")
-		if hero.faction=="Horde": pic(left,"Horde Hex Icon",x+(4 if x>100 else 40),0,90,103)
+	if ui.tab=="Spells":
+		pic(left,"rail",101,52,518,55)
+		for x in [15,573]:
+			var wing = pic(left,"cap",x,0,132,201)
+			wing.flip_h = x>100
+			mask(wing,"if ((UV.y>.52 && (UV.x<.18 || UV.x>.53)) || (UV.y>.36 && UV.x<.16) || (UV.y<.15 && UV.x<.59-UV.y*2.7) || (UV.y<.16 && UV.x>.68+UV.y*2.0) || (UV.y<.29 && UV.x<.11) || (UV.y>.942+abs(UV.x-.34)*.32)) discard;")
+			if hero.faction=="Horde": pic(left,"Horde Hex Icon",x+(4 if x>100 else 40),0,90,103)
 	label(left,hero.name,140,-8,440,65,55,PURPLE,true)
 	button(left,"Character details",142,0,435,77,ui.go.bind("Party"))
 
@@ -681,7 +682,7 @@ func zone():
 	tab(left,"World Map",362,88,237,62,ui.go.bind("World"))
 	var id = ui.zone_id
 	var npcs = book.zone_data(id).get("npcs",[])
-	var map = frame(left,50,151,620,382,"map",14)
+	var map = frame(left,50,151,620,382,"slot",11)
 	var view = place(map,Control.new(),15,15,590,352)
 	view.set_meta("pane_map",true)
 	var key = ui.local_map_name(id)
@@ -691,12 +692,17 @@ func zone():
 		var destinations: Array[Dictionary] = []
 		ui.show_map(view,ui.regional_map(continent),[],destinations,Callable(),ui.region_focus(continent,id))
 	tab(map,ui.zone_name(id),133,12,354,51,details)
+	if ui.WorldAtlas.STARTERS.has(id):
+		var parent_id = ui.WorldAtlas.region(id)
+		var back = tab(map,"‹ Map",12,12,112,51,ui.open_zone.bind(parent_id,"Journal"))
+		back.name = "ParentMap"
+		back.tooltip_text = ui.zone_name(parent_id)
 	if view.get_child_count():
 		var chart = view.get_child(0)
 		tab(map,"+",541,14,61,58,func(): chart.change_zoom(1.3,chart.size*.5))
 		tab(map,"−",541,74,61,58,func(): chart.change_zoom(1.0/1.3,chart.size*.5))
 		tab(map,"Fit",541,134,61,58,chart.fit_map)
-		var percent = label(map,"%d%%" % roundi(chart.zoom*100),18,14,100,45,23,GOLD)
+		var percent = label(map,"%d%%" % roundi(chart.zoom*100),18,67 if ui.WorldAtlas.STARTERS.has(id) else 14,100,45,23,GOLD)
 		chart.view_changed.connect(func(factor,center): percent.text = "%d%%" % roundi(factor*100))
 	frame(right,40,10,640,519,"slot",11)
 	mask(pic(right,"scroll",49,-4,97,97),"if(distance(UV,vec2(.5))>.49) discard;")

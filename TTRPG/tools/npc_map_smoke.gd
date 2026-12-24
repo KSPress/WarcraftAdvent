@@ -24,12 +24,20 @@ func run():
 	book = ui.book
 	book.party.clear()
 	await book.create_hero("Maren","Alliance",book.origins.Alliance[0],book.origins.classes[0],{"Strength":6,"Agility":5,"Intellect":6,"Spirit":5},"1")
+	book.hero()["class"] = "Warrior"
 	book.location = "1637"
 	ui.open_zone("1637")
 	await settle()
 	var map = ui.find_child("InteractiveMap",true,false)
 	var total = map.pins.size()
 	check(total>300,"Orgrimmar should include its city services")
+	check(map.pins.any(func(p): return p.contact.name=="Sorek"),"Warrior trainer missing")
+	check(map.pins.all(func(p): return ui.MapRoles.job(ui,p.contact) in ["","Warrior"]),"Off-class pin")
+	var field = ui.find_children("*","LineEdit",true,false).filter(func(f): return f.placeholder_text.begins_with("Search NPCs"))[0]
+	field.text_changed.emit("Shaman Trainer")
+	check(map.pins.is_empty(),"Search must not add off-class pins")
+	check(ui.find_children("*","Button",true,false).any(func(b):return b.tooltip_text=="Kardris Dreamseeker"),"Shaman missing from list")
+	field.text_changed.emit("")
 	var cluster = map.groups_at_view().filter(func(g): return g.people.size()>1)[0]
 	map._activate(cluster.point)
 	await settle()
@@ -54,6 +62,23 @@ func run():
 		if preset=="Quests": check(map.pins.size()>0 and map.pins.all(func(p): return p.marker!=""),"Quest filter")
 	check(map.pins.size()==total and map.zoom==4,"Restore all without losing zoom")
 	popup.hide()
+	for id in ui.WorldAtlas.STARTERS:
+		var region = ui.WorldAtlas.region(id)
+		book.location = region
+		ui.open_zone(region)
+		await settle()
+		map = ui.find_child("InteractiveMap",true,false)
+		var rect = map.map_rect()
+		map._activate(rect.position + rect.size * ui.WorldAtlas.STARTERS[id][1])
+		await settle()
+		check(ui.zone_id==id and book.location==region,"Browse "+id+" without travel")
+		map = ui.find_child("InteractiveMap",true,false)
+		check((map.map_texture is AtlasTexture)==(id in ui.WorldAtlas.INSETS),"Wrong artwork "+id)
+		check(not map.pins.any(func(p):return p.contact.name=="Warlock Trainer"),"Generic Warlock pin "+id)
+		check(map.pins.size()>5 and map.pins.all(func(p):return Rect2(0,0,1.001,1.001).has_point(p.uv)),"Starter pins "+id)
+		ui.find_child("ParentMap",true,false).pressed.emit()
+		await settle()
+		check(ui.zone_id==region,"Return to "+region)
 	for zone in ["9","3430","4395","1"]:
 		book.location = zone
 		ui.open_zone(zone)
