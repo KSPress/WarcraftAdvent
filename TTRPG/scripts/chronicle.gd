@@ -280,6 +280,29 @@ func expand_catalog(extras: Dictionary) -> void:
 				lane.append(last)
 			class_kits[job][group] = lane
 
+# These contacts have generic roles such as Local, Petitioner or Quest giver.
+const PVP_CONTACT_IDS = [
+	13776,13777,13816,13817,13840,13841,13842,13843, # Alterac Valley
+	14983,15021,15350,15351, # Arathi Basin and battleground quartermasters
+	18266,18267,18564,18581, # Hellfire Fortifications and Twin Spire scouts
+	18821,18822,21474,21485,24866,24881, # Halaa
+	24885,24886, # Spirits of Auchindoun
+	30489,31051,31101, # Wintergrasp shard merchants
+	31841,31842,34952,34953, # Spirit guides and Isle of Conquest portals
+]
+
+func tabletop_contact(npc: Dictionary) -> bool:
+	var id := int(npc.id)
+	if id in PVP_CONTACT_IDS or (id >= 29667 and id <= 29676): return false
+	var description := (str(npc.name)+" "+str(npc.role)+" "+str(npc.get("vendor_type",""))).to_lower()
+	for term in ["spirit healer","battlemaster","battleground","arena organizer","arena vendor",
+			"arena gear","arena weaponry","wintergrasp","pvp","war mount quartermaster"]:
+		if term in description: return false
+	if "supply officer" in description:
+		for faction in ["stormpike","frostwolf","silverwing","warsong","defilers","league of arathor"]:
+			if faction+" supply officer" in description: return false
+	return not pvp_merchants.has(reward_item_key(id))
+
 func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
 		zone_cache[id] = load_json("res://data/zones/%s.json" % id)
@@ -308,6 +331,7 @@ func zone_data(id: String) -> Dictionary:
 			attach_vendor(npc)
 		for vendor in merchants.extra.get(id, []):
 			data.npcs.append(vendor_contact(vendor))
+		data.npcs = data.npcs.filter(tabletop_contact)
 		add_visiting_trainers(data,id)
 	return zone_cache[id]
 
@@ -1045,14 +1069,25 @@ func stock_roleplay_goods(props: Array) -> void:
 			available.erase(id)
 			sold[id] = lowest+1
 
+var pvp_merchants := {}
+
 func prepare_merchants() -> void:
+	pvp_merchants.clear()
 	# Convert the Honor component once. Mixed offers retain other requirements.
-	for vendor in merchants.vendors.values():
+	for key in merchants.vendors:
+		var vendor: Dictionary = merchants.vendors[key]
+		var pvp_offers := 0
 		for offer in vendor.offers:
-			var honor := int(merchants.costs.get(offer[2],{}).get("honor",0))
+			var cost: Dictionary = merchants.costs.get(offer[2],{})
+			var honor := int(cost.get("honor",0))
+			if honor > 0 or cost.get("arena",0) > 0 or cost.get("rating",0) > 0:
+				pvp_offers += 1
 			if honor > 0:
 				offer[1] = int(offer[1]) + honor * 100
 				vendor.revered = true
+		# Keep mixed shops such as tabard designers and water vendors.
+		if pvp_offers > 0 and (pvp_offers == vendor.offers.size() or "Quartermaster" in vendor.title):
+			pvp_merchants[key] = true
 	for cost in merchants.costs.values(): cost.erase("honor")
 	for race in HERITAGE:
 		var group: Array = HERITAGE[race]
@@ -1246,7 +1281,8 @@ func visiting_merchants() -> Array:
 	var result := []
 	if table_mode:
 		for id in merchants.visiting:
-			result.append(vendor_contact(id))
+			var visitor := vendor_contact(id)
+			if tabletop_contact(visitor): result.append(visitor)
 	return result
 
 func payment_text(cost: Dictionary) -> String:

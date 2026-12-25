@@ -1850,6 +1850,11 @@ func choose_map_contact(people: Array) -> void:
 		var select := action(list,npc.name+"\n"+npc.get("vendor_type",npc.role),func():
 			popup.hide()
 			open_contact(npc))
+		select.icon = services.portrait(self,npc)
+		select.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		select.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		select.add_theme_constant_override("icon_max_width",40)
+		select.add_theme_constant_override("h_separation",10)
 		select.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		select.custom_minimum_size.y = 50
 		select.add_theme_font_size_override("font_size",15)

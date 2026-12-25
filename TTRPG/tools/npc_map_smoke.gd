@@ -30,7 +30,8 @@ func run():
 	await settle()
 	var map = ui.find_child("InteractiveMap",true,false)
 	var total = map.pins.size()
-	check(total>300,"Orgrimmar should include its city services")
+	check(total>=265,"Orgrimmar should retain its non-PvP services")
+	check(not map.pins.any(func(p): return "Battlemaster" in p.contact.role or p.contact.name=="Spirit Healer"),"Excluded city pin")
 	check(map.pins.any(func(p): return p.contact.name=="Sorek"),"Warrior trainer missing")
 	check(map.pins.all(func(p): return ui.MapRoles.job(ui,p.contact) in ["","Warrior"]),"Off-class pin")
 	var field = ui.find_children("*","LineEdit",true,false).filter(func(f): return f.placeholder_text.begins_with("Search NPCs"))[0]
@@ -43,6 +44,8 @@ func run():
 	await settle()
 	var nearby = ui.get_node("NearbyContacts")
 	check(nearby.visible and nearby.size.y<=root.size.y,"Cluster selection")
+	var choices = nearby.find_children("*","Button",true,false).filter(func(b): return b.text!="Close")
+	check(choices.size()>1 and choices.all(func(b): return b.icon!=null and b.icon_alignment==HORIZONTAL_ALIGNMENT_LEFT),"Nearby portraits")
 	nearby.hide()
 	var radius = map.marker_radius()
 	map.change_zoom(4,map.size/2)
@@ -97,5 +100,16 @@ func run():
 		map = ui.find_child("InteractiveMap",true,false)
 		check(map.pins.size()>10,"Missing NPCs in "+zone)
 		check(map.pins.all(func(p): return Rect2(0,0,1.001,1.001).has_point(p.uv)),"Outside chart "+zone)
+	var valley = book.zone_data("132").npcs
+	check(valley.any(func(n): return n.name=="Grelin Whitebeard"),"Coldridge quest giver missing")
+	check(not valley.any(func(n): return n.name in ["Arena Organizer","Spirit Healer"]),"Coldridge exclusions")
+	book.table_mode = true
+	var roster = book.visiting_merchants()
+	for zone in book.zones:
+		roster.append_array(book.zone_data(zone).npcs)
+	check(not roster.any(func(n): return int(n.id) in [6491,26012,12778,14983,15351,31841] or "Battlemaster" in n.role or "Arena Vendor" in n.role),"Excluded NPC in roster")
+	for example in ["Matron Arena","Zarena Cromwind","Rebecca Laughlin"]:
+		check(roster.any(func(n): return n.name==example),"Unrelated NPC removed "+example)
+	check(roster.any(func(n): return "Heritage" in n.get("vendor_type","")),"Heritage vendor missing")
 	print("NPC map checks ", "failed" if failed else "passed")
 	quit(1 if failed else 0)
