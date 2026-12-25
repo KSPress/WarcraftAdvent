@@ -41,11 +41,20 @@ func reset():
 func active() -> bool:
 	return mode != ""
 
+func portrait_path(host, person):
+	# Map-only contacts and visiting merchants often have no voice record.
+	# Keep their display model separate from voice playback and trainer rules.
+	var model = str(person.get("voice_model","")).strip_edges().to_lower()
+	if model.is_empty():
+		model = host.book.npc_portraits.get(str(int(person.get("id",0))),"")
+	var race = host.book.npc_race(person, host.zone_id, model)
+	var gender = str(person.get("gender","")).to_lower()
+	if gender.is_empty(): gender = "female" if model.ends_with("female") else "male"
+	return host.portrait_path(race,gender)
+
 func portrait(host, person):
 	if host.NPC_ART.has(person.name): return host.npc_face(person.name)
-	var race = host.book.npc_race(person, host.zone_id)
-	var gender = "female" if str(person.get("voice_model","")).ends_with("female") else "male"
-	var path = host.portrait_path(race,gender)
+	var path = portrait_path(host,person)
 	return host.texture(path) if host.has_art(path) else host.panes.art("scroll")
 
 func profession(person):

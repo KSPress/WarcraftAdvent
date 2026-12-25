@@ -107,6 +107,20 @@ func run():
 	var roster = book.visiting_merchants()
 	for zone in book.zones:
 		roster.append_array(book.zone_data(zone).npcs)
+	var female_ids = {}
+	for npc in roster:
+		var model = npc.get("voice_model","")
+		if not model: model = book.npc_portraits.get(str(int(npc.id)),"")
+		if not model.ends_with("female") or ui.NPC_ART.has(npc.name): continue
+		var path = ui.services.portrait_path(ui,npc)
+		check("female" in path and ui.has_art(path),"Missing female portrait for "+npc.name+" "+path)
+		female_ids[int(npc.id)] = true
+	check(female_ids.size()>1500,"Female roster coverage")
+	print("Female contacts with race icons: ",female_ids.size())
+	var auctioneer = {"id":8720,"name":"Auctioneer Redmuse","voice_model":""}
+	check(ui.services.portrait(ui,auctioneer)==ui.texture("res://assets/portraits/femaledwarf.webp"),"Unvoiced female dwarf")
+	check(ui.services.portrait_path(ui,{"voice_model":"dwarfmale"}).ends_with("/dwarf.webp"),"Male portrait regression")
+	check(ui.services.portrait_path(ui,{"voice_model":"draeneifemale"}).ends_with("/femaledraenei.webp"),"Female Draenei portrait")
 	check(not roster.any(func(n): return int(n.id) in [6491,26012,12778,14983,15351,31841] or "Battlemaster" in n.role or "Arena Vendor" in n.role),"Excluded NPC in roster")
 	for example in ["Matron Arena","Zarena Cromwind","Rebecca Laughlin"]:
 		check(roster.any(func(n): return n.name==example),"Unrelated NPC removed "+example)

@@ -104,6 +104,7 @@ var items := {}
 var zone_cache := {}
 var merchants := {}
 var npc_locations := {}
+var npc_portraits := {}
 var party: Array = []
 var active := 0
 var location := "9"
@@ -151,6 +152,7 @@ func load_catalog() -> void:
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	npc_locations = load_json("res://data/npc_locations.json")
+	npc_portraits = load_json("res://data/npc_portraits.json")
 	zones["188"] = {"name":"Shadowglen","continent":1,"quests":0,"npcs":0,"map":""}
 	for id in WorldAtlas.INSETS:
 		var region := WorldAtlas.region(id)
@@ -680,13 +682,14 @@ func trainer_for(actor: Dictionary, npc: Dictionary) -> bool:
 
 # NPC ancestry determines the school. The generic starter NPCs share an ID
 # between regions, so give them the local instructor's appearance and school.
-static func npc_race(npc: Dictionary, zone: String) -> String:
+static func npc_race(npc: Dictionary, zone: String, portrait_model := "") -> String:
 	var race := str(npc.get("race", "")).to_lower().replace(" ", "").replace("-", "")
 	if not race.is_empty(): return {"nightelf":"nelf","forsaken":"undead"}.get(race,race)
 	if int(npc.get("id", 0)) in [26330, 26332]:
 		if zone in ["132","1"]: return "dwarf"
 		if zone in ["9","12"]: return "human"
-	var model := str(npc.get("voice_model", "")).trim_suffix("female").trim_suffix("male")
+	var model := portrait_model if portrait_model != "" else str(npc.get("voice_model", ""))
+	model = model.trim_suffix("female").trim_suffix("male")
 	return {"nightelf":"nelf","scourge":"undead","broken":"draenei","felorc":"orc","skeleton":"undead"}.get(model, model)
 
 func trainer_school(actor: Dictionary, npc: Dictionary, zone: String) -> String:

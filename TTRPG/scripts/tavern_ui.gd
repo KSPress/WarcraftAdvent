@@ -311,11 +311,11 @@ func portrait_path(name: String, gender: String = "male") -> String:
 	var key := "kultiran" if name == "kul-tiran" else name
 	var extension := "tres" if key == "forgotten" else "webp"
 	var supplied := "res://assets/races/%s-%s.%s" % [key, variant, extension]
-	if ResourceLoader.exists(supplied):
+	if has_art(supplied):
 		return supplied
 	if variant == "female":
 		var female := "res://assets/portraits/female%s.webp" % name
-		if ResourceLoader.exists(female):
+		if has_art(female):
 			return female
 	if name == "bloodelf" and not ResourceLoader.exists("res://assets/portraits/bloodelf.webp"):
 		return icon_path("achievement_character_bloodelf_male")
