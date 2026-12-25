@@ -809,6 +809,7 @@ func library(parent: VBoxContainer, actor: Dictionary) -> void:
 			refresh())
 	else:
 		var groups := ["All item groups", "Mounts", "Companions", "Profession Tools", "Travel Gear"] + Equipment.ITEM_GROUPS
+		groups.erase("Ammunition")
 		catalog_picker(sources, groups, catalog_group, func(value: String) -> void:
 			catalog_group = value
 			catalog_type = "All subtypes")

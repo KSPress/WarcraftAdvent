@@ -56,13 +56,33 @@ func run():
 	actor.coin = 123456
 	check(book.merchants.vendors.size()==2035,"Vendor coverage")
 	var original = book.load_json("res://data/vendor_catalog.json")
+	check(not book.items.has("2512") and not book.items.has("2519") and book.items.has("2504"),"Ammo removed, bow retained")
+	check(book.starter_kits("Hunter")[0][1]==["2504","1370"],"Bowhunter starts without ammo")
+	var previous_throw = book.rules.throw_faces
+	book.rules.throw_faces = func(_die,copies):
+		var faces = []
+		for i in range(copies): faces.append(2)
+		return faces
+	var shot = await book.weapon_damage(actor,book.items["2504"])
+	book.rules.throw_faces = previous_throw
+	check(shot.total>0,"Starting bow deals damage without projectiles")
+	var legacy = {"bag":[{"id":"2512","qty":20},{"id":"2504","qty":1}],"buyback":[{"id":"2519","price":1}],
+		"shortcuts":["item:2512","item:2504"],"learned_recipes":["52022"]}
+	book.archive_retired_skills(legacy)
+	check(legacy.bag.size()==1 and legacy.bag[0].id=="2504" and legacy.buyback.is_empty() and legacy.learned_recipes.is_empty() and legacy.shortcuts==["","item:2504"],"Retire old ammo safely")
+	for quest in book.quests.values():
+		for entry in quest.choices+quest.rewards:
+			check(not book.retired_ammo.has(book.reward_item_key(entry[0])),"Ammo reward "+quest.title)
 	var vendors = 0
 	var additions = 0
 	var distinct = {}
 	for key in original.vendors:
 		var base = original.vendors[key]
 		var stock = book.merchants.vendors[key].offers
-		var extra = stock.size()-base.offers.size()
+		var retained = base.offers.filter(func(o):return not book.retired_ammo.has(o[0]))
+		check(stock.slice(0,retained.size())==retained or book.merchants.vendors[key].get("revered",false),"Shop order and prices "+key)
+		check(stock.all(func(o):return book.items.has(o[0])),"Missing item "+key)
+		var extra = stock.size()-retained.size()
 		if not "General" in base.title:
 			check(extra==0,"Specialty shop changed "+key)
 			continue
@@ -70,7 +90,7 @@ func run():
 		additions += extra
 		check(extra in [2,3],"General shop count "+key)
 		var seen = base.offers.map(func(o):return o[0])
-		for offer in stock.slice(base.offers.size()):
+		for offer in stock.slice(retained.size()):
 			var id = offer[0]
 			var info = book.items[id]
 			check(id not in seen and info.roleplay and info.description!="" and info.buy==offer[1] and info.buy>0,"Invalid prop "+id)
@@ -85,7 +105,8 @@ func run():
 	var general = book.zone_data("1").npcs.filter(func(n):return n.id==5101)[0]
 	check(general.vendor_type=="General Goods","Vendor title")
 	check(book.buy(general,0) and actor.coin==123431 and actor.bag[0].id=="159" and actor.bag[0].qty==5,"Water bundle")
-	for idx in range(original.vendors["5101"].offers.size(),general.shop.size()):
+	var standard = original.vendors["5101"].offers.filter(func(o):return not book.retired_ammo.has(o[0]))
+	for idx in range(standard.size(),general.shop.size()):
 		var offer = general.shop[idx]
 		var before_coin = actor.coin
 		check(book.buy(general,idx) and actor.coin==before_coin-offer[1] and actor.bag.back().id==offer[0],"Buy roleplay gear")

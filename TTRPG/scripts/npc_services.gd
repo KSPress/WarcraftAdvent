@@ -148,7 +148,6 @@ func purpose(item):
 		"Gear": return "Equip in a compatible slot on your character sheet."
 		"Recipes": return "A crafting reference for "+", ".join(Equipment.catalog_types(item))+"."
 		"Trade Goods","Reagents": return "Material for crafting or a spell that calls for it."
-		"Ammunition": return "Ammunition for a compatible ranged weapon."
 		"Quest Items": return "Keep for a quest objective or hand-in."
 	return ""
 

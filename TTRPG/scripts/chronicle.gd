@@ -101,6 +101,7 @@ var zones := {}
 var quests := {}
 var voice_review := {}
 var items := {}
+var retired_ammo := {}
 var zone_cache := {}
 var merchants := {}
 var npc_locations := {}
@@ -173,6 +174,7 @@ func load_catalog() -> void:
 	items = load_json("res://data/items.json")
 	merchants = load_json("res://data/vendor_catalog.json")
 	prepare_merchants()
+	remove_ammunition()
 	for id in items: items[id].catalog_key = id
 	for id in merchants.bundles:
 		items[id].buy_count = int(merchants.bundles[id])
@@ -248,6 +250,28 @@ func load_catalog() -> void:
 		items[id] = normalize_item(seed)
 	items["fr-claws"] = normalize_item({"name": "Natural weapon", "category": "Melee", "slots": 0, "die": 4, "stat": "Strength", "description": "Claws, horns, or a bite."})
 
+func remove_ammunition() -> void:
+	# Class 6 covers projectiles. These other IDs are ammo dispensers, test
+	# boxes, air rifle pellets and crafting plans. Keep bags and quest props.
+	retired_ammo.clear()
+	for id in items.keys():
+		if items[id].get("class") == 6 or id in ["16051","20364","20475","22045","23815","29887",
+				"33804","34504","44506","44507","48601","52022","52023"]:
+			retired_ammo[id] = true
+			items.erase(id)
+			merchants.bundles.erase(id)
+	for vendor in merchants.vendors.values():
+		vendor.offers = vendor.offers.filter(func(offer): return not retired_ammo.has(offer[0]))
+		vendor.title = shop_title(vendor.title)
+	for quest in quests.values():
+		for field in ["rewards","choices"]:
+			quest[field] = quest[field].filter(func(entry): return not retired_ammo.has(reward_item_key(entry[0])))
+
+static func shop_title(title: String) -> String:
+	return title.replace("Bow & Arrow Merchant","Bow Merchant").replace(" & Ammunition","").replace(
+		"Specialty Ammunition Vendor","Ranged Supplies").replace("Specialty Ammunition","Ranged Supplies").replace(
+		"Ammunition Vendor","Quivers").replace("Ammunition","Ranged Supplies")
+
 # Reuse the original spell identifiers for existing learned spells and prices.
 func expand_catalog(extras: Dictionary) -> void:
 	for job in extras:
@@ -303,7 +327,9 @@ func tabletop_contact(npc: Dictionary) -> bool:
 	if "supply officer" in description:
 		for faction in ["stormpike","frostwolf","silverwing","warsong","defilers","league of arathor"]:
 			if faction+" supply officer" in description: return false
-	return not pvp_merchants.has(reward_item_key(id))
+	var key := reward_item_key(id)
+	if merchants.vendors.has(key) and merchants.vendors[key].offers.is_empty(): return false
+	return not pvp_merchants.has(key)
 
 func zone_data(id: String) -> Dictionary:
 	if not zone_cache.has(id):
@@ -420,7 +446,7 @@ func apply_snapshot(stored: Dictionary) -> void:
 	imported_items = stored.get("imported_items", {})
 	for records in [imported_items, item_overrides]:
 		for id in records:
-			if not retired_skill(id, records[id]):
+			if not retired_ammo.has(id) and not retired_skill(id, records[id]):
 				items[id] = normalize_item(records[id])
 	archived_vehicles = stored.get("vehicles", [])
 	roll_log = stored.get("roll_log", [])
@@ -449,7 +475,7 @@ const STARTER_KITS := {
 	"Warrior": [["Vanguard", ["25", "2362", "2121"]], ["Breaker", ["2361", "6125", "118"]]],
 	"Paladin": [["Shield of the Light", ["36", "2362", "2121"]], ["Pilgrim", ["2361", "6129", "wa-scroll-mending"]]],
 	"Death Knight": [["Runeblade", ["25", "6125", "118"]], ["Grave Hammer", ["2361", "2121", "wa-scroll-frost"]]],
-	"Hunter": [["Bowhunter", ["2504", "2512", "1370"]], ["Pathfinder", ["2504", "2092", "wa-rope"]]],
+	"Hunter": [["Bowhunter", ["2504", "1370"]], ["Pathfinder", ["2504", "2092", "wa-rope"]]],
 	"Rogue": [["Cutpurse", ["2092", "1370", "118"]], ["Infiltrator", ["2092", "25", "wa-grappling-hook"]]],
 	"Priest": [["Cleric", ["35", "6129", "wa-scroll-mending"]], ["Wanderer", ["36", "2121", "118"]]],
 	"Primalist": [["Stonecaller", ["36", "2362", "2121"]], ["Stormcaller", ["35", "1370", "wa-scroll-frost"]]],
@@ -486,7 +512,7 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 	var selected := int(creation.get("kit", -1))
 	if selected >= 0 and selected < loadouts.size():
 		for id: String in loadouts[selected][1]:
-			receive(recruit.bag, id, 20 if id == "2512" else 1)
+			receive(recruit.bag, id, 1)
 	else:
 		receive(recruit.bag, str(int(job[5])), 1)
 	receive(recruit.bag, "117", 2)
@@ -1268,6 +1294,7 @@ func repurchase(index: int) -> bool:
 func attach_vendor(npc: Dictionary) -> void:
 	var vendor: Dictionary = merchants.vendors.get(reward_item_key(npc.id), {})
 	if vendor.is_empty(): return
+	npc.role = shop_title(npc.role)
 	npc.vendor_type = vendor.title + (" · Revered" if vendor.get("revered",false) else "")
 	if vendor.get("race","") and not npc.get("voice_model",""): npc.race = vendor.race
 	npc.shop = vendor.offers
@@ -1578,8 +1605,16 @@ func archive_retired_skills(actor: Dictionary) -> void:
 	var retired: Array = actor.get("retired_gear", [])
 	for index in range(actor.bag.size() - 1, -1, -1):
 		var stack: Dictionary = actor.bag[index]
-		if retired_skill(stack.id, imported_items.get(stack.id, {})):
+		if retired_ammo.has(stack.id) or retired_skill(stack.id, imported_items.get(stack.id, {})):
 			retired.append(actor.bag.pop_at(index))
+	if actor.has("buyback"):
+		actor.buyback = actor.buyback.filter(func(entry): return not retired_ammo.has(entry.id))
+	if actor.has("learned_recipes"):
+		actor.learned_recipes = actor.learned_recipes.filter(func(id): return not retired_ammo.has(id))
+	var shortcuts: Array = actor.get("shortcuts",[])
+	for i in range(shortcuts.size()):
+		if str(shortcuts[i]).begins_with("item:") and retired_ammo.has(str(shortcuts[i]).trim_prefix("item:")):
+			shortcuts[i] = ""
 	if not retired.is_empty():
 		actor.retired_gear = retired
 

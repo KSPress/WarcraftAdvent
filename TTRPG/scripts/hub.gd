@@ -1458,7 +1458,7 @@ func starter_gear_text(ids: Array) -> String:
 	var names := PackedStringArray()
 	for id: String in ids:
 		if book.items.has(id):
-			names.append(str(book.items[id].name) + (" ×20" if id == "2512" else ""))
+			names.append(str(book.items[id].name))
 	return " · ".join(names)
 
 func create_from_draft() -> void:
