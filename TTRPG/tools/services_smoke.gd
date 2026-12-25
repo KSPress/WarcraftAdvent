@@ -30,6 +30,9 @@ func visit(zone,person,mode):
 	ui.open_zone(zone)
 	ui.open_contact(book.zone_data(zone).npcs.filter(func(n):return n.name==person)[0])
 	await settle()
+	if mode == "Merchant":
+		check(ui.services.mode=="Merchant" and ui.find_child("MerchantGrid",true,false)!=null,"Direct shop for "+person)
+		return
 	ui.services.open(mode)
 	await settle()
 
@@ -116,14 +119,27 @@ func run():
 	actor.reputation = {}
 	actor.coin = 481950
 	book.location = "1637"
-	var quartermaster = book.zone_data("1637").npcs.filter(func(n):return n.id==34043)[0]
-	check(not book.buy(quartermaster,0),"Requires Revered")
-	actor.reputation.Undercity = 6
-	check(book.buy(quartermaster,0) and actor.coin==0 and actor.bag.back().id=="28118","Inherited Revered coin offer")
-	var warbringer = book.zone_data("1637").npcs.filter(func(n):return n.id==15350)[0]
-	check(not book.buy(warbringer,0),"Missing token")
-	book.receive(actor.bag,"47395",1)
-	check(book.buy(warbringer,0) and actor.bag.back().id=="54637" and not actor.bag.any(func(stack):return stack.id=="47395"),"Token exchange")
+	check(not book.zone_data("1637").npcs.any(func(n):return n.id in [34043,15350]),"Retired PvP vendors")
+	for id in book.merchants.vendors:
+		check(ui.services.is_vendor(book.vendor_contact(id)),"Merchant routing "+id)
+	book.table_mode = true
+	await visit("363","Rarc","Merchant")
+	await snap("armorer")
+	check(ui.find_child("MerchantGrid",true,false).columns==2 and ui.services.merchant_rows()[0].name=="Large Wooden Shield","Armorer grid")
+	ui.go("World")
+	ui.world_zone = "1"
+	await settle()
+	ui.open_contact(general)
+	await snap("general")
+	check(ui.zone_id=="1" and ui.services.mode=="Merchant" and ui.find_child("MerchantGrid",true,false)!=null,"World map vendor")
+	book.table_mode = false
+	await visit("12","Innkeeper Farley","Merchant")
+	var talk = ui.find_children("*","Button",true,false).filter(func(b):return b.text=="Talk")
+	check(not talk.is_empty(),"Quest vendor conversation link")
+	if talk:
+		talk[0].pressed.emit()
+		await settle()
+		check(not ui.services.active() and ui.find_child("QuestWindow",true,false)!=null,"Quest vendor greeting")
 	actor.reputation = {}
 	actor.last_sellers = {}
 	actor.bag = old_bag

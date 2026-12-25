@@ -64,11 +64,14 @@ func profession(person):
 	if "Enchanter" in person.role: return "Enchanting"
 	return ""
 
+func is_vendor(person: Dictionary) -> bool:
+	return not person.get("shop",[]).is_empty() or "Vendor" in person.get("role","") or person.has("vendor_type")
+
 func links(host, parent):
 	ui = host
 	book = ui.book
 	var person = ui.contact
-	if not person.shop.is_empty():
+	if is_vendor(person):
 		ui.action(parent,"Browse wares",open.bind("Merchant"),true,ui.icon_path("inv_misc_coin_01"))
 	if book.hero().is_empty(): return
 	if book.trainer_for(book.hero(), person):
@@ -110,7 +113,7 @@ func merchant_rows():
 	var rows = []
 	if mode == "Merchant":
 		var rank = book.standing(actor,book.merchant_faction(npc))
-		for index in range(npc.shop.size()):
+		for index in range(npc.get("shop",[]).size()):
 			var offer = npc.shop[index]
 			var id = offer[0]
 			var row = goods(id,book.renown_price(int(offer[1]),rank),book.merchants.bundles.get(id,1),index)
@@ -422,6 +425,7 @@ func render(host,parent):
 	view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	view.add_theme_constant_override("scroll_deadzone",10)
 	var grid = GridContainer.new()
+	if merchant: grid.name = "MerchantGrid"
 	view.add_child(grid)
 	grid.columns = 2 if merchant and ui.size.x >= 355 else 1
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -435,7 +439,9 @@ func render(host,parent):
 		entry_card(grid,entry,merchant)
 		if selected == entry.key: current = entry
 	if entries.is_empty():
-		ui.text(grid,"No items to buy back." if mode=="Buyback" else "No matching offers.",15,MUTED)
+		var empty_text = "No items to buy back." if mode=="Buyback" else "No matching offers."
+		if mode=="Merchant" and npc.get("shop",[]).is_empty(): empty_text = "No wares available."
+		ui.text(grid,empty_text,15,MUTED)
 	if merchant and grid.columns == 2 and not entries.is_empty():
 		for i in range(entries.size()-page*limit,limit):
 			var empty = framed(grid,"#101011","#252221",4)
@@ -491,6 +497,8 @@ func render(host,parent):
 		for name in ["Merchant","Buyback","Sell"]:
 			var tab = ui.action(tabs,name,open.bind(name),mode==name)
 			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if npc.start or npc.end or "Trainer" in npc.role or region!=book.location:
+			ui.action(tabs,"Talk",ui.leave_dialogue)
 
 func render_talents(parent,bar,lane):
 	var badge = ui.picture(bar,"",Vector2.ONE*36)

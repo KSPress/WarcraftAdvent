@@ -34,7 +34,7 @@ static func roles(ui, npc: Dictionary) -> Array:
 		result.append("Profession trainers" if ui.services.profession(npc)!="" else "Other trainers")
 	for service in ["Innkeeper","Flight master","Banker","Auctioneer","Stable master"]:
 		if service.to_lower() in role.to_lower(): result.append(service+"s")
-	if not npc.shop.is_empty() or "Vendor" in role or "Repair" in role:
+	if ui.services.is_vendor(npc) or "Repair" in role:
 		if "general" in trade: result.append("General goods")
 		elif "weapon" in trade or "gunsmith" in trade or "bowyer" in trade: result.append("Weapons")
 		elif "armor" in trade or "armour" in trade or "blacksmith" in trade or "Repair" in role: result.append("Armor & repairs")

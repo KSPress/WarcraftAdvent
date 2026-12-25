@@ -1677,7 +1677,7 @@ func active_zone_quests(parent: VBoxContainer, npcs: Array) -> void:
 			continue
 		var marker := contact_quest_marker(npc)
 		if not marker.is_empty():
-			var button := action(entries, ("?" if marker == "silver" else marker) + "   " + npc.name, open_contact.bind(npc), marker == "?")
+			var button := action(entries, ("?" if marker == "silver" else marker) + "   " + npc.name, open_contact.bind(npc,true), marker == "?")
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if marker == "silver":
 				button.add_theme_color_override("font_color", Color("#bec5d4"))
@@ -1769,7 +1769,7 @@ func fill_contacts(npcs: Array) -> void:
 				if npc.start.is_empty() and npc.end.is_empty():
 					continue
 			"Vendors":
-				if npc.shop.is_empty():
+				if not services.is_vendor(npc):
 					continue
 			"Trainers":
 				if not npc.role.contains("Trainer"):
@@ -1996,13 +1996,18 @@ func show_map(parent: Node, map_name: String, npcs: Array, destinations: Array[D
 
 var services := preload("res://scripts/npc_services.gd").new()
 
-func open_contact(npc: Dictionary) -> void:
+func open_contact(npc: Dictionary, conversation_only := false) -> void:
+	if tab == "World" and book.zones.has(world_zone):
+		open_zone(world_zone,"World")
 	services.reset()
 	book.notice = ""
 	if zone_id == book.location and not book.met.has(str(int(npc.id))):
 		book.meet(npc)
 	contact = npc
 	quest_id = ""
+	if not conversation_only and services.is_vendor(npc):
+		services.mode = "Merchant"
+		zone_scroll = 0
 	refresh()
 
 const LEADER_PEOPLES := {
@@ -2358,14 +2363,14 @@ func return_to_quest_contact(quest: Dictionary, relation: String) -> void:
 	for npc: Dictionary in book.zone_data(book.location).get("npcs", []):
 		if npc.get(relation, []).has(quest.id):
 			open_zone(book.location, "Journal")
-			open_contact(npc)
+			open_contact(npc,true)
 			return
 	for area in quest.get("zones", []):
 		var id := str(int(area))
 		for npc: Dictionary in book.zone_data(id).get("npcs", []):
 			if npc.get(relation, []).has(quest.id):
 				open_zone(id, "Journal")
-				open_contact(npc)
+				open_contact(npc,true)
 				return
 	open_zone(book.location, "Journal")
 
