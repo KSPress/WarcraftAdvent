@@ -16,6 +16,7 @@ var right
 var wide
 var crest
 var detailed := false
+var map_expanded := false
 var reopen := Callable()
 var page := 0
 var query := ""
@@ -26,6 +27,7 @@ var cache := {}
 func reset():
 	reopen = Callable()
 	detailed = false
+	map_expanded = false
 	page = 0
 	query = ""
 	trading = false
@@ -320,9 +322,9 @@ func character():
 	portrait(left,68,37,136,207)
 	pic(left,hero.faction+" Hex Icon",18,6,100,110)
 	bind_gesture(button(left,"Renown",18,6,100,110,Callable()),renown,renown)
-	var undo = pic(left,ui.illustration_texture("res://data/undo.bin"),44,118,54,71)
+	var undo = pic(left,ui.illustration_texture("res://data/undo.bin"),9,118,54,71)
 	undo.name = "UndoFrame"
-	var back = button(left,"Undo",32,116,78,74,undo_last)
+	var back = button(left,"Undo",1,116,65,74,undo_last)
 	back.name = "UndoAction"
 	var update_undo = func():
 		if not is_instance_valid(back) or not back.is_inside_tree(): return
@@ -677,12 +679,18 @@ func class_spell_info(body,popup,spell):
 
 func zone():
 	header()
-	tab(left,"Quest Log",116,88,241,62,ui.go.bind("Log"),true)
-	tab(left,"World Map",362,88,237,62,ui.go.bind("World"))
+	tab(left,"Quest Log",42,81,202,66,ui.go.bind("Log"),true)
+	tab(left,"World Map",247,81,218,66,ui.go.bind("World"))
+	var toggle = tab(left,"Show NPCs" if map_expanded else "Hide NPCs",468,81,210,66,func():
+		map_expanded = not map_expanded
+		ui.refresh())
+	toggle.name = "ToggleNpcList"
 	var id = ui.zone_id
 	var npcs = book.zone_data(id).get("npcs",[])
-	var map = frame(left,50,151,620,382,"slot",11)
-	var view = place(map,Control.new(),15,15,590,352)
+	var width = (1360 if wide else 660) if map_expanded else 620
+	var height = 805 if map_expanded and not wide else 382
+	var map = frame(left,(panel.size.x-width)/2 if map_expanded else 50,151,width,height,"slot",11)
+	var view = place(map,Control.new(),15,15,width-30,height-30)
 	view.set_meta("pane_map",true)
 	var key = ui.local_map_name(id)
 	if key!="": ui.show_map(view,key,npcs)
@@ -690,7 +698,7 @@ func zone():
 		var continent = int(book.zones[id].continent)
 		var destinations: Array[Dictionary] = []
 		ui.show_map(view,ui.regional_map(continent),[],destinations,Callable(),ui.region_focus(continent,id))
-	tab(map,ui.zone_name(id),133,12,354,51,details)
+	tab(map,ui.zone_name(id),width/2-177,12,354,51,details)
 	if ui.WorldAtlas.STARTERS.has(id):
 		var parent_id = ui.WorldAtlas.region(id)
 		var back = tab(map,"‹ Map",12,12,112,51,ui.open_zone.bind(parent_id,"Journal"))
@@ -698,15 +706,25 @@ func zone():
 		back.tooltip_text = ui.zone_name(parent_id)
 	if view.get_child_count():
 		var chart = view.get_child(0)
-		tab(map,"+",541,14,61,58,func(): chart.change_zoom(1.3,chart.size*.5))
-		tab(map,"−",541,74,61,58,func(): chart.change_zoom(1.0/1.3,chart.size*.5))
-		tab(map,"Fit",541,134,61,58,chart.fit_map)
+		if map_expanded:
+			# Fill the extra space without replacing the saved zoom until the user moves.
+			var fitted = chart.map_rect().size / chart.zoom
+			if fitted.x>0 and fitted.y>0:
+				chart.zoom = maxf(chart.zoom,minf(3.0,maxf(view.size.x/fitted.x,view.size.y/fitted.y)))
+				chart._constrain()
+		tab(map,"+",width-79,14,61,58,func(): chart.change_zoom(1.3,chart.size*.5))
+		tab(map,"−",width-79,74,61,58,func(): chart.change_zoom(1.0/1.3,chart.size*.5))
+		tab(map,"Fit",width-79,134,61,58,chart.fit_map)
 		var percent = label(map,"%d%%" % roundi(chart.zoom*100),18,67 if ui.WorldAtlas.STARTERS.has(id) else 14,100,45,23,GOLD)
 		chart.view_changed.connect(func(factor,center): percent.text = "%d%%" % roundi(factor*100))
-	frame(right,40,10,640,519,"slot",11)
+	if map_expanded:
+		right.position = Vector2(720,43) if wide else Vector2(0,956)
+	frame(right,40,10,640,98 if map_expanded else 519,"slot",11)
 	mask(pic(right,"scroll",49,-4,97,97),"if(distance(UV,vec2(.5))>.49) discard;")
 	button(right,"Zone details & active quests",49,-4,97,97,details)
 	var view_list = place(right,ScrollContainer.new(),64,98,593,413)
+	view_list.name = "NpcList"
+	view_list.visible = not map_expanded
 	view_list.mouse_filter = Control.MOUSE_FILTER_STOP
 	view_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var rows = ui.column(view_list,3)
@@ -715,7 +733,7 @@ func zone():
 	var update = func():
 		badge.modulate = Color(1.35,1.28,.55) if not ui.hidden_roles.is_empty() else Color.WHITE
 		if key!="" and view.get_child_count(): ui.map_people(view.get_child(0),npcs,query)
-		fill_zone(rows,npcs)
+		if not map_expanded: fill_zone(rows,npcs)
 	search(right,"Search NPCs in "+ui.zone_name(id),151,29,424,update)
 	button(right,"Map filters",582,23,76,68,ui.map_filters.bind(update)).name = "MapFilterButton"
 	update.call()
@@ -891,10 +909,22 @@ func combat_rows():
 		if i==1:
 			var dice = book.item_dice(item,hero)
 			for n in range(dice.y): parts.append([dice.x,item.get("quality",1)])
-		var step = minf(79,(350.0 if i==0 else 88.0)/maxi(1,parts.size()))
+		var flat = pool.flat if i==0 else 0
+		var gap = 32 if i==0 and parts.size()<=4 else 0
+		var available = 350.0 if i==0 else 88.0
+		if flat: available -= 92
+		var step = minf(79,(available-gap*maxi(0,parts.size()-1))/maxi(1,parts.size()))
+		var x = 229.0
 		for j in range(parts.size()):
+			if j>0 and gap:
+				label(right,"+",x,y-32,gap,64,40,GOLD)
+				x += gap
 			var idx = SIDES.find(int(parts[j][0]))
-			if idx>=0: square(right,crop(quality(parts[j][1])+" Dice",3,2,idx),229+(j+.5)*step,y,step)
+			if idx>=0: square(right,crop(quality(parts[j][1])+" Dice",3,2,idx),x+step*.5,y,step)
+			x += step
+		if flat:
+			var amount = str(flat) if parts.is_empty() else ("+ " if flat>0 else "− ")+str(absi(flat))
+			label(right,amount,x,y-38,92,76,45,GOLD).name = "ArmorFlat"
 		if i==1 and item.has("icon"):
 			var illustration = ui.item_art(item)
 			if illustration:

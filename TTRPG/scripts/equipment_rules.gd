@@ -129,7 +129,10 @@ static func dice_expression(dice: Dictionary, flat: int) -> String:
 	sides.reverse()
 	for die: int in sides:
 		var count := int(dice[die])
-		terms.append(("%d" % count if count > 1 else "") + ("d%d" % die))
+		if flat and count>1:
+			for i in range(count): terms.append("d%d" % die)
+		else:
+			terms.append(("%d" % count if count > 1 else "") + ("d%d" % die))
 	if flat > 0 or terms.is_empty():
 		terms.append(str(flat))
 	return " + ".join(terms) + (" − %d" % absi(flat) if flat < 0 and not dice.is_empty() else "")

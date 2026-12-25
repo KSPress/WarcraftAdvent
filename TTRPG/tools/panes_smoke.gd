@@ -58,6 +58,21 @@ func run():
 	hub.go("Party")
 	await settle()
 	verify(control("AdventurePanes")!=null,"Missing sheet")
+	verify(control("UndoAction").get_rect().end.x<=68,"Undo covers portrait")
+	var original = book.hero().equip
+	book.store_item("fr-custom-test-coat",{"name":"Test Coat","category":"Armor","die":6})
+	book.hero().equip = {"off":"1201","gear1":"fr-custom-test-coat","gear2":"718"}
+	hub.refresh()
+	await settle()
+	verify(book.armor_pool(book.hero()).formula=="d6 + d6 + 1","Armor formula")
+	verify(control("ArmorFlat") and control("ArmorFlat").text=="+ 1","Missing armor bonus")
+	book.hero().equip = {"gear2":"718"}
+	hub.refresh()
+	await settle()
+	verify(control("ArmorFlat") and control("ArmorFlat").text=="1","Static-only reduction")
+	book.hero().equip = original
+	hub.refresh()
+	await settle()
 	verify_images()
 	for job in book.origins.classes:
 		var name = "Rouge" if job[0]=="Rogue" else job[0]

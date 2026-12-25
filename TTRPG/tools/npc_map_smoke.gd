@@ -47,6 +47,17 @@ func run():
 	var radius = map.marker_radius()
 	map.change_zoom(4,map.size/2)
 	check(map.marker_radius()>radius,"Marker scaling")
+	var normal_size = map.size
+	field.text_changed.emit("Sorek")
+	for expanded in [true,false]:
+		ui.find_child("ToggleNpcList",true,false).pressed.emit()
+		await settle()
+		map = ui.find_child("InteractiveMap",true,false)
+		check(ui.find_child("NpcList",true,false).visible!=expanded,"List visibility")
+		check((map.size.y>normal_size.y)==expanded,"Map height")
+		check(map.zoom==4 and map.pins.size()>0 and map.pins.all(func(p):return p.contact.name=="Sorek"),"Keep zoom and search")
+	field = ui.find_children("*","LineEdit",true,false).filter(func(f): return f.placeholder_text.begins_with("Search NPCs"))[0]
+	field.text_changed.emit("")
 	ui.find_child("MapFilterButton",true,false).pressed.emit()
 	await settle()
 	var popup = ui.get_node("MapFilters")
