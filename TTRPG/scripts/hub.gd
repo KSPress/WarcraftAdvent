@@ -2760,6 +2760,14 @@ const FINISH_COLORS := {
 	"silver":["7b7079","a4acb5"], "gold":["d08c20","bd9356"], "bronze":["84492d","bf8149"],
 	"copper":["b76032","ad7659"], "rust":["764032","925b45"],
 }
+# Midtone and sunlit grain. Keep these separate from the metal palettes.
+const WAND_WOODS := {
+	"walnut":["583727","bd8e64"], "ash":["ac9071","fff1d3"],
+	"cherry":["903e27","f4ae79"], "ebony":["272122","948376"],
+	"mossy_oak":["53532c","b6b773"], "smoked_oak":["463427","967250"],
+	"mahogany":["693122","c78153"], "bloodwood":["762e22","df8a62"],
+	"maple":["ba8551","ffe2a1"], "yew":["9e5b2d","f6c078"],
+}
 var finish_materials := {}
 
 func style_item_art(view: TextureRect, item: Dictionary) -> void:
@@ -2775,8 +2783,12 @@ func style_item_art(view: TextureRect, item: Dictionary) -> void:
 	if not finish_materials.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = FINISH_SHADER
-		material.set_shader_parameter("accent",Color(FINISH_COLORS[finish][0]))
-		material.set_shader_parameter("metal",Color(FINISH_COLORS[finish][1]))
+		var wood := WAND_WOODS.has(finish)
+		var palette: Array = WAND_WOODS[finish] if wood else FINISH_COLORS[finish]
+		material.set_shader_parameter("accent",Color(palette[0]))
+		material.set_shader_parameter("metal",Color(palette[1]))
+		material.set_shader_parameter("wood",wood)
+		material.set_shader_parameter("mossy",finish=="mossy_oak")
 		material.set_shader_parameter("shield",shield)
 		material.set_shader_parameter("staff",staff)
 		material.set_shader_parameter("straight_staff",straight)
