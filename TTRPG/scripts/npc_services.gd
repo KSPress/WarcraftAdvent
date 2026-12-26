@@ -458,7 +458,7 @@ func render(host,parent):
 		if merchant and ui.item_art(current.item):
 			var art = ui.picture(summary,"",Vector2(88,49))
 			art.texture = ui.item_art(current.item)
-			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			ui.style_item_art(art,current.item)
 		var info = ui.column(summary,2)
 		ui.text(info,current.name,15,GOLD).max_lines_visible = 2
 		if current.get("payment",""): ui.text(info,current.payment,13,GOLD)

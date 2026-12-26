@@ -3,6 +3,31 @@ extends RefCounted
 
 const WorldAtlas = preload("res://scripts/world_atlas.gd")
 const Equipment = preload("res://scripts/equipment_rules.gd")
+# Curated from 3.3.5 ItemDisplayInfo model families. Only explicit catalog
+# matches inherit a finish. Named pieces and new custom artwork stay unique.
+const GEAR_FINISHES := {
+	"25": {"727":"moss", "2078":"ice", "2481":"iron", "2488":"rust", "2496":"silver",
+		"5321":"copper", "15210":"ruby", "15335":"jade", "59554":"steel"},
+	"2131": {"1817":"jade", "1821":"ruby", "2074":"gold", "25155":"garnet"},
+	"35": {"2132":"silver", "2503":"steel", "5393":"gold", "5778":"moss",
+		"25173":"jade", "25179":"emerald", "57241":"ice"},
+	"36": {"766":"steel", "1815":"gold", "20840":"ruby"},
+	"2361": {"1814":"moss", "5345":"iron", "5579":"gold", "5595":"violet",
+		"5761":"copper", "25136":"garnet"},
+	"2092": {"2195":"jade", "2224":"moss", "3268":"violet", "5392":"emerald",
+		"23391":"ice", "33269":"copper"},
+	"wa-crude-dagger": {"2218":"ruby", "2484":"copper", "3296":"rust", "4925":"silver",
+		"23504":"steel", "40005":"jade", "50055":"iron"},
+	"2490": {"1383":"iron", "1416":"rust", "1816":"moss", "2054":"ruby", "2265":"steel",
+		"2281":"ice", "2482":"copper", "2498":"garnet", "3443":"gold", "4019":"ruby",
+		"4561":"garnet", "5255":"iron", "13818":"rust", "25397":"copper", "33426":"moss"},
+	"2504": {"2506":"gold", "2507":"silver", "2782":"ice", "3028":"ruby", "8179":"moss",
+		"8180":"violet", "11303":"garnet", "11308":"emerald", "12449":"jade", "15296":"ruby",
+		"20980":"garnet", "23398":"copper", "24136":"violet"},
+	"6176": {"1201":"iron", "2376":"silver", "2446":"ice", "6078":"violet", "6400":"gold"},
+	"12282": {"926":"ice", "1417":"rust", "1512":"copper", "1812":"iron", "5777":"jade",
+		"7958":"bronze", "15268":"steel", "23420":"silver"},
+}
 const ClassKit = preload("res://scripts/class_kit.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
 
@@ -180,13 +205,19 @@ func load_catalog() -> void:
 		items[id].buy_count = int(merchants.bundles[id])
 	items["wa-crude-dagger"] = items["2092"].duplicate(true)
 	items["wa-crude-dagger"].name = "Crude Dagger"
-	# Optional PNG or WebP models stored verbatim in the shared data export.
+	# Optional transparent PNGs stored verbatim in the shared data export.
 	# Name each file item-art-<catalog ID>.bin. The slot icon stays independent.
 	for file in DirAccess.get_files_at("res://data"):
 		if file.begins_with("item-art-") and file.ends_with(".bin"):
 			var code := file.trim_prefix("item-art-").trim_suffix(".bin")
 			if items.has(code):
 				items[code].illustration = "res://data/"+file
+	for base in GEAR_FINISHES:
+		if not items[base].has("illustration"): continue
+		for id in GEAR_FINISHES[base]:
+			if not items.has(id) or items[id].has("illustration"): continue
+			items[id].illustration = items[base].illustration
+			items[id].finish = GEAR_FINISHES[base][id]
 	var supplies := load_json("res://data/consumable_effects.json")
 	for id in supplies:
 		if items.has(id):

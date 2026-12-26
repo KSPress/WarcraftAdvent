@@ -2752,19 +2752,42 @@ func item_color(item: Dictionary, dark_background: bool) -> Color:
 func item_art(item: Dictionary) -> Texture2D:
 	return illustration_texture(item.get("illustration",""))
 
+const FINISH_SHADER = preload("res://scripts/gear_finish.gdshader")
+const FINISH_COLORS := {
+	"jade":["149675","8e9999"], "moss":["737c34","8c826e"], "emerald":["29ad48","d09946"],
+	"ruby":["c63132","8b8588"], "garnet":["822036","b78044"], "violet":["7740b7","817b99"],
+	"ice":["2261ae","95afc2"], "steel":["34486b","718797"], "iron":["333138","615f65"],
+	"silver":["7b7079","a4acb5"], "gold":["d08c20","bd9356"], "bronze":["84492d","bf8149"],
+	"copper":["b76032","ad7659"], "rust":["764032","925b45"],
+}
+var finish_materials := {}
+
+func style_item_art(view: TextureRect, item: Dictionary) -> void:
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var finish: String = item.get("finish","")
+	if finish.is_empty():
+		view.material = null
+		return
+	var shield := int(item.type)==14
+	var staff := int(item.get("subclass",-1))==10
+	var key := finish + ("-shield" if shield else "-staff" if staff else "")
+	if not finish_materials.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = FINISH_SHADER
+		material.set_shader_parameter("accent",Color(FINISH_COLORS[finish][0]))
+		material.set_shader_parameter("metal",Color(FINISH_COLORS[finish][1]))
+		material.set_shader_parameter("shield",shield)
+		material.set_shader_parameter("staff",staff)
+		finish_materials[key] = material
+	view.material = finish_materials[key]
+
 func illustration_texture(path: String) -> Texture2D:
 	if path.is_empty(): return null
 	if not art.has(path):
 		var source := Image.new()
 		art[path] = null
 		var bytes := FileAccess.get_file_as_bytes(path)
-		var result: Error
-		if path.begins_with("res://data/leader-"):
-			result = source.load_jpg_from_buffer(bytes)
-		elif bytes.slice(8,12).get_string_from_ascii()=="WEBP":
-			result = source.load_webp_from_buffer(bytes)
-		else:
-			result = source.load_png_from_buffer(bytes)
+		var result := source.load_jpg_from_buffer(bytes) if path.begins_with("res://data/leader-") else source.load_png_from_buffer(bytes)
 		if result == OK:
 			var bounds := source.get_used_rect()
 			if bounds.has_area():
@@ -2779,7 +2802,7 @@ func show_item_art(parent: Control, item: Dictionary) -> float:
 	var preview := TextureRect.new()
 	preview.name = "ItemIllustration"
 	preview.texture = illustration
-	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	style_item_art(preview,item)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview.custom_minimum_size.y = clampf(size.y*.14,54,108)
@@ -3166,7 +3189,7 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	var model := item_art(item)
 	if model:
 		tile_icon.texture = model
-		tile_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		style_item_art(tile_icon,item)
 	if item.is_empty():
 		tile_icon.modulate = Color("#907354")
 	var title := text(art_box, caption, 12 if middle else 10, GOLD)

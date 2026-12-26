@@ -424,7 +424,7 @@ func inventory():
 		var cell = socket(left,x+2,y,94,model if model else (ui.icon_path(item.icon) if item else ""),7)
 		if model:
 			cell.name = "EquippedModel"+slot
-			cell.get_node("SlotArt").texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			ui.style_item_art(cell.get_node("SlotArt"),item)
 		if item.is_empty(): label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
 		var target = button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot))
 		target.name = "Equipment"+slot
@@ -934,13 +934,13 @@ func combat_rows():
 		if i==0 and shield:
 			var shield_art = pic(right,shield,485,y-48,90,96)
 			shield_art.name = "ShieldIllustration"
-			shield_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			ui.style_item_art(shield_art,off)
 		if i==1 and item.has("icon"):
 			var illustration = ui.item_art(item)
 			if illustration:
 				var weapon_art = pic(right,illustration,317,y-52,254,104)
 				weapon_art.name = "WeaponIllustration"
-				weapon_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				ui.style_item_art(weapon_art,item)
 			else:
 				socket(right,323,y-41,82,ui.icon_path(item.icon))
 		var last = totals.get(kind,[])
@@ -991,7 +991,7 @@ func explain(kind):
 				x = 204
 				step = 312
 			var model = pic(p,illustration,x+4,94,step-8,minf(step,130))
-			model.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			ui.style_item_art(model,gear)
 		else:
 			socket(p,x+4,94,step-8,ui.icon_path(gear.icon))
 		button(p,gear.name,x,94,step,minf(step,138),func():
