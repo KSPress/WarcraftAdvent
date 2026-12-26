@@ -174,10 +174,13 @@ func run():
 			var gear = book.items[id]
 			check(not variants.has(id) and gear.illustration==book.items[base].illustration,id)
 			check(gear.subclass==book.items[base].subclass and gear["class"]==book.items[base]["class"],id)
-			check(hub.WAND_WOODS.has(gear.finish) if base=="11287" else hub.FINISH_COLORS.has(gear.finish),id)
+			var parts = gear.finish.split(" ")
+			check(gear.finish_model==base and hub.WOODS.has(parts[0]),id)
+			check(parts.size()==1 if base=="11287" else parts.size()>=2 and hub.METALS.has(parts[1]),id)
+			if parts.size()>2: check(hub.TRIM.has(parts[2]),id)
 			variants[id] = true
 	print("Verified ",variants.size()," finishes")
-	for id in ["11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
+	for id in ["1166","876","3817","11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
 		var model = hub.item_art(book.items[id])
 		check(model!=null,id)
 		var slot = book.Equipment.slots_for(book.items[id])[0]

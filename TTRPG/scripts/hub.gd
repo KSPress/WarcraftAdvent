@@ -2753,15 +2753,14 @@ func item_art(item: Dictionary) -> Texture2D:
 	return illustration_texture(item.get("illustration",""))
 
 const FINISH_SHADER = preload("res://scripts/gear_finish.gdshader")
-const FINISH_COLORS := {
-	"jade":["149675","8e9999"], "moss":["737c34","8c826e"], "emerald":["29ad48","d09946"],
-	"ruby":["c63132","8b8588"], "garnet":["822036","b78044"], "violet":["7740b7","817b99"],
-	"ice":["2261ae","95afc2"], "steel":["34486b","718797"], "iron":["333138","615f65"],
-	"silver":["7b7079","a4acb5"], "gold":["d08c20","bd9356"], "bronze":["84492d","bf8149"],
-	"copper":["b76032","ad7659"], "rust":["764032","925b45"],
+const METALS := {
+	"iron":"676361", "dark_iron":"433f40", "steel":"84929d", "silver":"adb4b6",
+	"bronze":"a8763e", "copper":"b36443", "rust":"814934",
+	"stone":"80796b", "flint":"514e54",
 }
+const TRIM := {"red":"91443d", "blue":"405975", "ochre":"ba9247"}
 # Midtone and sunlit grain. Keep these separate from the metal palettes.
-const WAND_WOODS := {
+const WOODS := {
 	"walnut":["583727","bd8e64"], "ash":["ac9071","fff1d3"],
 	"cherry":["903e27","f4ae79"], "ebony":["272122","948376"],
 	"mossy_oak":["53532c","b6b773"], "smoked_oak":["463427","967250"],
@@ -2776,22 +2775,21 @@ func style_item_art(view: TextureRect, item: Dictionary) -> void:
 	if finish.is_empty():
 		view.material = null
 		return
-	var shield := int(item.type)==14
-	var staff := int(item.get("subclass",-1))==10
-	var straight: bool = staff and item.illustration!="res://data/item-art-35.bin"
-	var key := finish + ("-shield" if shield else "-straight" if straight else "-staff" if staff else "")
+	var model: String = item.finish_model
+	var key := model + ":" + finish
 	if not finish_materials.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = FINISH_SHADER
-		var wood := WAND_WOODS.has(finish)
-		var palette: Array = WAND_WOODS[finish] if wood else FINISH_COLORS[finish]
-		material.set_shader_parameter("accent",Color(palette[0]))
-		material.set_shader_parameter("metal",Color(palette[1]))
-		material.set_shader_parameter("wood",wood)
-		material.set_shader_parameter("mossy",finish=="mossy_oak")
-		material.set_shader_parameter("shield",shield)
-		material.set_shader_parameter("staff",staff)
-		material.set_shader_parameter("straight_staff",straight)
+		var parts := finish.split(" ")
+		var timber: Array = WOODS[parts[0]]
+		material.set_shader_parameter("model", -1 if model=="wa-crude-dagger" else int(model))
+		material.set_shader_parameter("body",Color(timber[0]))
+		material.set_shader_parameter("grain",Color(timber[1]))
+		material.set_shader_parameter("mossy",parts[0]=="mossy_oak")
+		if parts.size()>1:
+			material.set_shader_parameter("metal",Color(METALS[parts[1]]))
+		if parts.size()>2:
+			material.set_shader_parameter("accent",Color(TRIM[parts[2]]))
 		finish_materials[key] = material
 	view.material = finish_materials[key]
 

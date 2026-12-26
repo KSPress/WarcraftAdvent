@@ -6,33 +6,38 @@ const Equipment = preload("res://scripts/equipment_rules.gd")
 # Curated from 3.3.5 ItemDisplayInfo model families. Only explicit catalog
 # matches inherit a finish. Named pieces and new custom artwork stay unique.
 const GEAR_FINISHES := {
-	"25": {"727":"moss", "2078":"ice", "2481":"iron", "2488":"rust", "2496":"silver",
-		"5321":"copper", "15210":"ruby", "15335":"jade", "59554":"steel"},
-	"2131": {"1817":"jade", "1821":"ruby", "2074":"gold", "25155":"garnet"},
-	"35": {"2132":"silver", "2503":"steel", "5393":"gold", "5778":"moss",
-		"25173":"jade", "25179":"emerald", "57241":"ice"},
-	"3661": {"3327":"jade", "9513":"ice", "20839":"steel", "57494":"gold"},
-	"4938": {"4961":"ice", "9603":"iron", "58984":"bronze", "59558":"gold"},
+	# Wood, metal or stone, and optional cloth or gem tint, in model order.
+	"25": {"727":"walnut iron", "2078":"ash steel", "2481":"smoked_oak iron", "2488":"cherry bronze",
+		"2496":"ebony steel", "5321":"maple copper", "15210":"bloodwood iron", "15335":"mossy_oak steel", "59554":"mahogany silver"},
+	"2131": {"1817":"walnut steel ochre", "1821":"walnut copper blue", "2074":"walnut bronze red", "25155":"walnut iron red"},
+	"35": {"2132":"ash iron blue", "2503":"walnut iron ochre", "5393":"mossy_oak iron red", "5778":"smoked_oak iron blue",
+		"25173":"ebony iron ochre", "25179":"cherry iron blue", "57241":"maple iron red"},
+	"3661": {"3327":"mossy_oak iron blue", "9513":"ash iron red", "20839":"cherry iron ochre", "57494":"ebony iron blue"},
+	"4938": {"4961":"ash steel", "9603":"smoked_oak iron", "58984":"walnut bronze", "59558":"cherry copper"},
 	"11287": {"5069":"cherry", "5071":"ebony", "5092":"smoked_oak", "5209":"walnut", "5212":"yew",
 		"5235":"mossy_oak", "5240":"yew", "5241":"mahogany", "5242":"smoked_oak", "5246":"walnut",
 		"5250":"ebony", "5604":"mossy_oak", "7607":"ebony", "11288":"ash", "11289":"maple",
 		"22971":"mossy_oak", "25282":"mahogany", "25285":"bloodwood", "25286":"yew", "28151":"ash"},
-	"36": {"766":"steel", "1815":"gold", "20840":"ruby"},
-	"2361": {"1814":"moss", "5345":"iron", "5579":"gold", "5595":"violet",
-		"5761":"copper", "25136":"garnet"},
-	"2092": {"2195":"jade", "2224":"moss", "3268":"violet", "5392":"emerald",
-		"23391":"ice", "33269":"copper"},
-	"wa-crude-dagger": {"2218":"ruby", "2484":"copper", "3296":"rust", "4925":"silver",
-		"23504":"steel", "40005":"jade", "50055":"iron"},
-	"2490": {"1383":"iron", "1416":"rust", "1816":"moss", "2054":"ruby", "2265":"steel",
-		"2281":"ice", "2482":"copper", "2498":"garnet", "3443":"gold", "4019":"ruby",
-		"4561":"garnet", "5255":"iron", "13818":"rust", "25397":"copper", "33426":"moss"},
-	"2504": {"2506":"gold", "2507":"silver", "2782":"ice", "3028":"ruby", "8179":"moss",
-		"8180":"violet", "11303":"garnet", "11308":"emerald", "12449":"jade", "15296":"ruby",
-		"20980":"garnet", "23398":"copper", "24136":"violet"},
-	"6176": {"1201":"iron", "2376":"silver", "2446":"ice", "6078":"violet", "6400":"gold"},
-	"12282": {"926":"ice", "1417":"rust", "1512":"copper", "1812":"iron", "5777":"jade",
-		"7958":"bronze", "15268":"steel", "23420":"silver"},
+	"36": {"766":"walnut steel", "1815":"ebony bronze", "20840":"cherry copper"},
+	"2361": {"1814":"smoked_oak iron ochre", "5345":"ash steel blue", "5579":"walnut bronze red",
+		"5595":"mossy_oak iron blue", "5761":"maple copper blue", "25136":"ebony steel red"},
+	"2092": {"2195":"walnut steel red", "2224":"walnut iron ochre", "3268":"walnut dark_iron blue",
+		"5392":"walnut bronze blue", "23391":"walnut silver blue", "33269":"walnut copper red"},
+	"wa-crude-dagger": {"2218":"walnut bronze red", "2484":"walnut copper blue", "3296":"walnut dark_iron red",
+		"4925":"walnut flint ochre", "23504":"walnut silver red", "40005":"walnut steel blue", "50055":"walnut iron ochre"},
+	"2490": {"1383":"ash stone blue", "1416":"walnut rust ochre", "1816":"maple iron red", "2054":"smoked_oak bronze red",
+		"2265":"mossy_oak stone ochre", "2281":"yew flint blue", "2482":"walnut copper ochre", "2498":"mahogany steel blue",
+		"3443":"ebony silver red", "4019":"ebony flint ochre", "4561":"ash bronze red", "5255":"bloodwood iron blue",
+		"13818":"ash steel ochre", "25397":"smoked_oak rust blue", "33426":"mossy_oak iron red"},
+	"2504": {"2506":"maple iron red", "2507":"ash iron blue", "2782":"smoked_oak iron ochre", "3028":"walnut iron red",
+		"8179":"yew iron blue", "8180":"ebony iron ochre", "11303":"cherry iron blue", "11308":"mossy_oak iron ochre",
+		"12449":"walnut iron blue", "15296":"ebony iron red", "20980":"bloodwood iron ochre", "23398":"mahogany iron red", "24136":"maple iron blue"},
+	"1166": {"876":"smoked_oak iron", "1276":"ebony dark_iron", "2210":"walnut rust",
+		"2212":"ash iron", "2214":"maple bronze", "2216":"yew iron", "2249":"walnut steel",
+		"2377":"cherry copper", "3649":"bloodwood bronze", "3652":"mossy_oak dark_iron", "3817":"ebony steel"},
+	"6176": {"1201":"smoked_oak iron", "2376":"ash copper", "2446":"walnut steel", "6078":"cherry bronze", "6400":"ebony silver"},
+	"12282": {"926":"walnut steel blue", "1417":"ash rust red", "1512":"smoked_oak copper ochre", "1812":"maple iron blue",
+		"5777":"cherry dark_iron red", "7958":"ebony bronze blue", "15268":"mahogany steel ochre", "23420":"mossy_oak silver red"},
 }
 const ClassKit = preload("res://scripts/class_kit.gd")
 const Racials = preload("res://scripts/racial_abilities.gd")
@@ -223,6 +228,7 @@ func load_catalog() -> void:
 		for id in GEAR_FINISHES[base]:
 			if not items.has(id) or items[id].has("illustration"): continue
 			items[id].illustration = items[base].illustration
+			items[id].finish_model = base
 			items[id].finish = GEAR_FINISHES[base][id]
 	var supplies := load_json("res://data/consumable_effects.json")
 	for id in supplies:
