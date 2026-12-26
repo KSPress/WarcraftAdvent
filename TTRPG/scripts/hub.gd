@@ -2770,7 +2770,8 @@ func style_item_art(view: TextureRect, item: Dictionary) -> void:
 		return
 	var shield := int(item.type)==14
 	var staff := int(item.get("subclass",-1))==10
-	var key := finish + ("-shield" if shield else "-staff" if staff else "")
+	var straight: bool = staff and item.illustration!="res://data/item-art-35.bin"
+	var key := finish + ("-shield" if shield else "-straight" if straight else "-staff" if staff else "")
 	if not finish_materials.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = FINISH_SHADER
@@ -2778,6 +2779,7 @@ func style_item_art(view: TextureRect, item: Dictionary) -> void:
 		material.set_shader_parameter("metal",Color(FINISH_COLORS[finish][1]))
 		material.set_shader_parameter("shield",shield)
 		material.set_shader_parameter("staff",staff)
+		material.set_shader_parameter("straight_staff",straight)
 		finish_materials[key] = material
 	view.material = finish_materials[key]
 

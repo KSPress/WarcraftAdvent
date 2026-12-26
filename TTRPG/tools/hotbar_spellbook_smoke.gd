@@ -177,7 +177,7 @@ func run():
 			check(hub.FINISH_COLORS.has(gear.finish),id)
 			variants[id] = true
 	print("Verified ",variants.size()," finishes")
-	for id in ["35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
+	for id in ["11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
 		var model = hub.item_art(book.items[id])
 		check(model!=null,id)
 		var slot = book.Equipment.slots_for(book.items[id])[0]
