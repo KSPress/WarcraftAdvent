@@ -7,6 +7,112 @@ const Equipment = preload("res://scripts/equipment_rules.gd")
 # matches inherit a finish. Named pieces and new custom artwork stay unique.
 const GEAR_FINISHES := {
 	# Wood, metal or stone, and optional cloth or gem tint, in model order.
+	# Worn Axe
+	"37": {"2066":"walnut dark_iron red", "2530":"ash steel ochre", "3071":"cherry bronze blue",
+		"3154":"ebony copper red", "4965":"maple iron blue", "25209":"mossy_oak steel red"},
+	# Bastard Sword
+	"1194": {"2014":"walnut dark_iron red", "2128":"walnut iron blue", "3196":"walnut steel ochre",
+		"7955":"walnut copper blue", "23346":"walnut bronze red", "49778":"walnut iron ochre"},
+	# Kobold's Mining Shovel
+	"1195": {"1991":"ash copper", "3334":"walnut iron", "4128":"ebony silver",
+		"6205":"cherry bronze"},
+	# Large Shield
+	"1200": {"1438":"walnut steel", "2211":"ash iron", "3650":"ebony bronze",
+		"3651":"cherry copper", "5395":"mossy_oak iron", "6560":"maple steel",
+		"7108":"smoked_oak iron"},
+	# Thistlewood's Axe
+	"1386": {"1196":"ebony steel blue", "2025":"ash iron red", "2483":"smoked_oak bronze ochre",
+		"3488":"walnut copper blue", "4562":"cherry steel red"},
+	# Pitchfork
+	"1485": {"39202":"smoked_oak rust"},
+	# Anvilmar Hammer
+	"2048": {"2500":"ash iron", "5324":"cherry copper", "5580":"walnut steel",
+		"7117":"ebony bronze"},
+	# Round Shield
+	"2129": {"2213":"smoked_oak iron", "2215":"walnut bronze", "2362":"ash copper",
+		"3654":"mossy_oak iron", "9764":"cherry steel", "9790":"ebony dark_iron",
+		"9843":"yew steel"},
+	# Small Shield
+	"2133": {"2219":"walnut iron", "2221":"walnut bronze", "2441":"walnut steel",
+		"3989":"walnut copper", "3991":"walnut dark_iron"},
+	# Dirk
+	"2139": {"816":"maple iron", "2137":"cherry steel", "2225":"walnut silver",
+		"2502":"ash bronze", "2632":"ebony steel", "2763":"yew copper",
+		"2764":"mahogany iron", "10547":"mossy_oak steel", "20982":"ash steel",
+		"50057":"smoked_oak dark_iron"},
+	# Square Shield
+	"2217": {"1202":"walnut iron", "2222":"ash steel", "2448":"ebony bronze",
+		"4967":"cherry copper", "6572":"maple iron", "15512":"smoked_oak steel",
+		"31415":"mossy_oak iron"},
+	# Torch
+	"2410": {"6182":"smoked_oak iron blue", "25091":"walnut iron red"},
+	# Broad Axe
+	"2479": {"1828":"smoked_oak stone red", "2907":"ash steel blue", "3189":"walnut iron ochre",
+		"3779":"cherry bronze red"},
+	# Large Club
+	"2480": {"1990":"maple bronze red", "6093":"walnut iron ochre"},
+	# 2H Blade
+	"2489": {"3188":"walnut bronze ochre", "9602":"walnut steel red", "27752":"walnut iron blue"},
+	# Large Axe
+	"2491": {"2175":"ebony dark_iron ochre", "2499":"ash steel blue", "3325":"mossy_oak copper red",
+		"25225":"walnut bronze blue"},
+	# Small Wooden Mallet
+	"2493": {"924":"ash steel red", "1514":"smoked_oak rust blue", "1820":"walnut iron ochre",
+		"2501":"cherry bronze blue", "3103":"ebony copper red", "3193":"smoked_oak iron red",
+		"3571":"mossy_oak bronze ochre", "4570":"ash iron blue"},
+	# Recurve Bow
+	"2506": {"2507":"ash iron blue", "2782":"smoked_oak iron ochre", "3028":"walnut iron red",
+		"11308":"mossy_oak iron ochre", "24136":"maple iron blue"},
+	# Old Blunderbuss
+	"2508": {"2510":"walnut iron", "2511":"ash steel", "2774":"smoked_oak rust",
+		"2778":"maple copper", "2781":"ebony iron", "3040":"cherry bronze",
+		"4362":"yew iron", "4369":"mahogany dark_iron"},
+	# Ornate Rifle
+	"2509": {"3041":"ebony steel blue", "3042":"walnut bronze red", "4089":"ash copper ochre",
+		"4372":"cherry silver blue"},
+	# Tarnished Bastard Sword
+	"2754": {"2529":"walnut steel", "3487":"ebony copper", "4818":"ash dark_iron",
+		"15249":"cherry silver", "23423":"maple iron", "23432":"mahogany bronze"},
+	# Trogg's Dagger
+	"2787": {"2089":"ash bronze blue", "2266":"walnut flint ochre", "33268":"ebony steel red",
+		"43659":"smoked_oak iron blue"},
+	# Beatstick
+	"3190": {"1197":"walnut iron", "25131":"ebony bronze", "26051":"ash stone"},
+	# Forsaken Shortsword
+	"3267": {"1951":"ebony steel", "2057":"ash iron", "23393":"cherry bronze",
+		"40006":"walnut dark_iron"},
+	# Deadman's Cleaver
+	"3293": {"1827":"walnut iron", "2029":"maple steel", "15232":"ebony bronze",
+		"31268":"ash dark_iron"},
+	# Potion
+	"3386": {"2633":"walnut iron amber", "5632":"walnut iron slate"},
+	# Pouch
+	"4496": {"805":"walnut iron red", "828":"walnut iron blue", "5571":"walnut iron charcoal",
+		"5572":"walnut iron olive"},
+	# Fine Scimitar
+	"4560": {"2528":"walnut iron", "8196":"ebony dark_iron", "15215":"mahogany bronze",
+		"25933":"ash steel", "33270":"maple copper"},
+	# Harpoon
+	"5200": {"44053":"maple steel blue"},
+	# Lantern
+	"5323": {"30857":"walnut bronze"},
+	# Elder's Cane
+	"5776": {"854":"ash iron", "1010":"walnut iron", "1317":"ebony iron",
+		"1411":"smoked_oak iron", "1822":"cherry iron", "3446":"mahogany iron",
+		"7094":"maple iron", "25326":"mossy_oak iron"},
+	# Pikeman's Shield
+	"6078": {"1201":"smoked_oak iron", "2376":"ash copper"},
+	# Arcane Orb
+	"7507": {"7508":"walnut steel blue", "15912":"walnut steel red", "15918":"walnut steel ochre",
+		"15937":"walnut steel ice", "15944":"walnut steel amber", "15946":"walnut steel slate"},
+	# Light Crossbow
+	"15807": {"15808":"ash steel", "15809":"ebony iron", "23347":"smoked_oak rust",
+		"24138":"cherry silver", "25254":"walnut bronze", "25256":"maple copper",
+		"25258":"mahogany steel", "25260":"yew iron", "25262":"ash rust",
+		"25266":"mossy_oak steel"},
+	# Shortspear
+	"15810": {"1406":"ash silver blue", "25227":"ebony bronze red", "39987":"walnut iron ochre",
+		"59580":"cherry steel blue"},
 	"25": {"727":"walnut iron", "2078":"ash steel", "2481":"smoked_oak iron", "2488":"cherry bronze",
 		"2496":"ebony steel", "5321":"maple copper", "15210":"bloodwood iron", "15335":"mossy_oak steel", "59554":"mahogany silver"},
 	"2131": {"1817":"walnut steel ochre", "1821":"walnut copper blue", "2074":"walnut bronze red", "25155":"walnut iron red"},
@@ -29,13 +135,13 @@ const GEAR_FINISHES := {
 		"2265":"mossy_oak stone ochre", "2281":"yew flint blue", "2482":"walnut copper ochre", "2498":"mahogany steel blue",
 		"3443":"ebony silver red", "4019":"ebony flint ochre", "4561":"ash bronze red", "5255":"bloodwood iron blue",
 		"13818":"ash steel ochre", "25397":"smoked_oak rust blue", "33426":"mossy_oak iron red"},
-	"2504": {"2506":"maple iron red", "2507":"ash iron blue", "2782":"smoked_oak iron ochre", "3028":"walnut iron red",
-		"8179":"yew iron blue", "8180":"ebony iron ochre", "11303":"cherry iron blue", "11308":"mossy_oak iron ochre",
-		"12449":"walnut iron blue", "15296":"ebony iron red", "20980":"bloodwood iron ochre", "23398":"mahogany iron red", "24136":"maple iron blue"},
+	"2504": {
+		"8179":"yew iron blue", "8180":"ebony iron ochre", "11303":"cherry iron blue",
+		"12449":"walnut iron blue", "15296":"ebony iron red", "20980":"bloodwood iron ochre", "23398":"mahogany iron red"},
 	"1166": {"876":"smoked_oak iron", "1276":"ebony dark_iron", "2210":"walnut rust",
 		"2212":"ash iron", "2214":"maple bronze", "2216":"yew iron", "2249":"walnut steel",
 		"2377":"cherry copper", "3649":"bloodwood bronze", "3652":"mossy_oak dark_iron", "3817":"ebony steel"},
-	"6176": {"1201":"smoked_oak iron", "2376":"ash copper", "2446":"walnut steel", "6078":"cherry bronze", "6400":"ebony silver"},
+	"6176": {"2446":"walnut steel", "6400":"ebony silver"},
 	"12282": {"926":"walnut steel blue", "1417":"ash rust red", "1512":"smoked_oak copper ochre", "1812":"maple iron blue",
 		"5777":"cherry dark_iron red", "7958":"ebony bronze blue", "15268":"mahogany steel ochre", "23420":"mossy_oak silver red"},
 }
@@ -280,6 +386,11 @@ func load_catalog() -> void:
 			item.catalog_key = id
 			props.append(id)
 		items[id] = item
+	# Same supplied counterpart for travel props and alternate catalog entries.
+	var counterparts := {"wa-lantern":"5323", "wa-torch":"2410", "37372":"5200", "20912":"1200", "17184":"2133"}
+	for id in counterparts:
+		var source = counterparts[id]
+		items[id].illustration = items[source].illustration
 	stock_roleplay_goods(props)
 	seed_items = load_json("res://data/fourrunner_library.json")
 	for id in RETIRED_SKILLS:

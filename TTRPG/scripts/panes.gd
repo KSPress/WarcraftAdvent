@@ -437,7 +437,11 @@ func inventory():
 	for i in range(5):
 		var y = 64+i*73
 		var worn = {} if i==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[i-1],""),{})
-		var img = socket(right,76,y,70,"res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")))
+		var pouch = ui.item_art(worn)
+		var img = socket(right,76,y,70,pouch if pouch else "res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")))
+		if pouch:
+			img.name = "EquippedModel"+Equipment.BAG_SLOTS[i-1]
+			ui.style_item_art(img.get_node("SlotArt"),worn)
 		if i!=bag: img.modulate = Color("#927f71")
 		var b = button(right,worn.get("name","Backpack" if i==0 else "Bag "+str(i)),68,y,83,70,ui.select_bag_container.bind(i))
 		b.name = "BagTab"+str(i)

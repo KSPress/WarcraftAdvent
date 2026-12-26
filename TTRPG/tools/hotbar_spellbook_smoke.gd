@@ -179,8 +179,20 @@ func run():
 			check(parts.size()==1 if base=="11287" else parts.size()>=2 and hub.METALS.has(parts[1]),id)
 			if parts.size()>2: check(hub.TRIM.has(parts[2]),id)
 			variants[id] = true
+	hub.go("Pack")
+	await settle()
+	for id in ["wa-torch","wa-lantern","37372","3386","2633","5632","20912","17184"]:
+		var supply_item = book.items[id]
+		var supply_texture = hub.item_art(supply_item)
+		check(supply_texture!=null,"Supply art "+id)
+		hub.bag_input.show_item_tooltip(supply_item,Vector2(30,100))
+		await settle()
+		var supply_picture = hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false)
+		check(supply_picture!=null and supply_picture.texture==supply_texture and (supply_picture.material!=null)==variants.has(id),"Inspect "+id)
+		hub.bag_input.hide_tooltip_now()
+		await settle()
 	print("Verified ",variants.size()," finishes")
-	for id in ["1166","876","3817","11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
+	for id in ["4496","828","2410","6182","7507","7508","5323","30857","15807","15808","2509","3041","24136","6078","2215","1166","876","3817","11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
 		var model = hub.item_art(book.items[id])
 		check(model!=null,id)
 		var slot = book.Equipment.slots_for(book.items[id])[0]
@@ -198,6 +210,7 @@ func run():
 		hub.bag_input.hide_tooltip_now()
 		hub.go("Party")
 		await settle()
+		if slot in book.Equipment.BAG_SLOTS or slot in book.Equipment.FLEX_SLOTS: continue
 		var row = hub.surface.find_child("ShieldIllustration" if int(book.items[id].type)==14 else "WeaponIllustration",true,false)
 		check(row!=null and row.texture==model,"Character "+id)
 		check(row.material==finish,"Character finish "+id)

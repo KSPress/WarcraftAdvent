@@ -2758,7 +2758,7 @@ const METALS := {
 	"bronze":"a8763e", "copper":"b36443", "rust":"814934",
 	"stone":"80796b", "flint":"514e54",
 }
-const TRIM := {"red":"91443d", "blue":"405975", "ochre":"ba9247"}
+const TRIM := {"red":"91443d", "blue":"405975", "ochre":"ba9247", "ice":"6996ad", "amber":"a96b37", "slate":"675b79", "olive":"566238", "charcoal":"312b2b"}
 # Midtone and sunlit grain. Keep these separate from the metal palettes.
 const WOODS := {
 	"walnut":["583727","bd8e64"], "ash":["ac9071","fff1d3"],
