@@ -167,9 +167,25 @@ func run():
 			check(hub.NPC_ART.has(hub.RACE_LEADERS.get(ancestry[0],"")),ancestry[0]+" leader")
 	for speaker in hub.NPC_ART:
 		check(hub.npc_face(speaker).atlas!=null,speaker)
-	for id in ["25","2092","2490","12282","17076","18608","wa-crude-dagger"]:
-		check(hub.item_art(book.items[id])!=null,id)
-	check(hub.item_art(book.items["36"])==null,"Unillustrated weapon fallback")
+	for id in ["25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger"]:
+		var model = hub.item_art(book.items[id])
+		check(model!=null,id)
+		var slot = book.Equipment.slots_for(book.items[id])[0]
+		hero.equip = {slot:id}
+		hub.go("Pack")
+		await settle()
+		var cell = hub.surface.find_child("EquippedModel"+slot,true,false)
+		check(cell!=null and cell.get_node("SlotArt").texture==model,"Equipped "+id)
+		hub.bag_input.show_item_tooltip(book.items[id],Vector2(30,100))
+		await settle()
+		check(hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false).texture==model,"Tooltip "+id)
+		hub.bag_input.hide_tooltip_now()
+		hub.go("Party")
+		await settle()
+		var row = hub.surface.find_child("ShieldIllustration" if id=="6176" else "WeaponIllustration",true,false)
+		check(row!=null and row.texture==model,"Character "+id)
+	check(hub.item_art(book.items["2446"])==null,"Unillustrated shield fallback")
+	hero.equip = {}
 	hero.equip.main = "2361"
 	hub.go("Party")
 	await settle()

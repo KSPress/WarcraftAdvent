@@ -2758,7 +2758,13 @@ func illustration_texture(path: String) -> Texture2D:
 		var source := Image.new()
 		art[path] = null
 		var bytes := FileAccess.get_file_as_bytes(path)
-		var result := source.load_jpg_from_buffer(bytes) if path.begins_with("res://data/leader-") else source.load_png_from_buffer(bytes)
+		var result: Error
+		if path.begins_with("res://data/leader-"):
+			result = source.load_jpg_from_buffer(bytes)
+		elif bytes.slice(8,12).get_string_from_ascii()=="WEBP":
+			result = source.load_webp_from_buffer(bytes)
+		else:
+			result = source.load_png_from_buffer(bytes)
 		if result == OK:
 			var bounds := source.get_used_rect()
 			if bounds.has_area():
@@ -3157,6 +3163,10 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	var glyphs := {"main": "inv_sword_04", "off": "inv_shield_04", "ranged": "inv_weapon_bow_07"}
 	var art_path := icon_path(item.get("icon", "") if not item.is_empty() else glyphs.get(slot, "inv_misc_gem_01"))
 	var tile_icon := picture(art_box, art_path, Vector2(0, 46 if middle else 35))
+	var model := item_art(item)
+	if model:
+		tile_icon.texture = model
+		tile_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if item.is_empty():
 		tile_icon.modulate = Color("#907354")
 	var title := text(art_box, caption, 12 if middle else 10, GOLD)

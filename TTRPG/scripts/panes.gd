@@ -420,7 +420,11 @@ func inventory():
 		var item = book.items.get(hero.equip.get(slot,""),{})
 		var x = positions[i][0]
 		var y = positions[i][1]
-		socket(left,x+2,y,94,ui.icon_path(item.icon) if not item.is_empty() else "",7)
+		var model = ui.item_art(item)
+		var cell = socket(left,x+2,y,94,model if model else (ui.icon_path(item.icon) if item else ""),7)
+		if model:
+			cell.name = "EquippedModel"+slot
+			cell.get_node("SlotArt").texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		if item.is_empty(): label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
 		var target = button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot))
 		target.name = "Equipment"+slot
@@ -901,6 +905,8 @@ func show_total(kind,value):
 func combat_rows():
 	var pool = book.armor_pool(hero)
 	var item = weapon()
+	var off = book.items.get(hero.equip.get("off",""),{})
+	var shield = ui.item_art(off) if int(off.get("type",0))==14 else null
 	for i in range(2):
 		var y = (171 if wide else 55)+i*110
 		var kind = ["Armor","Attack"][i]
@@ -911,7 +917,7 @@ func combat_rows():
 			for n in range(dice.y): parts.append([dice.x,item.get("quality",1)])
 		var flat = pool.flat if i==0 else 0
 		var gap = 32 if i==0 and parts.size()<=4 else 0
-		var available = 350.0 if i==0 else 88.0
+		var available = (254.0 if shield else 350.0) if i==0 else 88.0
 		if flat: available -= 92
 		var step = minf(79,(available-gap*maxi(0,parts.size()-1))/maxi(1,parts.size()))
 		var x = 229.0
@@ -925,6 +931,10 @@ func combat_rows():
 		if flat:
 			var amount = str(flat) if parts.is_empty() else ("+ " if flat>0 else "− ")+str(absi(flat))
 			label(right,amount,x,y-38,92,76,45,GOLD).name = "ArmorFlat"
+		if i==0 and shield:
+			var shield_art = pic(right,shield,485,y-48,90,96)
+			shield_art.name = "ShieldIllustration"
+			shield_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		if i==1 and item.has("icon"):
 			var illustration = ui.item_art(item)
 			if illustration:
@@ -976,10 +986,12 @@ func explain(kind):
 		var step = minf(138,640.0/worn.size())
 		var x = 360+(i-worn.size()*.5)*step
 		var illustration = ui.item_art(gear)
-		if illustration and worn.size()==1:
-			pic(p,illustration,204,94,312,130)
-			x = 204
-			step = 312
+		if illustration:
+			if worn.size()==1:
+				x = 204
+				step = 312
+			var model = pic(p,illustration,x+4,94,step-8,minf(step,130))
+			model.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		else:
 			socket(p,x+4,94,step-8,ui.icon_path(gear.icon))
 		button(p,gear.name,x,94,step,minf(step,138),func():
