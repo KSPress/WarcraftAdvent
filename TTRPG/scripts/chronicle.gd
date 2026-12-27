@@ -322,6 +322,7 @@ func load_catalog() -> void:
 		items[id].buy_count = int(merchants.bundles[id])
 	items["wa-crude-dagger"] = items["2092"].duplicate(true)
 	items["wa-crude-dagger"].name = "Crude Dagger"
+	items["wa-crude-dagger"].catalog_key = "wa-crude-dagger"
 	# Optional transparent PNGs stored verbatim in the shared data export.
 	# Name each file item-art-<catalog ID>.bin. The slot icon stays independent.
 	for file in DirAccess.get_files_at("res://data"):

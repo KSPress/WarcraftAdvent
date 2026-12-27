@@ -220,7 +220,10 @@ func build(host,bg):
 		reopen = Callable()
 		show_again.call()
 	if book.notice != "" and not (ui.tab=="Party" and ui.dice_tray.visible):
-		var note = frame(panel,(dim.x-650)/2,dim.y-448 if ui.tab=="Party" and not wide else 369 if ui.tab=="Party" else dim.y-246,650,67)
+		var note_y = dim.y-246
+		if ui.tab=="Party":
+			note_y = (419 if wide else 866) if dual_wielding() else (369 if wide else dim.y-448)
+		var note = frame(panel,(dim.x-650)/2,note_y,650,67)
 		label(note,book.notice,12,4,626,56,23,GOLD)
 		note.tooltip_text = book.notice
 		note.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -906,22 +909,51 @@ func show_total(kind,value):
 	if is_instance_valid(ui.dice_tray.caption) and ui.dice_tray.visible:
 		ui.dice_tray.caption.text = kind+"\n"+str(value)
 
+func dual_wielding():
+	if hero["class"] not in ["Warrior","Death Knight","Hunter","Rogue","Bard"]: return false
+	for slot in ["main","off"]:
+		var gear = book.items.get(hero.equip.get(slot,""),{})
+		if not Equipment.is_weapon(gear) or gear.get("damage",0)<=0: return false
+		if slot not in Equipment.slots_for(gear,Kit.titan_grip(hero)): return false
+	return true
+
+func attack_art(item,y,secondary):
+	var illustration = ui.item_art(item)
+	if not illustration:
+		socket(right,326,y-41,82,ui.icon_path(item.icon))
+		return
+	# Transform the whole illustration to preserve the material shader's UVs.
+	var model = item.illustration.get_file().get_basename().trim_prefix("item-art-")
+	var view = pic(right,illustration,0,0,278,100)
+	view.name = "OffhandIllustration" if secondary else "WeaponIllustration"
+	view.flip_h = model in ["25","2131","wa-crude-dagger","11287"]
+	if model=="2504":
+		view.size = Vector2(100,270)
+		view.rotation_degrees = 90
+	elif model=="15807":
+		view.size = Vector2(142,90)
+		view.rotation_degrees = -23
+	view.pivot_offset = view.size*.5
+	view.position = Vector2(463,y)-view.pivot_offset
+	ui.style_item_art(view,item)
+
 func combat_rows():
 	var pool = book.armor_pool(hero)
 	var item = weapon()
 	var off = book.items.get(hero.equip.get("off",""),{})
-	var shield = ui.item_art(off) if int(off.get("type",0))==14 else null
-	for i in range(2):
+	var shield = int(off.get("type",0))==14
+	for i in range(3 if dual_wielding() else 2):
+		if i==2: item = off
 		var y = (171 if wide else 55)+i*110
-		var kind = ["Armor","Attack"][i]
-		pic(right,kind+" Icon",124,y-45,90,90)
+		var kind = ["Armor","Attack","Off-hand attack"][i]
+		pic(right,"Armor Icon" if i==0 else "Attack Icon",124,y-45,90,90)
 		var parts = pool.parts if i==0 else []
-		if i==1:
+		if i>0:
 			var dice = book.item_dice(item,hero)
 			for n in range(dice.y): parts.append([dice.x,item.get("quality",1)])
 		var flat = pool.flat if i==0 else 0
-		var gap = 32 if i==0 and parts.size()<=4 else 0
-		var available = (254.0 if shield else 350.0) if i==0 else 88.0
+		var gap = 24 if i==0 and parts.size()<=3 and not flat else 0
+		var available = (282.0 if shield else 350.0) if i==0 else 88.0
 		if flat: available -= 92
 		var step = minf(79,(available-gap*maxi(0,parts.size()-1))/maxi(1,parts.size()))
 		var x = 229.0
@@ -936,25 +968,25 @@ func combat_rows():
 			var amount = str(flat) if parts.is_empty() else ("+ " if flat>0 else "− ")+str(absi(flat))
 			label(right,amount,x,y-38,92,76,45,GOLD).name = "ArmorFlat"
 		if i==0 and shield:
-			var shield_art = pic(right,shield,485,y-48,90,96)
-			shield_art.name = "ShieldIllustration"
-			ui.style_item_art(shield_art,off)
-		if i==1 and item.has("icon"):
-			var illustration = ui.item_art(item)
-			if illustration:
-				var weapon_art = pic(right,illustration,317,y-52,254,104)
-				weapon_art.name = "WeaponIllustration"
-				ui.style_item_art(weapon_art,item)
+			var center = maxf(463,x+(92 if flat else 0)+54)
+			var texture = ui.item_art(off)
+			if texture:
+				var shield_art = pic(right,texture,center-49,y-50,98,100)
+				shield_art.name = "ShieldIllustration"
+				ui.style_item_art(shield_art,off)
 			else:
-				socket(right,323,y-41,82,ui.icon_path(item.icon))
+				socket(right,center-41,y-41,82,ui.icon_path(off.icon))
+		if i>0 and item.has("icon"):
+			attack_art(item,y,i==2)
 		var last = totals.get(kind,[])
 		if last and last[0]==hero.identity and last[1]>Time.get_ticks_msec():
-			var count = label(right,last[2],579,y-40,116,80,56,Color.SKY_BLUE if i==0 else GOLD)
+			var count = label(right,last[2],614,y-40,99,80,50,Color.SKY_BLUE if i==0 else GOLD)
 			count.create_tween().tween_property(count,"modulate:a",0,.25).set_delay((last[1]-Time.get_ticks_msec())*.001)
-		bind_gesture(button(right,kind,120,y-48,577,96,Callable()),ui.run_dice_action.bind(guard if i==0 else strike),explain.bind(kind))
+		bind_gesture(button(right,kind,120,y-48,577,96,Callable()),ui.run_dice_action.bind(guard if i==0 else strike.bind(i==2)),explain.bind(kind))
 
-func strike():
-	var item = weapon()
+func strike(secondary=false):
+	if secondary and not dual_wielding(): return
+	var item = book.items[hero.equip.off] if secondary else weapon()
 	var gate = book.item_gate(hero,item) if item.has("icon") else ""
 	if gate!="":
 		book.notice = gate
@@ -972,14 +1004,17 @@ func strike():
 		if damage!=r.total: r.detail += " %+d (Spell)" % (damage-r.total)
 		r.total = damage
 	r.icon = "Attack Icon"
-	show_total("Attack","Miss" if r.fumble else r.total)
+	show_total("Off-hand attack" if secondary else "Attack","Miss" if r.fumble else r.total)
 	ui.tabletop.report("%s · %s = %d%s"%[item.name,r.detail,r.total,Kit.finish_spell(book)],r)
 
 func explain(kind):
 	var armor = kind=="Armor"
+	var secondary = kind=="Off-hand attack"
 	var p = overlay(1020 if armor else 570,kind)
 	var worn = []
-	if kind!="Dodge":
+	if secondary or (kind=="Attack" and dual_wielding()):
+		worn.append(book.items[hero.equip.off] if secondary else weapon())
+	elif kind!="Dodge":
 		for slot in Equipment.FLEX_SLOTS+Equipment.WEAPON_SLOTS:
 			var gear = book.items.get(hero.equip.get(slot,""),{})
 			if gear.is_empty() or Equipment.is_weapon(gear)!=(kind=="Attack"): continue
@@ -1006,10 +1041,10 @@ func explain(kind):
 		var pool = book.armor_pool(hero)
 		lines = ["Reduction  ·  "+str(pool.formula),"Keep the best per die. Each ADV adds one roll.","Flat bonuses add directly."]
 		lines.append_array(pool.sources)
-	elif kind=="Attack":
-		var item = weapon()
+	elif kind=="Attack" or secondary:
+		var item = book.items[hero.equip.off] if secondary else weapon()
 		var d = book.item_dice(item,hero)
-		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+book.Equipment.adv_label(item),"Kept 1s miss per die. Each maximum rolls again.","Only abilities and effects add damage bonuses.","Main hand first, then ranged or off hand."]
+		lines = [item.name+"  ·  %dd%d"%[d.y,d.x]+book.Equipment.adv_label(item),"Kept 1s miss per die. Each maximum rolls again.","Only abilities and effects add damage bonuses.","Each hand rolls separately." if dual_wielding() else "Main hand first, then ranged or off hand."]
 	else:
 		var t = ui.tabletop
 		var agi = book.effective_stat(hero,"Agility")

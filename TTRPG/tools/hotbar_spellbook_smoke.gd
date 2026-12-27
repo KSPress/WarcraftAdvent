@@ -192,6 +192,30 @@ func run():
 		hub.bag_input.hide_tooltip_now()
 		await settle()
 	print("Verified ",variants.size()," finishes")
+	for file in DirAccess.get_files_at("res://data"):
+		if not file.begins_with("item-art-") or not file.ends_with(".bin"): continue
+		var art_id = file.trim_prefix("item-art-").trim_suffix(".bin")
+		check(book.items.get(art_id,{}).get("illustration")=="res://data/"+file,"Orphan art "+file)
+	var original_class = hero["class"]
+	hero.equip = {"main":"2131","off":"2092"}
+	for job in book.class_kits:
+		hero["class"] = job
+		check(hub.panes.dual_wielding()==(job in ["Warrior","Death Knight","Hunter","Rogue","Bard"]),job+" attack rows")
+	hero["class"] = original_class
+	hub.go("Party")
+	await settle()
+	check(has_button("Off-hand attack"),"No second attack")
+	var second = hub.surface.find_child("OffhandIllustration",true,false)
+	check(second!=null and second.texture==hub.item_art(book.items["2092"]),"Wrong off hand")
+	await hub.panes.strike(true)
+	check(hub.panes.totals.has("Off-hand attack") and book.items["2092"].name in book.roll_log.front().text,"Off-hand damage")
+	hero.equip = {"main":"2131","ranged":"2504"}
+	check(not hub.panes.dual_wielding(),"Separate ranged slot triggered an attack")
+	hero.equip = {"main":"2131","off":"1166"}
+	hub.go("Party")
+	await settle()
+	check(not has_button("Off-hand attack"),"Shield triggered an attack")
+	check(hub.surface.find_child("ShieldIllustration",true,false).position.y<hub.surface.find_child("WeaponIllustration",true,false).position.y,"Shield row")
 	for id in ["4496","828","2410","6182","7507","7508","5323","30857","15807","15808","2509","3041","24136","6078","2215","1166","876","3817","11287","5071","3661","4938","9513","9603","35","5393","25","36","2092","2131","2361","2490","2504","6176","12282","17076","18608","wa-crude-dagger","727","1817","766","5595","2195","2218","1383","8180","2446","7958"]:
 		var model = hub.item_art(book.items[id])
 		check(model!=null,id)
