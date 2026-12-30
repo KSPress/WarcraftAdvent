@@ -126,6 +126,7 @@ var surface: Control
 var scroll: ScrollContainer
 var toast: Label
 var audio: AudioStreamPlayer
+var sound_effects = preload("res://scripts/game_sound_effects.gd").new()
 var voice_request: HTTPRequest
 var dice_tray: Control
 var dice_input: Node
@@ -175,6 +176,11 @@ func _ready() -> void:
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	audio.finished.connect(_audio_finished)
+	sound_effects.name = "GameSoundEffects"
+	add_child(sound_effects)
+	sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
+	sound_effects.register_buttons(self)
+	book.gameplay_effect.connect(sound_effects.gameplay_effect)
 	if OS.has_feature("hosted_preview"):
 		voice_request = HTTPRequest.new()
 		voice_request.timeout = 15
@@ -260,6 +266,8 @@ func _resize() -> void:
 		_build.call_deferred()
 
 func refresh(keep_scroll: bool = false) -> void:
+	if is_instance_valid(sound_effects) and sound_effects.is_inside_tree():
+		sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
 	if layout_pending:
 		return
 	layout_pending = true
@@ -539,6 +547,22 @@ func general_settings(parent: VBoxContainer) -> void:
 	var toggles := flow(panel)
 	action(toggles, "Account & online party", go.bind("Online"))
 	action(toggles, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
+	action(toggles,"Sound effects: %s"%("On" if book.effects_enabled else "Off"),toggle_effects)
+	var volume_row := row(panel,6)
+	var volume_label := text(volume_row,"Effects volume: %d%%"%roundi(book.effects_volume*100.0),15,SOFT)
+	var slider := HSlider.new()
+	slider.name = "EffectsVolume"
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = book.effects_volume*100.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	volume_row.add_child(slider)
+	slider.value_changed.connect(func(value: float):
+		book.effects_volume = value/100.0
+		volume_label.text = "Effects volume: %d%%"%roundi(value)
+		sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
+		book.save())
 	action(toggles, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
 	var updates := wood(parent)
 	heading(updates, "App updates", "Installed version %s" % ProjectSettings.get_setting("application/config/version"))
@@ -773,6 +797,12 @@ func toggle_audio() -> void:
 	if not book.audio_enabled:
 		audio.stop()
 		playing = ""
+	book.save()
+	refresh(true)
+
+func toggle_effects() -> void:
+	book.effects_enabled = not book.effects_enabled
+	sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
 	book.save()
 	refresh(true)
 
@@ -1308,6 +1338,7 @@ func creation_step(destination: int) -> void:
 	refresh()
 
 func choose_faction(faction: String) -> void:
+	if faction in ["Alliance","Horde"]: sound_effects.play_effect(faction.to_lower())
 	if draft_faction != faction:
 		draft_race = []
 		draft_zone = ""
@@ -1322,6 +1353,8 @@ func choose_race(race: Array) -> void:
 			draft_kit = 0
 			reset_draft_origin()
 	draft_race = race
+	if draft_gender=="male" and race[0] in ["Human","Orc"]:
+		sound_effects.play_effect(race[0].to_lower())
 	creation_step(2)
 
 func choose_class(job: Array) -> void:
@@ -1341,6 +1374,7 @@ func remaining_points() -> int:
 
 func adjust_stat(stat: String, delta: int) -> void:
 	scores[stat] += delta
+	if delta>0: sound_effects.play_effect("stat")
 	refresh(true)
 
 func creation_stats(parent: VBoxContainer) -> void:
