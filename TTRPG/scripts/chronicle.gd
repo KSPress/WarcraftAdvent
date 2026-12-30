@@ -258,6 +258,8 @@ var met := {}
 var journal := {}
 var table_mode := true
 var audio_enabled := true
+var effects_enabled := true
+var effects_volume := 0.75
 var notes := ""
 var notice := ""
 var rules := Rules.new()
@@ -272,6 +274,7 @@ var roll_log: Array = []
 # Session only. Never serialize undo records into a character or cloud save.
 var action_history := {}
 signal history_changed
+signal gameplay_effect(kind: String)
 var encounter := {}
 var save_path := SAVE
 var cloud_revision := 0
@@ -525,7 +528,7 @@ func snapshot() -> Dictionary:
 	return {
 		"party": party, "active": active, "location": location, "visited": visited, "marked_regions": marked_regions,
 		"met": met, "journal": journal, "table_mode": table_mode,
-		"audio": audio_enabled, "notes": notes, "item_overrides": item_overrides,
+		"audio": audio_enabled, "effects_enabled":effects_enabled, "effects_volume":effects_volume, "notes": notes, "item_overrides": item_overrides,
 		"imported_items": imported_items, "vehicles": archived_vehicles, "retired_opponents": retired_opponents,
 		"roll_log": roll_log
 	}
@@ -599,6 +602,8 @@ func apply_snapshot(stored: Dictionary) -> void:
 	journal = stored.get("journal", {})
 	table_mode = stored.get("table_mode", true)
 	audio_enabled = stored.get("audio", true)
+	effects_enabled = stored.get("effects_enabled",true)
+	effects_volume = clampf(float(stored.get("effects_volume",0.75)),0.0,1.0)
 	notes = stored.get("notes", "")
 	item_overrides = stored.get("item_overrides", {})
 	imported_items = stored.get("imported_items", {})
@@ -2050,9 +2055,18 @@ func remember_changes() -> void:
 		var known := action_history.has(id) and is_same(action_history[id].actor,member)
 		actions_for(member)
 		var history: Dictionary = action_history[id]
-		var edits := undo_fields(history.previous,member)
+		var previous: Dictionary = history.previous
+		var edits := undo_fields(previous,member)
 		history.previous = member.duplicate(true)
 		if not known or restoring_step: continue
+		if previous.has("hp") and member.has("hp") and int(member.hp)<int(previous.hp):
+			gameplay_effect.emit("damage")
+		var previous_stats: Dictionary = previous.get("stats",{})
+		var current_stats: Dictionary = member.get("stats",{})
+		for stat in current_stats:
+			if previous_stats.has(stat) and int(current_stats[stat])>int(previous_stats[stat]):
+				gameplay_effect.emit("stat")
+				break
 		if edits or (rolled and current.get("owner","")==id) or (step.world and is_same(member,hero())):
 			step.actors.append(id)
 			step.fields[id] = edits
