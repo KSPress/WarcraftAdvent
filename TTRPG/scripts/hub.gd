@@ -3169,8 +3169,9 @@ func change_reference(delta: int, count: int) -> void:
 	reference_page = posmod(reference_page + delta, count)
 	refresh(true)
 
-func choose_reference(member: Dictionary, from_frame: bool = false) -> void:
+func choose_reference(member: Dictionary, from_frame: bool = false, replace_photo: bool = false) -> void:
 	var generation := draft_generation
+	var replace_index := int(member.get("portrait_page",0))
 	reference_picker.pick(self, func(bytes: PackedByteArray, error: String) -> void:
 		if member.is_empty() and (stage < 0 or draft_generation != generation):
 			return
@@ -3180,17 +3181,22 @@ func choose_reference(member: Dictionary, from_frame: bool = false) -> void:
 		if not error.is_empty():
 			show_reference_error(error)
 			return
-		if references.size() >= CharacterReference.LIMIT and not from_frame:
+		if replace_photo and (member.is_empty() or replace_index < 0 or replace_index >= references.size()):
+			return
+		if references.size() >= CharacterReference.LIMIT and not replace_photo:
 			return
 		var encoded := CharacterReference.encode(bytes)
 		if encoded.is_empty():
 			show_reference_error("Choose a readable PNG, JPG, or WebP image.")
 			return
-		if references.size() >= CharacterReference.LIMIT:
-			show_reference_error("Remove a reference in character details to make room for another.")
-			return
-		references.append(encoded)
-		reference_page = references.size() - 1
+		if replace_photo:
+			references[replace_index] = encoded
+			reference_page = replace_index
+			for key in ["portrait_focus","portrait_magnification"]:
+				member.get(key,{}).erase(str(replace_index))
+		else:
+			references.append(encoded)
+			reference_page = references.size() - 1
 		if from_frame: member.portrait_page = reference_page
 		show_race_examples = false
 		if not member.is_empty():
@@ -3273,10 +3279,7 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	var glyphs := {"main": "inv_sword_04", "off": "inv_shield_04", "ranged": "inv_weapon_bow_07"}
 	var art_path := icon_path(item.get("icon", "") if not item.is_empty() else glyphs.get(slot, "inv_misc_gem_01"))
 	var tile_icon := picture(art_box, art_path, Vector2(0, 46 if middle else 35))
-	var model := item_art(item)
-	if model:
-		tile_icon.texture = model
-		style_item_art(tile_icon,item)
+	tile_icon.name = "EquipmentIcon"
 	if item.is_empty():
 		tile_icon.modulate = Color("#907354")
 	var title := text(art_box, caption, 12 if middle else 10, GOLD)
