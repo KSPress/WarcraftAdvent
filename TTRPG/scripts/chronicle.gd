@@ -667,9 +667,11 @@ func load_class_origins() -> void:
 				found = "origin_" + key
 				var detail: String = entry.get("description", "")
 				if detail.is_empty(): detail = "Introductory class ability."
-				class_kits[job].Shared.append({"id": found, "name": entry.name,
+				var spell := {"id": found, "name": entry.name,
 					"school": job, "description": detail + " Exact effects are GM-adjudicated until finalized.",
-					"manual_origin": true, "origin_lane": entry.lane})
+					"manual_origin": true, "origin_lane": entry.lane}
+				if not entry.get("client_icon","").is_empty(): spell.client_icon = entry.client_icon
+				class_kits[job].Shared.append(spell)
 			entry.id = found
 
 func add_origin_gear() -> void:
