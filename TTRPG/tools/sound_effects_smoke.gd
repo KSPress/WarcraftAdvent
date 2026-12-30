@@ -41,8 +41,7 @@ func run():
 	verify(played.back()=="button","A dynamically added button plays wood click")
 	await book.create_hero("Audio test","Alliance",book.origins.Alliance[0],book.origins.classes[0],{"Strength":3,"Agility":2,"Intellect":0,"Spirit":0},"9")
 	var hero = book.hero()
-	hero.hp = 7
-	book.save()
+	verify(hero.hp>=5,"Hero has enough HP for damage sequence")
 	played.clear()
 	for i in range(3):
 		hero.hp -= 1
