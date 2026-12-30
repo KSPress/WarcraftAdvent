@@ -291,9 +291,10 @@ func mask(node,code):
 	node.material.shader = shader
 
 func portrait(p,x,y,w,h,editing=false):
-	var guise = Racials.appearance(hero)
+	var guise = {} if editing else Racials.appearance(hero)
 	var refs = guise.get("references",hero.get("references",[]))
-	var tex = ui.texture(ui.portrait_path(guise.get("portrait",hero.portrait),guise.get("gender",hero.gender))) if refs.is_empty() else ui.reference_picker.preview(str(refs[clampi(ui.reference_page,0,refs.size()-1)]))
+	var active_page = clampi(int(hero.get("portrait_page",0)),0,maxi(0,refs.size()-1))
+	var tex = ui.texture(ui.portrait_path(guise.get("portrait",hero.portrait),guise.get("gender",hero.gender))) if refs.is_empty() else ui.reference_picker.preview(str(refs[active_page]))
 	var photo = pic(p,tex,x+w*.5-(h+25)*.265,y,(h+25)*.53,(h+25)*.872)
 	photo.stretch_mode = TextureRect.STRETCH_SCALE
 	var shader = Shader.new()
@@ -311,13 +312,15 @@ func portrait(p,x,y,w,h,editing=false):
 		photo.material.set_shader_parameter("zoom",Vector2(minf(ratio,1),minf(1.0/ratio,1)))
 	else: photo.material.set_shader_parameter("zoom",Vector2.ONE)
 	pic(p,"Character Pane Arch Frame",x-24,y-14,w+48,h+25)
-	var saved = hero.get("portrait_focus",{}).get(str(ui.reference_page),[.5,.5])
+	var saved = hero.get("portrait_focus",{}).get(str(active_page),[.5,.5])
 	photo.material.set_shader_parameter("focus_point",Vector2(saved[0],saved[1]))
 	if not editing:
-		var scale = hero.get("portrait_magnification",{}).get(str(ui.reference_page),1.0)
+		var scale = hero.get("portrait_magnification",{}).get(str(active_page),1.0)
 		photo.material.set_shader_parameter("zoom",photo.material.get_shader_parameter("zoom")/scale)
 	if editing: return photo
-	bind_gesture(button(p,"Character profile · Hold to edit portrait",x,y,w,h,Callable()),profile,portrait_editor)
+	var portrait_button = button(p,"Change character portrait · Hold for profile",x,y,w,h,Callable())
+	portrait_button.name = "ChangeCharacterPortrait"
+	bind_gesture(portrait_button,portrait_editor,profile)
 
 
 func character():
@@ -423,11 +426,8 @@ func inventory():
 		var item = book.items.get(hero.equip.get(slot,""),{})
 		var x = positions[i][0]
 		var y = positions[i][1]
-		var model = ui.item_art(item)
-		var cell = socket(left,x+2,y,94,model if model else (ui.icon_path(item.icon) if item else ""),7)
-		if model:
-			cell.name = "EquippedModel"+slot
-			ui.style_item_art(cell.get_node("SlotArt"),item)
+		var cell = socket(left,x+2,y,94,ui.icon_path(item.get("icon","")) if item else "",7)
+		cell.name = "EquippedIcon"+slot
 		if item.is_empty(): label(left,["I","II","III","IV","V","Main","Off","Ranged"][i],x+6,y,86,92,45 if i<5 else 23,Color("#e5d8c8"))
 		var target = button(left,item.get("name",slot),x,y,98,93,open_slot.bind(slot))
 		target.name = "Equipment"+slot
@@ -440,11 +440,8 @@ func inventory():
 	for i in range(5):
 		var y = 64+i*73
 		var worn = {} if i==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[i-1],""),{})
-		var pouch = ui.item_art(worn)
-		var img = socket(right,76,y,70,pouch if pouch else "res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")))
-		if pouch:
-			img.name = "EquippedModel"+Equipment.BAG_SLOTS[i-1]
-			ui.style_item_art(img.get_node("SlotArt"),worn)
+		var img = socket(right,76,y,70,"res://assets/backpack.png" if i==0 else ui.icon_path(worn.get("icon","inv_misc_bag_07")))
+		if i>0: img.name = "EquippedIcon"+Equipment.BAG_SLOTS[i-1]
 		if i!=bag: img.modulate = Color("#927f71")
 		var b = button(right,worn.get("name","Backpack" if i==0 else "Bag "+str(i)),68,y,83,70,ui.select_bag_container.bind(i))
 		b.name = "BagTab"+str(i)
@@ -1543,7 +1540,10 @@ func others():
 
 
 func portrait_editor():
-	var p = overlay(1020,"Portrait")
+	var refs: Array = hero.get("references",[])
+	ui.reference_page = clampi(int(hero.get("portrait_page",0)),0,maxi(0,refs.size()-1))
+	var p = overlay(1120,"Change portrait")
+	p.name = "PortraitEditor"
 	var photo = portrait(p,148,110,424,611,true)
 	var drag = button(p,"Drag to center",129,110,462,620,Callable())
 	drag.set_meta("own_pointer_drag",true)
@@ -1573,10 +1573,19 @@ func portrait_editor():
 	tab(p,"+",494,791,111,72,func():
 		state.scale = minf(3,state.scale+.25)
 		update.call())
-	tab(p,"Upload",64,891,282,80,func():
+	if refs.size()>1:
+		tab(p,"‹",38,385,76,76,select_portrait.bind(-1))
+		tab(p,"›",606,385,76,76,select_portrait.bind(1))
+		label(p,"%d / %d"%[ui.reference_page+1,refs.size()],220,676,280,42,28,GOLD)
+	var upload = tab(p,"Upload photo",34,891,208,80,func():
 		dismiss()
 		ui.choose_reference(hero,true))
-	tab(p,"Save",371,891,282,80,func():
+	upload.disabled = refs.size()>=ui.CharacterReference.LIMIT
+	var replace = tab(p,"Replace photo",254,891,208,80,func():
+		dismiss()
+		ui.choose_reference(hero,true,true))
+	replace.disabled = refs.is_empty()
+	tab(p,"Save",474,891,212,80,func():
 		if not hero.has("portrait_focus"): hero.portrait_focus = {}
 		if not hero.has("portrait_magnification"): hero.portrait_magnification = {}
 		hero.portrait_focus[page_id] = [state.focus.x,state.focus.y]
@@ -1584,7 +1593,17 @@ func portrait_editor():
 		book.save()
 		dismiss()
 		ui.refresh(),true)
+	tab(p,"Character profile",170,990,380,72,profile)
 
+func select_portrait(delta):
+	var refs: Array = hero.get("references",[])
+	if refs.size()<2: return
+	hero.portrait_page = posmod(int(hero.get("portrait_page",0))+delta,refs.size())
+	ui.reference_page = hero.portrait_page
+	book.save()
+	dismiss()
+	ui.refresh()
+	portrait_editor.call_deferred()
 
 func start_prep():
 	hero.preparing = true
@@ -1701,7 +1720,9 @@ func roll_save():
 
 func profile():
 	if ui.tab!="Party":
+		dismiss()
 		ui.go("Party")
+		profile.call_deferred()
 		return
 	var p = overlay(670,hero.name)
 	var t = ui.tabletop
