@@ -278,6 +278,7 @@ signal gameplay_effect(kind: String)
 var encounter := {}
 var save_path := SAVE
 var cloud_revision := 0
+var trade_version := 0
 var cloud_dirty := false
 
 static func load_json(path: String) -> Dictionary:
@@ -526,7 +527,7 @@ func zone_data(id: String) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	return {
-		"party": party, "active": active, "location": location, "visited": visited, "marked_regions": marked_regions,
+		"party": party, "active": active, "trade_version": trade_version, "location": location, "visited": visited, "marked_regions": marked_regions,
 		"met": met, "journal": journal, "table_mode": table_mode,
 		"audio": audio_enabled, "effects_enabled":effects_enabled, "effects_volume":effects_volume, "notes": notes, "item_overrides": item_overrides,
 		"imported_items": imported_items, "vehicles": archived_vehicles, "retired_opponents": retired_opponents,
@@ -593,6 +594,7 @@ func apply_snapshot(stored: Dictionary) -> void:
 			items[id] = normalize_item(seed_items[id])
 		elif not str(id).is_valid_int() and id != "fr-claws":
 			items.erase(id)
+	trade_version = maxi(0,int(stored.get("trade_version",0)))
 	party = stored.get("party", [])
 	active = clampi(stored.get("active", 0), 0, maxi(0, party.size() - 1))
 	location = stored.get("location", "9")
