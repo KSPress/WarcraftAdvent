@@ -118,9 +118,9 @@ func run() -> void:
 	await settle()
 	root.size = Vector2i(412, 844)
 	await settle()
-	var picker = hub.find_child("StarterGear", true, false)
-	verify(picker != null and picker.item_count == 2 and hub.find_child("CharacterBackstory", true, false) != null,
-		"Portrait creation must offer two kits and a backstory field")
+	var picker = hub.find_child("ClassOrigin", true, false)
+	verify(picker != null and picker.item_count == 4 and hub.find_child("CharacterBackstory", true, false) != null,
+		"Portrait creation must offer three class origins, Custom, and a backstory field")
 	picker.select(1)
 	picker.item_selected.emit(1)
 	var image := Image.create_empty(120, 160, false, Image.FORMAT_RGB8)
@@ -137,8 +137,8 @@ func run() -> void:
 		and book.character_zone(first) == "363", "A created character must keep their backstory, photo, and starting zone")
 	verify(first.racial_skill == "Athletics" and book.effective_stat(first, "Athletics") == book.effective_stat(first, "Strength") and hub.tabletop.proficient(first, "Athletics"),
 		"Ancestry training grants proficiency without adding a point")
-	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
-		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
+	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "1194")
+		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Gladiator origin equipment should be granted")
 	(await book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],
 		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519"))
 	book.add_companion("Wolf", "Beast", first.identity)
