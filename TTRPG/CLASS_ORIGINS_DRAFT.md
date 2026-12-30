@@ -10,5 +10,7 @@ Weapon-package variants use existing catalog items or mundane starter placeholde
 
 - Python data check passes: eleven classes, 33 predefined origins, 66 class-specific abilities, 165 custom pairs, 40 equipment package variants. All existing item identifiers checked against local catalog.
 - Run `python3 tools/test_class_origins.py /path/to/full/data/items.json` for static catalog validation.
-- Pending Godot execution: `godot --headless --path . --script res://tools/test_class_origins.gd` against the complete private catalog. Check portrait and landscape Departure screens, all preset and Custom pathways, invalid duplicates, save/reload, trainer and spellbook views, existing characters, and equipment compatibility.
+- Godot 4.7.2 headless data validation passed against the complete local catalog: 205 resolved origin selections, zero failures (`godot --headless --path . --script res://tools/test_class_origins.gd`).
+- Godot headless UI smoke test passed with zero failures (`godot --headless --path . --script res://tools/class_origin_ui_smoke.gd`, with an empty isolated user data directory). It checks Warrior preset/Custom controls, duplicate prevention, name validation, package choice, landscape-to-portrait state persistence, character creation, granted gear, two learned/prepared abilities, save/reload, and four spellbook tabs.
+- Pixel-level visual review, interactive checks for all classes, trainer regression checks and broad existing-character compatibility checks remain pending.
 - Windows, signed Android and browser exports are pending. No version bump, release publication, live browser deployment or change to an existing save has been made.
