@@ -1,0 +1,903 @@
+{
+  "Warrior": {
+    "abilities": [
+      {
+        "name": "Charge",
+        "lane": "Arms",
+        "description": ""
+      },
+      {
+        "name": "Sunder Armor",
+        "lane": "Protection",
+        "description": "Reduce an enemy's defenses."
+      },
+      {
+        "name": "Taunt",
+        "lane": "Protection",
+        "description": "Draw an enemy's attention."
+      },
+      {
+        "name": "Heroic Strike",
+        "lane": "Arms",
+        "description": ""
+      },
+      {
+        "name": "Victory Rush",
+        "lane": "Fury",
+        "description": ""
+      },
+      {
+        "name": "Battle Shout",
+        "lane": "Fury",
+        "description": ""
+      }
+    ],
+    "origins": [
+      {
+        "name": "Vanguard",
+        "abilities": [
+          "Charge",
+          "Sunder Armor"
+        ],
+        "gear": "One-handed sword and shield",
+        "description": "Veteran soldier, defensive line-breaker",
+        "packages": [
+          [
+            "25",
+            "2362"
+          ]
+        ]
+      },
+      {
+        "name": "Gladiator",
+        "abilities": [
+          "Taunt",
+          "Heroic Strike"
+        ],
+        "gear": "Two-handed sword or two-handed axe; faction/background can inform choice",
+        "description": "Arena combatant, heavy weapon fighter",
+        "packages": [
+          [
+            "1194"
+          ],
+          [
+            "1386"
+          ]
+        ]
+      },
+      {
+        "name": "Bruiser",
+        "abilities": [
+          "Victory Rush",
+          "Battle Shout"
+        ],
+        "gear": "Two one-handed weapons; e.g. sword + cudgel, alternatively sword + dagger",
+        "description": "Rough brawler, dual-wielding momentum fighter",
+        "packages": [
+          [
+            "2131",
+            "2130"
+          ],
+          [
+            "2131",
+            "2092"
+          ]
+        ]
+      }
+    ]
+  },
+  "Paladin": {
+    "abilities": [
+      {
+        "name": "Lay on Hands",
+        "lane": "Holy",
+        "description": ""
+      },
+      {
+        "name": "Crusader Strike",
+        "lane": "Retribution",
+        "description": ""
+      },
+      {
+        "name": "Devotion Aura",
+        "lane": "Guardian",
+        "description": ""
+      },
+      {
+        "name": "Holy Light",
+        "lane": "Holy",
+        "description": "Restore health with holy magic."
+      },
+      {
+        "name": "Judgement",
+        "lane": "Retribution",
+        "description": ""
+      },
+      {
+        "name": "Hammer of Justice",
+        "lane": "Guardian",
+        "description": ""
+      }
+    ],
+    "origins": [
+      {
+        "name": "Inquisitor",
+        "abilities": [
+          "Lay on Hands",
+          "Crusader Strike"
+        ],
+        "gear": "Two-handed weapon",
+        "description": "Heavy-weapon holy combatant",
+        "packages": [
+          [
+            "1194"
+          ],
+          [
+            "2361"
+          ],
+          [
+            "1386"
+          ]
+        ]
+      },
+      {
+        "name": "Squire",
+        "abilities": [
+          "Devotion Aura",
+          "Holy Light"
+        ],
+        "gear": "One-handed sword + off-hand tome",
+        "description": "Protective healer/support",
+        "packages": [
+          [
+            "25",
+            "wa-origin-holy-tome"
+          ]
+        ]
+      },
+      {
+        "name": "Templar",
+        "abilities": [
+          "Judgement",
+          "Hammer of Justice"
+        ],
+        "gear": "One-handed weapon + shield",
+        "description": "Holy warrior and controller",
+        "packages": [
+          [
+            "36",
+            "2362"
+          ],
+          [
+            "25",
+            "2362"
+          ]
+        ]
+      }
+    ]
+  },
+  "Hunter": {
+    "abilities": [
+      {
+        "name": "Eagle Eye",
+        "lane": "Beast Mastery",
+        "description": "Observe distant terrain."
+      },
+      {
+        "name": "Hunter's Mark",
+        "lane": "Marksmanship",
+        "description": "Mark a quarry for tracking."
+      },
+      {
+        "name": "Serpent Sting",
+        "lane": "Marksmanship",
+        "description": "Selected"
+      },
+      {
+        "name": "Freezing Trap",
+        "lane": "Survival",
+        "description": "Locked"
+      },
+      {
+        "name": "Raptor Strike",
+        "lane": "Survival",
+        "description": "Locked"
+      },
+      {
+        "name": "Scare Beast",
+        "lane": "Beast Mastery",
+        "description": "Frighten a beast."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Scout",
+        "abilities": [
+          "Eagle Eye",
+          "Hunter's Mark"
+        ],
+        "gear": "Bow only",
+        "description": "Reconnaissance and target tracking",
+        "packages": [
+          [
+            "2504"
+          ]
+        ]
+      },
+      {
+        "name": "Archer",
+        "abilities": [
+          "Serpent Sting",
+          "Freezing Trap"
+        ],
+        "gear": "Bow",
+        "description": "Ranged combat and trapping",
+        "packages": [
+          [
+            "2504"
+          ]
+        ]
+      },
+      {
+        "name": "Huntsman",
+        "abilities": [
+          "Raptor Strike",
+          "Scare Beast"
+        ],
+        "gear": "Two-handed spear",
+        "description": "Melee wilderness fighter",
+        "packages": [
+          [
+            "wa-origin-spear"
+          ]
+        ]
+      }
+    ]
+  },
+  "Rogue": {
+    "abilities": [
+      {
+        "name": "Eviscerate",
+        "lane": "Assassination",
+        "description": "Precision attacks, poisons, bleeds; dual daggers"
+      },
+      {
+        "name": "Slice and Dice",
+        "lane": "Assassination",
+        "description": "A rapid sequence of weapon strikes."
+      },
+      {
+        "name": "Sinister Strike",
+        "lane": "Outlaw",
+        "description": "Swashbuckling and gambling; two one-handed weapons"
+      },
+      {
+        "name": "Evasion",
+        "lane": "Outlaw",
+        "description": "Evade incoming attacks."
+      },
+      {
+        "name": "Pick Pocket",
+        "lane": "Subtlety",
+        "description": "Lift an item unnoticed."
+      },
+      {
+        "name": "Sap",
+        "lane": "Subtlety",
+        "description": "Incapacitate a target through stealth."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Assassin",
+        "abilities": [
+          "Eviscerate",
+          "Slice and Dice"
+        ],
+        "gear": "Two daggers",
+        "description": "Precision killer",
+        "packages": [
+          [
+            "2092",
+            "2092"
+          ]
+        ]
+      },
+      {
+        "name": "Swashbuckler",
+        "abilities": [
+          "Sinister Strike",
+          "Evasion"
+        ],
+        "gear": "Two one-handed swords",
+        "description": "Agile weapon fighter",
+        "packages": [
+          [
+            "2131",
+            "2131"
+          ]
+        ]
+      },
+      {
+        "name": "Brigand",
+        "abilities": [
+          "Pick Pocket",
+          "Sap"
+        ],
+        "gear": "One dagger",
+        "description": "Cunning thief and infiltrator",
+        "packages": [
+          [
+            "2092"
+          ]
+        ]
+      }
+    ]
+  },
+  "Priest": {
+    "abilities": [
+      {
+        "name": "Flash Heal",
+        "lane": "Life",
+        "description": "Quick healing."
+      },
+      {
+        "name": "Power Word: Shield",
+        "lane": "Life",
+        "description": "Direct healing and preventative protection"
+      },
+      {
+        "name": "Drain Life",
+        "lane": "Death",
+        "description": "Siphon vitality from an enemy."
+      },
+      {
+        "name": "Speak with Dead",
+        "lane": "Death",
+        "description": "Seek limited information from the dead."
+      },
+      {
+        "name": "Shadow Word: Pain",
+        "lane": "Void",
+        "description": "Lingering psychic damage and a concentrated mental attack"
+      },
+      {
+        "name": "Mind Blast",
+        "lane": "Void",
+        "description": "A focused mental attack."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Cleric",
+        "abilities": [
+          "Flash Heal",
+          "Power Word: Shield"
+        ],
+        "gear": "One-handed mace + off-hand holy tome",
+        "description": "Healer and protector",
+        "packages": [
+          [
+            "36",
+            "wa-origin-holy-tome"
+          ]
+        ]
+      },
+      {
+        "name": "Gravekeeper",
+        "abilities": [
+          "Drain Life",
+          "Speak with Dead"
+        ],
+        "gear": "Two-handed ritual staff",
+        "description": "Student of mortality and spiritual rites",
+        "packages": [
+          [
+            "35"
+          ]
+        ]
+      },
+      {
+        "name": "Seer",
+        "abilities": [
+          "Shadow Word: Pain",
+          "Mind Blast"
+        ],
+        "gear": "Wand",
+        "description": "Practitioner of psychic and Void magic",
+        "packages": [
+          [
+            "5235"
+          ]
+        ]
+      }
+    ]
+  },
+  "Mage": {
+    "abilities": [
+      {
+        "name": "Arcane Intellect",
+        "lane": "Arcane",
+        "description": ""
+      },
+      {
+        "name": "Fireball",
+        "lane": "Fire",
+        "description": ""
+      },
+      {
+        "name": "Fire Blast",
+        "lane": "Fire",
+        "description": ""
+      },
+      {
+        "name": "Frostbolt",
+        "lane": "Frost",
+        "description": ""
+      },
+      {
+        "name": "Polymorph",
+        "lane": "Arcane",
+        "description": ""
+      },
+      {
+        "name": "Frost Armor",
+        "lane": "Frost",
+        "description": ""
+      }
+    ],
+    "origins": [
+      {
+        "name": "Apprentice",
+        "abilities": [
+          "Arcane Intellect",
+          "Fireball"
+        ],
+        "gear": "Basic magical staff",
+        "description": "Traditional student",
+        "packages": [
+          [
+            "35"
+          ]
+        ]
+      },
+      {
+        "name": "Elementalist",
+        "abilities": [
+          "Fire Blast",
+          "Frostbolt"
+        ],
+        "gear": "Basic fire wand",
+        "description": "Elemental caster",
+        "packages": [
+          [
+            "wa-origin-fire-wand"
+          ]
+        ]
+      },
+      {
+        "name": "Enchanter",
+        "abilities": [
+          "Polymorph",
+          "Frost Armor"
+        ],
+        "gear": "One-handed dagger + off-hand spellbook",
+        "description": "Magical manipulation and defense",
+        "packages": [
+          [
+            "2092",
+            "wa-origin-spellbook"
+          ]
+        ]
+      }
+    ]
+  },
+  "Druid": {
+    "abilities": [
+      {
+        "name": "Wrath",
+        "lane": "Balance",
+        "description": "Celestial and nature-based ranged magic"
+      },
+      {
+        "name": "Moonfire",
+        "lane": "Balance",
+        "description": "Celestial and nature-based ranged magic"
+      },
+      {
+        "name": "Claw",
+        "lane": "Feral",
+        "description": "Attack in animal form."
+      },
+      {
+        "name": "Demoralizing Roar",
+        "lane": "Feral",
+        "description": "Intimidate nearby enemies."
+      },
+      {
+        "name": "Healing Touch",
+        "lane": "Restoration",
+        "description": "Healing and defensive support"
+      },
+      {
+        "name": "Thorns",
+        "lane": "Restoration",
+        "description": "Healing and defensive support"
+      }
+    ],
+    "origins": [
+      {
+        "name": "Astralist",
+        "abilities": [
+          "Wrath",
+          "Moonfire"
+        ],
+        "gear": "Two-handed staff",
+        "description": "Celestial practitioner",
+        "packages": [
+          [
+            "35"
+          ]
+        ]
+      },
+      {
+        "name": "Wildling",
+        "abilities": [
+          "Claw",
+          "Demoralizing Roar"
+        ],
+        "gear": "Two-handed wooden mace",
+        "description": "Animal instincts and close combat",
+        "packages": [
+          [
+            "2480"
+          ]
+        ]
+      },
+      {
+        "name": "Grovekeeper",
+        "abilities": [
+          "Healing Touch",
+          "Thorns"
+        ],
+        "gear": "One-handed mace + off-hand nature idol",
+        "description": "Protective healer",
+        "packages": [
+          [
+            "36",
+            "wa-origin-idol"
+          ]
+        ]
+      }
+    ]
+  },
+  "Primalist": {
+    "abilities": [
+      {
+        "name": "Lightning Bolt",
+        "lane": "Sky",
+        "description": "Ranged lightning and wind-empowered martial combat"
+      },
+      {
+        "name": "Windfury Weapon",
+        "lane": "Sky",
+        "description": "Imbue a weapon with wind."
+      },
+      {
+        "name": "Flame Shock",
+        "lane": "Land",
+        "description": "Lingering fire damage and earth-imbued weapon attacks"
+      },
+      {
+        "name": "Rockbiter Weapon",
+        "lane": "Land",
+        "description": "Imbue a weapon with earth."
+      },
+      {
+        "name": "Healing Wave",
+        "lane": "Sea",
+        "description": "Direct healing and positional group support"
+      },
+      {
+        "name": "Healing Stream Totem",
+        "lane": "Sea",
+        "description": "A totem providing positional group healing."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Stormcaller",
+        "abilities": [
+          "Lightning Bolt",
+          "Windfury Weapon"
+        ],
+        "gear": "Two-handed staff",
+        "description": "Wind and lightning practitioner",
+        "packages": [
+          [
+            "35"
+          ]
+        ]
+      },
+      {
+        "name": "Earthshaper",
+        "abilities": [
+          "Flame Shock",
+          "Rockbiter Weapon"
+        ],
+        "gear": "Two one-handed axes or maces",
+        "description": "Earth- and fire-imbued martial caster",
+        "packages": [
+          [
+            "2134",
+            "2134"
+          ],
+          [
+            "2130",
+            "2130"
+          ]
+        ]
+      },
+      {
+        "name": "Tidesage",
+        "abilities": [
+          "Healing Wave",
+          "Healing Stream Totem"
+        ],
+        "gear": "One-handed mace + shield",
+        "description": "Water-themed healer and group support",
+        "packages": [
+          [
+            "36",
+            "2362"
+          ]
+        ]
+      }
+    ]
+  },
+  "Death Knight": {
+    "abilities": [
+      {
+        "name": "Death Strike",
+        "lane": "Blood",
+        "description": "A self-healing weapon attack."
+      },
+      {
+        "name": "Dark Command",
+        "lane": "Blood",
+        "description": "Draw an enemy's attention."
+      },
+      {
+        "name": "Icy Touch",
+        "lane": "Frost",
+        "description": "Cold damage and movement control"
+      },
+      {
+        "name": "Chains of Ice",
+        "lane": "Frost",
+        "description": "Restrict movement with ice."
+      },
+      {
+        "name": "Plague Strike",
+        "lane": "Plague",
+        "description": "Disease-inflicting melee attack and persistent area damage"
+      },
+      {
+        "name": "Death and Decay",
+        "lane": "Plague",
+        "description": "Create an area of lingering decay."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Dreadguard",
+        "abilities": [
+          "Death Strike",
+          "Dark Command"
+        ],
+        "gear": "Two-handed sword",
+        "description": "Self-sustaining front-line defender",
+        "packages": [
+          [
+            "1194"
+          ]
+        ]
+      },
+      {
+        "name": "Runeblade",
+        "abilities": [
+          "Icy Touch",
+          "Chains of Ice"
+        ],
+        "gear": "Two one-handed swords or axes",
+        "description": "Cold-infused martial skirmisher",
+        "packages": [
+          [
+            "2131",
+            "2131"
+          ],
+          [
+            "2134",
+            "2134"
+          ]
+        ]
+      },
+      {
+        "name": "Blightbringer",
+        "abilities": [
+          "Plague Strike",
+          "Death and Decay"
+        ],
+        "gear": "Two-handed axe",
+        "description": "Disease-bearing heavy weapon combatant",
+        "packages": [
+          [
+            "1386"
+          ]
+        ]
+      }
+    ]
+  },
+  "Bard": {
+    "abilities": [
+      {
+        "name": "Song of War",
+        "lane": "Petal",
+        "description": "Inspire martial allies."
+      },
+      {
+        "name": "Lullaby",
+        "lane": "Petal",
+        "description": "Soothe or incapacitate an enemy."
+      },
+      {
+        "name": "Stepping Strike",
+        "lane": "Thorns",
+        "description": "Mobile weapon strike; weapon attack that sets up a subsequent ability"
+      },
+      {
+        "name": "Resonating Blow",
+        "lane": "Thorns",
+        "description": "Mobile weapon strike; weapon attack that sets up a subsequent ability"
+      },
+      {
+        "name": "Invigorate",
+        "lane": "Leaf",
+        "description": "Gradual healing with movement support; sustained targeted healing"
+      },
+      {
+        "name": "Raise Morale",
+        "lane": "Leaf",
+        "description": "Gradual healing with movement support; sustained targeted healing"
+      }
+    ],
+    "origins": [
+      {
+        "name": "Minstrel",
+        "abilities": [
+          "Song of War",
+          "Lullaby"
+        ],
+        "gear": "One-handed dagger + flute (wind)",
+        "description": "Traveling performer and morale keeper",
+        "packages": [
+          [
+            "2092",
+            "wa-origin-flute"
+          ]
+        ]
+      },
+      {
+        "name": "Duelist",
+        "abilities": [
+          "Stepping Strike",
+          "Resonating Blow"
+        ],
+        "gear": "One-handed sword/rapier + buckler + hand drum",
+        "description": "Agile martial performer",
+        "packages": [
+          [
+            "2131",
+            "2210",
+            "wa-origin-drum"
+          ]
+        ]
+      },
+      {
+        "name": "Cantor",
+        "abilities": [
+          "Invigorate",
+          "Raise Morale"
+        ],
+        "gear": "One-handed mace + lute (strings)",
+        "description": "Restorative singer and companion",
+        "packages": [
+          [
+            "36",
+            "wa-origin-lute"
+          ]
+        ]
+      }
+    ]
+  },
+  "Psion": {
+    "abilities": [
+      {
+        "name": "Phantasmal Challenge",
+        "lane": "Bulwark",
+        "description": "Draw attention through a threatening Image."
+      },
+      {
+        "name": "Decoy",
+        "lane": "Cloak",
+        "description": "Leave an Image while repositioning."
+      },
+      {
+        "name": "Glimmerbolt",
+        "lane": "Mirage",
+        "description": "Launch a focused arcane projectile."
+      },
+      {
+        "name": "Mirror Guard",
+        "lane": "Bulwark",
+        "description": "Project a defensive Image to interfere with an incoming attack."
+      },
+      {
+        "name": "Phase Strike",
+        "lane": "Cloak",
+        "description": "Make an arcane-infused melee attack with short repositioning."
+      },
+      {
+        "name": "Confounding Image",
+        "lane": "Mirage",
+        "description": "Create an Image that disrupts perception."
+      }
+    ],
+    "origins": [
+      {
+        "name": "Spellguard",
+        "abilities": [
+          "Phantasmal Challenge",
+          "Decoy"
+        ],
+        "gear": "One-handed sword + shield",
+        "description": "Arcane defender who manipulates enemy attention",
+        "packages": [
+          [
+            "25",
+            "2362"
+          ]
+        ]
+      },
+      {
+        "name": "Illusionist",
+        "abilities": [
+          "Glimmerbolt",
+          "Mirror Guard"
+        ],
+        "gear": "Two-handed magical staff",
+        "description": "Ranged caster who uses projected defensive Images",
+        "packages": [
+          [
+            "35"
+          ]
+        ]
+      },
+      {
+        "name": "Veilblade",
+        "abilities": [
+          "Phase Strike",
+          "Confounding Image"
+        ],
+        "gear": "One-handed dagger + off-hand arcane focus",
+        "description": "Magical infiltrator who distracts foes and strikes from unexpected positions",
+        "packages": [
+          [
+            "2092",
+            "wa-origin-focus"
+          ]
+        ]
+      }
+    ]
+  }
+}
