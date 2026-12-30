@@ -132,9 +132,11 @@ func selected_member() -> Dictionary:
 	return {} if roster.is_empty() else roster[0]
 
 func choose_member(identity: String) -> void:
+	var member: Dictionary = ui.book.actor_by_id(identity)
+	if member.get("kind", "") != "Hero":
+		return
 	focused = identity
-	ui.reference_page = 0
-	ui.refresh(true)
+	ui.select_hero(ui.book.party.find(member), true)
 
 func entered() -> void:
 	var member := selected_member()
@@ -200,7 +202,7 @@ func roster(parent: VBoxContainer) -> void:
 
 func roster_actions(parent: VBoxContainer) -> void:
 	var panel: VBoxContainer = ui.wood(parent, 6)
-	var buttons: HBoxContainer = ui.row(panel, 8)
+	var buttons: BoxContainer = ui.column(panel, 6) if ui.size.x < 360 else ui.row(panel, 8)
 	var enter: Button = ui.action(buttons, "Enter the World", entered, true)
 	enter.name = "EnterSelectedCharacter"
 	enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL

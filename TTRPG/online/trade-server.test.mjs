@@ -39,7 +39,8 @@ export async function verifyTradeHost(temporaryRoot) {
     assert.equal(a.code,200);assert.equal(b.code,200);
     const character=(name,identity,bag,coin)=>({name,identity,race:"Human",class:"Warrior",kind:"Hero",stats:{},bag,equip:{},hp:10,coin});
     const snapshotA={party:[character("Alice","hero-a",[{id:"potion",qty:4}],5)],active:0,trade_version:0};
-    const snapshotB={party:[character("Bob","hero-b",[],50)],active:0,trade_version:0};
+    const snapshotB={party:[character("Bob","hero-b",[],50),character("Alt","hero-alt",[],25),
+      {...character("Pet","pet",[],0),kind:"Companion"}],active:1,trade_version:0};
     async function save(token,snapshot,revision){return call("/api/chronicle","PUT",{revision,snapshot},token);}
     assert.equal((await save(a.token,snapshotA,0)).revision,1);
     assert.equal((await save(b.token,snapshotB,0)).revision,1);
@@ -47,15 +48,27 @@ export async function verifyTradeHost(temporaryRoot) {
     assert.equal((await call("/api/party/join","POST",{invite:party.party.invite},b.token)).code,200);
     const offerData={recipient:"bobby",fromHero:"hero-a",toHero:"hero-b",item:"potion",qty:2,price:10,revision:1};
     assert.equal((await call("/api/trade","POST",{...offerData,recipient:"outsider"},a.token)).code,403);
+    const roster=(await call("/api/party","GET",undefined,a.token)).party.members.find(m=>m.username==="bobby");
+    assert.deepEqual(roster.characters,[{identity:"hero-b",name:"Bob",class:"Warrior"},{identity:"hero-alt",name:"Alt",class:"Warrior"}]);
+    assert.equal(roster.trade_hero,"hero-alt");
+    for (const toHero of ["pet","missing",undefined]) {
+      assert.equal((await call("/api/trade","POST",{...offerData,toHero},a.token)).code,409);
+    }
     const offer=await call("/api/trade","POST",offerData,a.token);assert.equal(offer.code,200);
     const id=offer.party.trades[0].id;
+    const retry=await call("/api/trade","POST",offerData,a.token);
+    assert.deepEqual(retry.party.trades.map(t=>t.id),[id]);
     const incoming=await call("/api/party","GET",undefined,b.token);assert.equal(incoming.party.trades[0].incoming,true);
     assert.equal((await call("/api/trade/respond","POST",{id,decision:"accept",revision:1},outsider.token)).code,404);
     assert.equal((await call("/api/trade/respond","POST",{id,decision:"accept",revision:1},a.token)).code,403);
-    const accepted=await call("/api/trade/respond","POST",{id,decision:"accept",revision:1},b.token);
-    assert.equal(accepted.code,200);assert.equal(accepted.revision,2);
+    assert.equal((await call("/api/trade/respond","POST",{id,decision:"accept",revision:1},b.token)).code,409);
+    snapshotB.active=0;
+    assert.equal((await save(b.token,snapshotB,1)).revision,2);
+    const accepted=await call("/api/trade/respond","POST",{id,decision:"accept",revision:2},b.token);
+    assert.deepEqual(accepted.snapshot.party[1],snapshotB.party[1]);
+    assert.equal(accepted.code,200);assert.equal(accepted.revision,3);
     assert.equal(accepted.snapshot.party[0].coin,40);assert.equal(accepted.snapshot.party[0].bag[0].qty,2);
-    assert.equal((await call("/api/trade/respond","POST",{id,decision:"accept",revision:2},b.token)).code,409);
+    assert.equal((await call("/api/trade/respond","POST",{id,decision:"accept",revision:3},b.token)).code,409);
     const seller=await call("/api/chronicle","GET",undefined,a.token);
     assert.equal(seller.revision,2);assert.equal(seller.snapshot.party[0].coin,15);assert.equal(seller.snapshot.party[0].bag[0].qty,2);
     assert.equal((await save(a.token,snapshotA,2)).code,409);
@@ -63,7 +76,7 @@ export async function verifyTradeHost(temporaryRoot) {
     const cancelled=await call("/api/trade","POST",{...offerData,revision:2},a.token);
     const cid=cancelled.party.trades.find(t=>t.status==="pending").id;
     assert.equal((await call("/api/trade/respond","POST",{id:cid,decision:"cancel",revision:2},a.token)).code,200);
-    assert.equal((await call("/api/trade/respond","POST",{id:cid,decision:"accept",revision:2},b.token)).code,409);
+    assert.equal((await call("/api/trade/respond","POST",{id:cid,decision:"accept",revision:3},b.token)).code,409);
     console.log("Trade, database, access gate and stale-save handler checks passed.");
   }finally{server.emit("close");await rm(directory,{recursive:true,force:true});}
 }

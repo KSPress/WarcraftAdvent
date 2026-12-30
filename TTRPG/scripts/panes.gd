@@ -20,7 +20,6 @@ var map_expanded := false
 var reopen := Callable()
 var page := 0
 var query := ""
-var trading := false
 var raw := {}
 var cache := {}
 
@@ -30,7 +29,6 @@ func reset():
 	map_expanded = false
 	page = 0
 	query = ""
-	trading = false
 
 func load_art():
 	if raw.is_empty():
@@ -436,7 +434,7 @@ func inventory():
 	var bag = ui.backpack_index
 	var equipped = {} if bag==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[bag-1],""),{})
 	var title_text = "Backpack" if bag==0 else equipped.get("name","Empty bag slot %d"%bag)
-	label(right,"Trade an item" if trading else title_text,133,0,441,55,33).name = "BagName"
+	label(right,title_text,133,0,441,55,33).name = "BagName"
 	for i in range(5):
 		var y = 64+i*73
 		var worn = {} if i==0 else book.items.get(hero.equip.get(Equipment.BAG_SLOTS[i-1],""),{})
@@ -480,7 +478,7 @@ func inventory():
 		pic(right,"res://assets/ui/coin-"+["gold","silver","copper"][i]+".png",x+105,412,26,26)
 	tab(right,"Character",47,469,202,59,ui.go.bind("Party"))
 	tab(right,"Companion",256,469,208,59,companion)
-	tab(right,"Trading",470,469,201,59,toggle_trade,trading)
+	tab(right,"Trading",470,469,201,59,ui.open_party_trade)
 
 func open_slot(slot):
 	detailed = true
@@ -489,16 +487,7 @@ func open_slot(slot):
 func bag_tap(index,addr):
 	if ui.moving_stack>=0: ui.tap_bag_slot(index,addr)
 	elif index>=0:
-		if trading: ui.trade_bag_item(index)
-		else: ui.open_bag_actions(index,ui.get_global_mouse_position())
-
-func toggle_trade():
-	if ui.bag_trade_targets(hero).is_empty():
-		book.notice = "Add another party member to trade."
-		ui.refresh()
-		return
-	trading = not trading
-	ui.refresh()
+		ui.open_bag_actions(index,ui.get_global_mouse_position())
 
 func companion():
 	if Kit.pet_active(hero) or book.party.any(func(m): return m.get("owner","")==hero.identity):

@@ -180,8 +180,14 @@ export async function createGameHost({ database, web, voices, origins = [], trus
       name: party.name, invite: party.owner === account ? party.invite : "",
       members: members.map(member => {
         const {trade_hero, ...character}=member.summary ? JSON.parse(member.summary) : {};
-        return {username:member.username,owner:member.id===party.owner,online:Boolean(member.online),character,
-          trade_hero:trade_hero??(member.snapshot?selectedHero(JSON.parse(member.snapshot))?.identity??"":"")};
+        const snapshot = member.snapshot ? JSON.parse(member.snapshot) : null;
+        // Share only the party's addressable heroes, never their saved inventories or notes.
+        const heroes = (snapshot?.party ?? []).filter(actor => (actor.kind ?? "Hero") === "Hero"
+          && typeof actor.identity === "string" && actor.identity.length > 0);
+        const characters = heroes.filter(hero => heroes.filter(other => other.identity === hero.identity).length === 1)
+          .map(hero => ({identity:hero.identity, name:string(hero.name,64), class:string(hero.class,32)}));
+        return {username:member.username,owner:member.id===party.owner,online:Boolean(member.online),character,characters,
+          trade_hero:trade_hero??selectedHero(snapshot)?.identity??""};
       }),
       trades: db.prepare(`SELECT t.*, a.username AS sender_name, b.username AS receiver_name
         FROM trade_offers t JOIN accounts a ON a.id=t.sender JOIN accounts b ON b.id=t.receiver
@@ -306,8 +312,12 @@ export async function createGameHost({ database, web, voices, origins = [], trus
           const receiver = query("SELECT id FROM accounts WHERE username=?",string(recipient,24))?.id;
           if (!membership || !receiver || receiver===user.id || partyId(receiver)!==membership) fail(403,"Trade only with members of your current party.");
           const source=saved(user.id), target=saved(receiver);
-          if (source.revision!==revision || selectedHero(source.snapshot)?.identity!==fromHero || selectedHero(target.snapshot)?.identity!==toHero) fail(409,"Character selection changed. Refresh the party and try again.");
+          if (source.revision!==revision || !fromHero || selectedHero(source.snapshot)?.identity!==fromHero) fail(409,"Character selection changed. Refresh the party and try again.");
           validateOffer(tradeCatalog,source.snapshot,target.snapshot,{fromHero,toHero,item,qty,price});
+          // A retry or double tap must not produce two independently payable offers.
+          if (query(`SELECT id FROM trade_offers WHERE party=? AND sender=? AND receiver=? AND from_hero=?
+            AND to_hero=? AND item=? AND qty=? AND price=? AND status='pending'`,
+            membership,user.id,receiver,fromHero,toHero,item,qty,price)) return;
           if (query("SELECT COUNT(*) AS n FROM trade_offers WHERE sender=? AND status='pending'",user.id).n>=20 || query("SELECT COUNT(*) AS n FROM trade_offers WHERE receiver=? AND status='pending'",receiver).n>=20) fail(429,"Cancel an outstanding offer first.");
           change("INSERT INTO trade_offers VALUES (?,?,?,?,?,?,?,?,?,?,?)",random(16),membership,user.id,receiver,fromHero,toHero,item,qty,price,"pending",clock());
         });

@@ -303,6 +303,9 @@ func field(parent: Node, hint: String, initial: String, max_chars: int = 90) -> 
 func select_option(parent: Node, options: Array, current: int, call: Callable) -> OptionButton:
 	var choice := OptionButton.new()
 	choice.fit_to_longest_item = false
+	if parent is VBoxContainer:
+		choice.clip_text = true
+		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choice.custom_minimum_size.y = 46
 	for option in options:

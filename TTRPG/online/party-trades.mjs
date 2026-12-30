@@ -8,6 +8,7 @@ export function selectedHero(snapshot) {
   return actor && (actor.kind ?? "Hero") === "Hero" && typeof actor.identity === "string" && actor.identity.length > 0 ? actor : null;
 }
 function hero(snapshot, identity) {
+  if (typeof identity !== "string" || !identity.length) tradeError(409, "Select a character first.");
   const matches = snapshot?.party?.filter(actor => actor.identity === identity && (actor.kind ?? "Hero") === "Hero") ?? [];
   if (matches.length !== 1) tradeError(409, "The selected character is no longer available.");
   return matches[0];

@@ -15,6 +15,7 @@ var cached_path := ""
 var token := ""
 var party: Dictionary = {}
 var busy := false
+var refresh_when_idle := false
 var status := ""
 var conflict := false
 var trade_conflict := false
@@ -252,6 +253,8 @@ func pulse() -> void:
 				profile_changed = true
 	var update := await request(HTTPClient.METHOD_GET, "party")
 	busy = false
+	var redraw := refresh_when_idle
+	refresh_when_idle = false
 	if int(update.code) == 200:
 		var incoming: Dictionary = update.get("party") if update.get("party") is Dictionary else {}
 		var was_online := online_now
@@ -259,14 +262,14 @@ func pulse() -> void:
 		if party != incoming or not was_online or profile_changed:
 			party = incoming
 			changed.emit(profile_changed)
-		elif status != previous_status:
+		elif redraw or status != previous_status:
 			changed.emit(false)
 	elif int(update.code) == 401:
 		token = ""
 		party = {}
 		online_now = false
 		complete("Session expired. Your account changes remain available on this device.")
-	elif online_now:
+	elif online_now or redraw:
 		online_now = false
 		complete(message(update))
 
@@ -282,7 +285,19 @@ func change_party(path: String, method: HTTPClient.Method, data: Dictionary = {}
 		complete(message(reply))
 
 func trade_targets() -> Array:
-	return party.get("members",[]).filter(func(member): return member.get("username","")!=username and not str(member.get("trade_hero","")).is_empty())
+	var targets: Array = []
+	for member: Dictionary in party.get("members", []):
+		if member.username == username:
+			continue
+		if not member.has("characters"):
+			# Older hosts advertise only the active character.
+			if not str(member.get("trade_hero","")).is_empty():
+				targets.append(member)
+			continue
+		for character: Dictionary in member.characters:
+			targets.append({"username":member.username, "online":member.online,
+				"trade_hero":character.identity, "character":character})
+	return targets
 
 func offer_trade(recipient: Dictionary, actor_id: String, item_id: String, qty: int, price: int) -> void:
 	if token.is_empty() or busy or conflict or not online_now:

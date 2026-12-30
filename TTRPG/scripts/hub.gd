@@ -429,9 +429,7 @@ func make_header() -> void:
 	brand.add_child(home_button)
 	var name := text(brand, "Warcraft Adventures", 22 if short_window or not middle else 26, GOLD, true)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if short_window:
-		brand.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if wide and not short_window:
 		action(brand, "Online", go.bind("Online"), tab == "Online")
@@ -682,6 +680,7 @@ func online_changed(profile_changed: bool) -> void:
 		refresh(true)
 
 func online_screen(parent: VBoxContainer) -> void:
+	online.refresh_when_idle = online.busy
 	var panel := wood(parent)
 	heading(panel, "Online chronicle")
 	if not online.status.is_empty():
@@ -716,7 +715,7 @@ func online_screen(parent: VBoxContainer) -> void:
 	if not book.party.is_empty():
 		var hero_names: Array = book.party.map(func(actor): return str(actor.name)+" · "+str(actor["class"]))
 		text(panel,"Active character",14,GOLD)
-		select_option(panel,hero_names,book.active,func(index: int): select_hero(index)).disabled = online.busy
+		select_option(panel,hero_names,book.active,func(index: int): select_hero(index, true))
 	var group := wood(parent)
 	heading(group, "Online party")
 	if online.party.is_empty():
@@ -758,62 +757,177 @@ func online_screen(parent: VBoxContainer) -> void:
 			var blocked := online.busy or online.conflict or not online.online_now
 			var tid := str(trade.id)
 			if trade.incoming:
-				var wrong_hero := str(book.hero().get("identity",""))!=str(trade.to_hero)
+				var receiver := book.actor_by_id(str(trade.to_hero))
+				var wrong_hero := receiver.is_empty() or not is_same(book.hero(), receiver)
+				if not receiver.is_empty():
+					text(details, "For " + str(receiver.name), 15, GOLD)
 				action(choices,"Accept",online.respond_trade.bind(tid,"accept"),true).disabled = blocked or wrong_hero
 				action(choices,"Decline",online.respond_trade.bind(tid,"decline")).disabled = blocked
-				if wrong_hero:
-					text(details,"Select the character this offer was sent to.",14,SOFT)
+				if receiver.is_empty():
+					text(details, "Recipient character unavailable.", 14, SOFT)
+				elif wrong_hero:
+					action(details, "Switch to " + str(receiver.name), select_hero.bind(book.party.find(receiver))).disabled = blocked
 			else:
 				action(choices,"Cancel offer",online.respond_trade.bind(tid,"cancel")).disabled = blocked
 
 func open_online_trade(preselected: int = -1) -> void:
+	open_party_trade(preselected, true)
+
+func online_item(id: String) -> bool:
+	return book.items.has(id) and not book.imported_items.has(id) and not book.item_overrides.has(id)
+
+func fit_trade_dialog(dialog: ConfirmationDialog) -> void:
+	var bounds := Vector2i(size)
+	dialog.size = Vector2i(mini(400, bounds.x - 24), mini(540, bounds.y - 80))
+	dialog.position = (bounds - dialog.size) / 2
+
+func open_party_trade(preselected: int = -1, online_only: bool = false) -> void:
 	var actor := book.hero()
-	var targets := online.trade_targets()
-	if actor.is_empty() or actor.bag.is_empty() or targets.is_empty() or online.busy or online.conflict or not online.online_now:
-		return
-	var stacks: Array = actor.bag.filter(func(stack): return book.items.has(stack.id) and not book.imported_items.has(stack.id) and not book.item_overrides.has(stack.id))
-	if stacks.is_empty():
-		book.notice = "Only unmodified catalogue items can be traded online."
-		refresh(true)
+	if actor.is_empty() or (preselected >= 0 and bag_stack(preselected).is_empty()):
 		return
 	var dialog := ConfirmationDialog.new()
-	dialog.title = "Offer trade to party member"
-	dialog.ok_button_text = "Send offer"
-	var form := column(dialog,8)
-	form.custom_minimum_size.x = minf(size.x-38,340)
-	text(form,"Recipient",14,GOLD)
-	var recipients: Array = targets.map(func(target): return str(target.username)+" · "+str(target.character.get("name","")))
-	var recipient := select_option(form,recipients,0,func(_choice: int): pass)
-	text(form,"Item",14,GOLD)
-	var names: Array = stacks.map(func(stack): return "%s × %s" % [stack.qty,book.items[stack.id].name])
-	var selected := 0
-	if preselected>=0 and preselected<actor.bag.size():
-		selected = maxi(0,stacks.find(actor.bag[preselected]))
-	var item_picker := select_option(form,names,selected,func(_choice: int): pass)
-	text(form,"Quantity",14,GOLD)
+	dialog.title = "Party trade"
+	dialog.dialog_hide_on_ok = false
+	dialog.get_ok_button().hide()
+	dialog.canceled.connect(dialog.queue_free)
+	var viewport := ScrollContainer.new()
+	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	viewport.follow_focus = true
+	dialog.add_child(viewport)
+	var directory := column(viewport, 6)
+	text(directory, "Trade from " + str(actor.name), 18, GOLD, true)
+	var targets: Array = []
+	if not online_only:
+		for member: Dictionary in bag_trade_targets(actor):
+			targets.append({"local":member, "character":member})
+	var available: bool = not online.token.is_empty() and online.online_now and not online.conflict and actor.get("kind","Hero") == "Hero"
+	var remote: Array = online.trade_targets() if available else []
+	targets.append_array(remote)
+	var empty: bool = actor.bag.is_empty()
+	var fixed_stack := bag_stack(preselected)
+	var restricted: bool = not online_item(str(fixed_stack.id)) if preselected >= 0 else not actor.bag.any(func(stack): return online_item(stack.id))
+	if empty:
+		text(directory, "Your backpack is empty.", 15, SOFT)
+	elif restricted:
+		text(directory, "Custom or modified items can only be sent to local characters.", 15, SOFT)
+	elif not targets.is_empty():
+		text(directory, "Choose a recipient", 15, SOFT)
+	for target: Dictionary in targets:
+		var local := target.has("local")
+		var owner := "Local" if local else str(target.username) + (" · Online" if target.online else " · Offline")
+		var label := "%s · %s\n%s" % [target.character.name, target.character.get("class",""), owner]
+		var choose := action(directory, label, show_trade_form.bind(dialog, directory, actor, target, label, preselected, fixed_stack))
+		choose.disabled = empty or (restricted and not local)
+	if targets.is_empty():
+		text(directory, "No other characters available. Create another character or join a party with another player.", 15, SOFT)
+	if remote.is_empty():
+		action(directory, "Online party", func():
+			dialog.queue_free()
+			go("Online"))
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(1,1))
+	fit_trade_dialog(dialog)
+	var resize_trade := fit_trade_dialog.bind(dialog)
+	resized.connect(resize_trade)
+	dialog.tree_exiting.connect(func(): resized.disconnect(resize_trade))
+
+func show_trade_form(dialog: ConfirmationDialog, directory: VBoxContainer, actor: Dictionary, target: Dictionary, label: String, preselected: int, fixed_stack: Dictionary) -> void:
+	if not is_same(book.hero(), actor) or (preselected >= 0 and not is_same(bag_stack(preselected), fixed_stack)):
+		dialog.queue_free()
+		book.notice = "Your character or backpack changed. Reopen Trading."
+		refresh(true)
+		return
+	var local := target.has("local")
+	var indices: Array = []
+	var names: Array = []
+	for index in actor.bag.size():
+		var stack: Dictionary = actor.bag[index]
+		if not book.items.has(stack.id) or (not local and not online_item(stack.id)):
+			continue
+		indices.append(index)
+		names.append("%s × %s" % [stack.qty,book.items[stack.id].name])
+	var selected := indices.find(preselected) if preselected >= 0 else 0
+	if names.is_empty() or selected < 0:
+		text(directory, "No eligible items. Online offers require unmodified catalogue items.", 15, SOFT)
+		return
+	var stacks: Array = indices.map(func(i): return actor.bag[i])
+	var ids: Array = stacks.map(func(stack): return stack.id)
+	directory.hide()
+	var viewport := directory.get_parent() as ScrollContainer
+	viewport.scroll_vertical = 0
+	var form := column(viewport, 6)
+	text(form, "To " + label, 17, GOLD, true)
+	action(form, "Change recipient", func():
+		dialog.get_ok_button().hide()
+		form.hide()
+		form.queue_free()
+		directory.show()
+		viewport.scroll_vertical = 0)
+	text(form, "Item", 14, GOLD)
+	var picker := select_option(form, names, selected, func(_choice: int): pass)
+	var full_name := text(form, names[selected], 14, SOFT)
+	var fit_name := func():
+		var font := picker.get_theme_font("font")
+		full_name.visible = font.get_string_size(full_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, picker.get_theme_font_size("font_size")).x > picker.size.x - 48
+	picker.resized.connect(fit_name)
+	text(form, "Quantity", 14, GOLD)
 	var amount := SpinBox.new()
 	amount.min_value = 1
 	amount.max_value = int(stacks[selected].qty)
 	amount.value = 1
 	form.add_child(amount)
-	item_picker.item_selected.connect(func(index: int):
+	picker.item_selected.connect(func(index: int):
+		full_name.text = names[index]
+		fit_name.call()
 		amount.max_value = int(stacks[index].qty)
 		amount.value = 1)
-	text(form,"Requested payment in copper (0 = gift)",14,GOLD)
 	var payment := SpinBox.new()
-	payment.min_value = 0
+	if not local:
+		text(form, "Requested copper (0 = gift)", 14, GOLD)
+	payment.visible = not local
 	payment.max_value = 2000000000
-	payment.value = 0
 	form.add_child(payment)
-	text(form,"Items and payment transfer only after the recipient accepts.",14,SOFT)
-	dialog.confirmed.connect(func():
-		if is_same(book.hero(),actor):
-			online.offer_trade(targets[recipient.selected],str(actor.identity),str(stacks[item_picker.selected].id),int(amount.value),int(payment.value))
-			go("Online"))
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered()
+	text(form, "Transfers immediately between local characters." if local else "Items and copper transfer when the recipient accepts.", 14, SOFT)
+	var hint := text(form, "", 14, GOLD)
+	hint.hide()
+	hint.minimum_size_changed.connect(func():
+		if hint.visible: viewport.ensure_control_visible.call_deferred(hint))
+	dialog.ok_button_text = "Send item" if local else "Send offer"
+	dialog.get_ok_button().show()
+	var submit := func():
+		if not form.visible or dialog.is_queued_for_deletion():
+			return
+		hint.show()
+		amount.apply()
+		payment.apply()
+		var choice := picker.selected
+		var index: int = indices[choice]
+		var stack := bag_stack(index)
+		if not is_same(book.hero(), actor) or not is_same(stack, stacks[choice]) or stack.id != ids[choice] or int(stack.qty) < int(amount.value):
+			hint.text = "Your character or backpack changed. Reopen Trading."
+			return
+		if local:
+			if not is_same(book.actor_by_id(target.local.identity), target.local):
+				hint.text = "This character is no longer available."
+				return
+			if not book.transfer(actor, index, target.local, int(amount.value)):
+				hint.text = book.notice
+				return
+			selected_stack = -1
+			dialog.queue_free()
+			refresh(true)
+		else:
+			if online.busy:
+				hint.text = "Sync in progress. Try again in a moment."
+				return
+			if online.token.is_empty() or online.conflict or not online.online_now or not online_item(stack.id):
+				hint.text = "Check your connection, save and item before trading."
+				return
+			dialog.queue_free()
+			online.offer_trade(target, str(actor.identity), str(stack.id), int(amount.value), int(payment.value))
+			go("Online")
+	dialog.confirmed.connect(submit)
+	form.tree_exiting.connect(func(): dialog.confirmed.disconnect(submit))
 
 func check_app_update() -> void:
 	if update_checking:
@@ -3523,11 +3637,6 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	menu.add_item("Mark Active", handlers.size())
 	handlers.append(panes.assign.bind("item:"+str(stack.id)))
 	menu.add_item("Trade to party member", 1)
-	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
-	if not online.token.is_empty() and not online.trade_targets().is_empty():
-		menu.add_item("Offer online trade",handlers.size())
-		handlers.append(open_online_trade.bind(index))
-		menu.set_item_disabled(menu.item_count-1,online.busy or online.conflict or not online.online_now)
 	var vendor_value := book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})
 	menu.add_item("Sell for " + ChronicleScript.item_price(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(menu.get_item_index(2), vendor_value <= 0)
@@ -3578,32 +3687,7 @@ func bag_trade_targets(actor: Dictionary) -> Array:
 	return book.transfers(actor).filter(func(target: Dictionary) -> bool: return target.get("kind", "Hero") != "Opponent")
 
 func trade_bag_item(index: int) -> void:
-	var actor := book.hero()
-	var stack := bag_stack(index)
-	var targets := bag_trade_targets(actor)
-	if stack.is_empty() or targets.is_empty():
-		return
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Trade " + book.items[stack.id].name
-	dialog.ok_button_text = "Trade"
-	var form := column(dialog, 8)
-	form.custom_minimum_size.x = minf(size.x - 38, 330)
-	text(form, "Party member", 14, GOLD)
-	var recipient := select_option(form, targets.map(func(target: Dictionary) -> String: return target.name), 0, func(_choice: int) -> void: pass)
-	text(form, "Quantity", 14, GOLD)
-	var amount := SpinBox.new()
-	amount.min_value = 1
-	amount.max_value = int(stack.qty)
-	amount.value = 1
-	form.add_child(amount)
-	dialog.confirmed.connect(func() -> void:
-		if is_same(book.hero(), actor) and is_same(bag_stack(index), stack) and book.transfer(actor, index, targets[recipient.selected], int(amount.value)):
-			selected_stack = -1
-		refresh(true))
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered()
+	open_party_trade(index)
 
 func select_equip(slot: String) -> void:
 	selected_stack = -1
@@ -3699,6 +3783,8 @@ func remove_supply(message: String) -> void:
 	refresh(true)
 
 func select_hero(index: int, enter_world: bool = false) -> void:
+	if index < 0 or index >= book.party.size():
+		return
 	backpack_index = 0
 	moving_stack = -1
 	spell_lane = "Shared"
@@ -3706,11 +3792,13 @@ func select_hero(index: int, enter_world: bool = false) -> void:
 	reference_page = int(book.hero().get("portrait_page",0))
 	selected_stack = -1
 	selected_slot = ""
-	if enter_world:
+	if book.hero().get("kind", "") == "Hero":
 		book.travel(book.character_zone(book.hero()))
-		go("Party")
 	else:
 		book.save()
+	if enter_world:
+		go("Party")
+	else:
 		refresh(true)
 
 
