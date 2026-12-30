@@ -74,6 +74,10 @@ var tabletop: RefCounted
 var front: RefCounted
 var draft_backstory := ""
 var draft_kit := 0
+var draft_origin := 0
+var draft_origin_package := 0
+var draft_origin_abilities: Array = ["", ""]
+var draft_origin_name := ""
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
 var draft_racial_skill := ""
@@ -787,6 +791,7 @@ func begin_creation() -> void:
 	draft_name = ""
 	draft_backstory = ""
 	draft_kit = 0
+	reset_draft_origin()
 	draft_gender = "male"
 	draft_zone = ""
 	draft_bonus = "Strength"
@@ -1315,6 +1320,7 @@ func choose_race(race: Array) -> void:
 		if not draft_class in book.race_classes(race):
 			draft_class = []
 			draft_kit = 0
+			reset_draft_origin()
 	draft_race = race
 	creation_step(2)
 
@@ -1323,6 +1329,7 @@ func choose_class(job: Array) -> void:
 		return
 	if draft_class != job:
 		draft_kit = 0
+		reset_draft_origin()
 	draft_class = job
 	creation_step(3)
 
@@ -1385,7 +1392,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var card := wood(split[0])
 	corner_trim(card.get_parent())
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
-	text(card, "Base toolkit spells cost 1 silver each at a class trainer.", 15, CREAM)
+	text(card, "Your origin grants two basic class abilities and starting equipment.", 15, CREAM)
 	var options: Array = HOME_ZONES[draft_faction].duplicate()
 	if not book.party.is_empty() and not options.has(book.location):
 		options.append(book.location)
@@ -1418,15 +1425,11 @@ func creation_departure(parent: VBoxContainer) -> void:
 	select_option(card, names, options.find(draft_zone), func(index: int) -> void:
 		draft_zone = options[index]
 		destination.text = zone_name(draft_zone))
-	var loadouts := book.starter_kits(draft_class[0])
-	if not loadouts.is_empty():
-		text(card, "Starting gear", 18, GOLD)
-		var gear: Array = [null]
-		var kit_picker := select_option(card, loadouts.map(func(kit): return kit[0]), draft_kit, func(index: int) -> void:
-			draft_kit = index
-			gear[0].text = starter_gear_text(loadouts[index][1]))
-		kit_picker.name = "StarterGear"
-		gear[0] = text(card, starter_gear_text(loadouts[draft_kit][1]), 14, SOFT)
+	var origin_finish: Array = [null]
+	var update_finish := func() -> void:
+		if is_instance_valid(origin_finish[0]):
+			origin_finish[0].disabled = draft_name.strip_edges().is_empty() or book.resolve_origin(draft_class[0], draft_origin_selection()).is_empty()
+	class_origin_picker(card, update_finish)
 	var background_names: Array = ["Choose later"]
 	for background: Array in Rules.BACKGROUNDS:
 		background_names.append(background[0])
@@ -1446,13 +1449,84 @@ func creation_departure(parent: VBoxContainer) -> void:
 		draft_signature = signature.text
 		await create_from_draft()
 	var finish := action(card, "Create character", submit, true)
-	finish.disabled = draft_name.strip_edges().is_empty()
+	origin_finish[0] = finish
+	update_finish.call()
 	entry.text_changed.connect(func(value: String) -> void:
 		draft_name = value
-		finish.disabled = value.strip_edges().is_empty())
+		update_finish.call())
 	entry.text_submitted.connect(func(_value: String) -> void:
 		if not finish.disabled:
 			submit.call())
+
+func reset_draft_origin() -> void:
+	draft_origin = 0
+	draft_origin_package = 0
+	draft_origin_abilities = ["", ""]
+	draft_origin_name = ""
+
+func draft_origin_selection() -> Dictionary:
+	return {"choice":draft_origin, "package":draft_origin_package, "abilities":draft_origin_abilities.duplicate(), "name":draft_origin_name}
+
+func class_origin_picker(card: VBoxContainer, changed: Callable) -> void:
+	var options := book.origin_options(draft_class[0])
+	if options.is_empty(): return
+	var names: Array = options.map(func(option): return option.name)
+	names.append("Custom")
+	text(card, "Class Origin", 18, GOLD, true)
+	var panel := column(card, 6)
+	var picker := select_option(card, names, draft_origin, func(index: int) -> void:
+		draft_origin = index
+		draft_origin_package = 0
+		draw_origin_details(panel, changed)
+		changed.call())
+	picker.name = "ClassOrigin"
+	card.move_child(picker, panel.get_index())
+	draw_origin_details(panel, changed)
+
+func draw_origin_details(panel: VBoxContainer, changed: Callable) -> void:
+	clear_group(panel)
+	var job: String = draft_class[0]
+	var options := book.origin_options(job)
+	var custom := draft_origin == options.size()
+	if custom:
+		text(panel, "Choose any two different basic abilities.", 15, CREAM)
+		var origin_name := field(panel,"Custom origin name (optional)",draft_origin_name,36)
+		origin_name.name = "CustomOriginName"
+		origin_name.text_changed.connect(func(value: String): draft_origin_name = value)
+		var names: Array = [ "Choose an ability" ]
+		for ability: Dictionary in book.origin_basics(job): names.append(ability.name)
+		var selects: Array = []
+		var progress := text(panel,"",14,GOLD)
+		progress.name = "OriginAbilityCount"
+		var sync := func() -> void:
+			for slot in range(selects.size()):
+				for i in range(1,names.size()):
+					selects[slot].set_item_disabled(i,names[i] == draft_origin_abilities[1-slot])
+			progress.text = "%d / 2 abilities selected" % draft_origin_abilities.filter(func(value): return value != "").size()
+			changed.call()
+		for slot in range(2):
+			var choice := slot
+			var select := select_option(panel,names,maxi(0,names.find(draft_origin_abilities[slot])),func(index: int):
+				draft_origin_abilities[choice] = "" if index == 0 else names[index]
+				sync.call())
+			select.name = "OriginAbility%d" % (slot+1)
+			selects.append(select)
+		sync.call()
+	else:
+		var option: Dictionary = options[draft_origin]
+		text(panel,option.description,14,SOFT)
+		text(panel,"Learn: " + " · ".join(option.abilities),15,CREAM)
+	var packages := book.origin_packages(job,draft_origin)
+	if packages.is_empty(): return
+	draft_origin_package = clampi(draft_origin_package,0,packages.size()-1)
+	text(panel,"Starting equipment",14,SOFT)
+	if packages.size() > 1:
+		var package_picker := select_option(panel,packages.map(func(ids): return starter_gear_text(ids)),draft_origin_package,func(index: int):
+			draft_origin_package = index
+			changed.call())
+		package_picker.name = "OriginEquipment"
+	else:
+		text(panel,starter_gear_text(packages[0]),14,CREAM)
 
 func starter_gear_text(ids: Array) -> String:
 	var names := PackedStringArray()
@@ -1468,10 +1542,11 @@ func create_from_draft() -> void:
 	if not draft_class in book.race_classes(draft_race) or not draft_racial_skill in book.racial_skills(draft_race):
 		creation_step(3)
 		return
+	if book.resolve_origin(draft_class[0], draft_origin_selection()).is_empty(): return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
 	(await book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
-		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill}))
+		{"backstory": draft_backstory.left(4000), "origin": draft_origin_selection(), "racial_skill": draft_racial_skill}))
 	stage = -1
 	go("Party")
 
@@ -3635,6 +3710,10 @@ func spell_art(actor: Dictionary, spell: Dictionary) -> String:
 func use_prepared(actor: Dictionary, spell: Dictionary) -> void:
 	if not book.can_cast_prepared(actor, spell.id):
 		book.notice = "Finish preparing your toolkit in the Spellbook."
+		refresh(true)
+		return
+	if spell.get("manual_origin",false):
+		book.notice = spell.name + ": " + spell.description
 		refresh(true)
 		return
 	if spell.has("legacy"):
