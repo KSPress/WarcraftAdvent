@@ -157,12 +157,16 @@ func lesson(key,title,price,icon,description,reason,known=false):
 
 func class_rows(lane):
 	var entries = []
-	for group in ["Shared",lane]:
+	for group in book.class_kits[actor["class"]]:
 		for spell in book.class_kits[actor["class"]][group]:
 			var id = book.reward_item_key(spell.id)
+			var basic = book.is_origin_basic(actor,id)
+			if group=="Shared":
+				if not actor.has("class_origin") and spell.get("manual_origin",false): continue
+			elif group!=lane and not basic: continue
 			var row = lesson(id,spell.name,book.ability_cost(actor,id),ui.spell_art(actor,spell),
 				spell.description,book.training_problem(actor,id,npc,region),book.ability_known(actor,id))
-			row.subtitle = "Basic toolkit" if group=="Shared" else lane+"  ·  "+str(book.ability_tier(actor,id))+" class points"
+			row.subtitle = "Basic toolkit" if group=="Shared" or basic else lane+"  ·  "+str(book.ability_tier(actor,id))+" class points"
 			entries.append(row)
 	return entries
 
@@ -519,7 +523,7 @@ func render_talents(parent,bar,lane):
 	var current = {}
 	for entry in class_rows(lane):
 		if entry.key==selected: current = entry
-		if book.ability_group(actor,entry.key)!="Shared": continue
+		if book.ability_group(actor,entry.key)!="Shared" and not book.is_origin_basic(actor,entry.key): continue
 		var button = Button.new()
 		button.custom_minimum_size = Vector2.ONE*37
 		button.icon = ui.texture(entry.icon)
