@@ -223,14 +223,15 @@ func run():
 		hero.equip = {slot:id}
 		hub.go("Pack")
 		await settle()
-		var cell = hub.surface.find_child("EquippedModel"+slot,true,false)
-		check(cell!=null and cell.get_node("SlotArt").texture==model,"Equipped "+id)
-		var finish = cell.get_node("SlotArt").material
-		check((finish!=null)==variants.has(id),"Finish "+id)
+		var cell = hub.surface.find_child("EquippedIcon"+slot,true,false)
+		var icon = hub.texture(hub.icon_path(book.items[id].icon))
+		check(cell!=null and cell.get_node("SlotArt").texture==icon and cell.get_node("SlotArt").material==null,"Equipped icon "+id)
+		var finish = null
 		hub.bag_input.show_item_tooltip(book.items[id],Vector2(30,100))
 		await settle()
 		check(hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false).texture==model,"Tooltip "+id)
-		check(hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false).material==finish,"Tooltip finish "+id)
+		finish = hub.get_node("ItemDetailsTooltip").find_child("ItemIllustration",true,false).material
+		check((finish!=null)==variants.has(id),"Tooltip finish "+id)
 		hub.bag_input.hide_tooltip_now()
 		hub.go("Party")
 		await settle()
