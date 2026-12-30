@@ -16,6 +16,9 @@ export WA_WEB_ROOT="${WA_WEB_ROOT:-$project/builds/online-web}"
 export WA_DATABASE="${WA_DATABASE:-${XDG_DATA_HOME:-$HOME/.local/share}/warcraft-adventures/chronicles.sqlite}"
 export WA_QUEST_VOICE_ROOT="${WA_QUEST_VOICE_ROOT:-$project/assets/voice}"
 export WA_ONLINE_PORT="${WA_ONLINE_PORT:-8790}"
+export WA_REQUIRE_PRIVATE_ACCESS="${WA_REQUIRE_PRIVATE_ACCESS:-1}"
+export WA_TRADE_CATALOG="${WA_TRADE_CATALOG:-$project/builds/online-data/trade-catalog.json}"
+export WA_INVITE_KEY_FILE="${WA_INVITE_KEY_FILE:-${XDG_DATA_HOME:-$HOME/.local/share}/warcraft-adventures/invite-code}"
 export WA_TRUST_TUNNEL="${WA_TRUST_TUNNEL:-0}"
 for file in index.html index.wasm index.pck index.service.worker.js; do
   if [[ ! -s "$WA_WEB_ROOT/$file" ]]; then
@@ -25,6 +28,14 @@ for file in index.html index.wasm index.pck index.service.worker.js; do
 done
 if [[ ! -d "$WA_QUEST_VOICE_ROOT" ]]; then
   echo "Missing private quest voice directory: $WA_QUEST_VOICE_ROOT" >&2
+  exit 1
+fi
+if [[ ! -s "$WA_TRADE_CATALOG" ]]; then
+  echo "Missing server-side trade catalogue: $WA_TRADE_CATALOG" >&2
+  exit 1
+fi
+if [[ "$WA_REQUIRE_PRIVATE_ACCESS" == 1 && ! -s "$WA_INVITE_KEY_FILE" ]]; then
+  echo "Missing private invite code file: $WA_INVITE_KEY_FILE (32–128 characters, permissions 600)." >&2
   exit 1
 fi
 mkdir -p -- "$(dirname -- "$WA_DATABASE")"
