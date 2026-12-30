@@ -667,7 +667,7 @@ func spell_info(spell):
 
 func class_spell_info(body,popup,spell):
 	var lane = book.ability_group(hero,spell.id)
-	if lane=="Shared": lane = book.BASIC_LANES[hero["class"]][spell.id]+" · Basic"
+	if lane=="Shared" or book.is_origin_basic(hero,spell.id): lane = book.basic_lane(hero,spell)+" · Basic"
 	ui.heading(body,spell.name,lane)
 	ui.text(body,ui.Rules.formula(spell.description,book.effective_stat(hero,hero.primary)),17,ui.CREAM)
 	var reason = book.ability_lock(hero,spell.id)
@@ -910,7 +910,7 @@ func show_total(kind,value):
 		ui.dice_tray.caption.text = kind+"\n"+str(value)
 
 func dual_wielding():
-	if hero["class"] not in ["Warrior","Death Knight","Hunter","Rogue","Bard"]: return false
+	if hero["class"] not in ["Warrior","Death Knight","Hunter","Rogue","Bard","Primalist"]: return false
 	for slot in ["main","off"]:
 		var gear = book.items.get(hero.equip.get(slot,""),{})
 		if not Equipment.is_weapon(gear) or gear.get("damage",0)<=0: return false
