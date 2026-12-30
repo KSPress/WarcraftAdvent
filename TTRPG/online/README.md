@@ -27,3 +27,32 @@ Use a fresh Hosted Web export directory per release. The preparation step reads 
 The loader verifies and saves uncompressed 2 MiB game blocks by SHA-256. The service worker stores the launch page and previously visited artwork. Opening new areas for the first time and syncing accounts and parties still require connectivity. The standalone Web ZIP remains the complete offline option.
 
 With Node, Playwright and Chromium installed, run `node TTRPG/online/startup-smoke.mjs /path/to/hosted`. Set WA_PLAYWRIGHT or WA_BROWSER to override the Playwright installation or browser executable. The check uses a disposable database and a browser profile that it closes and reopens between launches.
+
+## Linux host
+
+Install Node.js 24 or newer on the intended always-on Linux server. Copy the
+prepared Hosted Web directory and the private quest-voice resources to that
+server separately from the source checkout. Launch in the foreground:
+
+```bash
+WA_WEB_ROOT=/absolute/path/to/hosted/web \
+WA_QUEST_VOICE_ROOT=/absolute/path/to/assets/voice \
+WA_DATABASE=/absolute/private/path/chronicles.sqlite \
+bash TTRPG/online/start-host.sh
+```
+
+Use an existing database path to preserve online campaigns; do not replace an
+existing database with an empty one. The default is
+`$XDG_DATA_HOME/warcraft-adventures/chronicles.sqlite` (or
+`~/.local/share/warcraft-adventures/chronicles.sqlite`). The launcher binds
+through the existing server to loopback on port 8790; only expose the service
+through an authenticated private HTTPS connection for authorized players.
+Do not publish the private game assets or recordings to a public static website.
+
+Verify with `curl --fail http://127.0.0.1:8790/api/health`, then open the HTTPS
+address from a separate authorized device. Test login, account save/reopen,
+party invite/presence, quest audio and offline reopen before moving existing
+players. Use one stable address so their browser data remains associated with
+the same origin. For an always-on installation, configure your server's
+service manager to run the launcher as an unprivileged user and restart on
+failure. Back up the database with the host stopped or SQLite's backup API.
