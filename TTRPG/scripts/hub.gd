@@ -711,8 +711,12 @@ func online_screen(parent: VBoxContainer) -> void:
 	if online.allow_import and book.party.is_empty():
 		action(account_actions, "Copy device chronicle to account", online.import_local)
 	if online.conflict:
-		action(account_actions, "Keep this device’s copy", online.resolve_conflict.bind(true))
+		action(account_actions, "Keep this device’s copy", online.resolve_conflict.bind(true)).disabled = online.trade_conflict
 		action(account_actions, "Load cloud copy", online.resolve_conflict.bind(false))
+	if not book.party.is_empty():
+		var hero_names: Array = book.party.map(func(actor): return str(actor.name)+" · "+str(actor["class"]))
+		text(panel,"Active character",14,GOLD)
+		select_option(panel,hero_names,book.active,func(index: int): select_hero(index)).disabled = online.busy
 	var group := wood(parent)
 	heading(group, "Online party")
 	if online.party.is_empty():
@@ -738,6 +742,78 @@ func online_screen(parent: VBoxContainer) -> void:
 		if not character.is_empty():
 			text(details, "%s · %s %s" % [character.name, character.race, character["class"]], 14, CREAM)
 	action(group, "Leave party", online.change_party.bind("party", HTTPClient.METHOD_DELETE, {}))
+	var trades := wood(parent)
+	heading(trades,"Party trades")
+	action(trades,"Make a trade offer",open_online_trade.bind(-1),true).disabled = online.busy or online.conflict or not online.online_now or book.hero().get("bag",[]).is_empty() or online.trade_targets().is_empty()
+	var offers: Array = online.party.get("trades",[])
+	if offers.is_empty():
+		text(trades,"No trade offers.",15,SOFT)
+	for trade: Dictionary in offers:
+		var details := column(trades,4)
+		text(details,"%s × %s" % [trade.qty,trade.name],18,GOLD,true)
+		text(details,("From "+str(trade.sender)) if trade.incoming else ("To "+str(trade.receiver)),15,CREAM)
+		text(details,("Gift" if int(trade.price)==0 else ChronicleScript.item_price(int(trade.price)))+" · "+str(trade.status).capitalize(),14,SOFT)
+		if trade.status=="pending":
+			var choices := flow(details,6)
+			var blocked := online.busy or online.conflict or not online.online_now
+			var tid := str(trade.id)
+			if trade.incoming:
+				var wrong_hero := str(book.hero().get("identity",""))!=str(trade.to_hero)
+				action(choices,"Accept",online.respond_trade.bind(tid,"accept"),true).disabled = blocked or wrong_hero
+				action(choices,"Decline",online.respond_trade.bind(tid,"decline")).disabled = blocked
+				if wrong_hero:
+					text(details,"Select the character this offer was sent to.",14,SOFT)
+			else:
+				action(choices,"Cancel offer",online.respond_trade.bind(tid,"cancel")).disabled = blocked
+
+func open_online_trade(preselected: int = -1) -> void:
+	var actor := book.hero()
+	var targets := online.trade_targets()
+	if actor.is_empty() or actor.bag.is_empty() or targets.is_empty() or online.busy or online.conflict or not online.online_now:
+		return
+	var stacks: Array = actor.bag.filter(func(stack): return book.items.has(stack.id) and not book.imported_items.has(stack.id) and not book.item_overrides.has(stack.id))
+	if stacks.is_empty():
+		book.notice = "Only unmodified catalogue items can be traded online."
+		refresh(true)
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Offer trade to party member"
+	dialog.ok_button_text = "Send offer"
+	var form := column(dialog,8)
+	form.custom_minimum_size.x = minf(size.x-38,340)
+	text(form,"Recipient",14,GOLD)
+	var recipients: Array = targets.map(func(target): return str(target.username)+" · "+str(target.character.get("name","")))
+	var recipient := select_option(form,recipients,0,func(_choice: int): pass)
+	text(form,"Item",14,GOLD)
+	var names: Array = stacks.map(func(stack): return "%s × %s" % [stack.qty,book.items[stack.id].name])
+	var selected := 0
+	if preselected>=0 and preselected<actor.bag.size():
+		selected = maxi(0,stacks.find(actor.bag[preselected]))
+	var item_picker := select_option(form,names,selected,func(_choice: int): pass)
+	text(form,"Quantity",14,GOLD)
+	var amount := SpinBox.new()
+	amount.min_value = 1
+	amount.max_value = int(stacks[selected].qty)
+	amount.value = 1
+	form.add_child(amount)
+	item_picker.item_selected.connect(func(index: int):
+		amount.max_value = int(stacks[index].qty)
+		amount.value = 1)
+	text(form,"Requested payment in copper (0 = gift)",14,GOLD)
+	var payment := SpinBox.new()
+	payment.min_value = 0
+	payment.max_value = 2000000000
+	payment.value = 0
+	form.add_child(payment)
+	text(form,"Items and payment transfer only after the recipient accepts.",14,SOFT)
+	dialog.confirmed.connect(func():
+		if is_same(book.hero(),actor):
+			online.offer_trade(targets[recipient.selected],str(actor.identity),str(stacks[item_picker.selected].id),int(amount.value),int(payment.value))
+			go("Online"))
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
 
 func check_app_update() -> void:
 	if update_checking:
@@ -3448,6 +3524,10 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	handlers.append(panes.assign.bind("item:"+str(stack.id)))
 	menu.add_item("Trade to party member", 1)
 	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
+	if not online.token.is_empty() and not online.trade_targets().is_empty():
+		menu.add_item("Offer online trade",handlers.size())
+		handlers.append(open_online_trade.bind(index))
+		menu.set_item_disabled(menu.item_count-1,online.busy or online.conflict or not online.online_now)
 	var vendor_value := book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})
 	menu.add_item("Sell for " + ChronicleScript.item_price(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(menu.get_item_index(2), vendor_value <= 0)
