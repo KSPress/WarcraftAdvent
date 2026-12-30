@@ -32,7 +32,7 @@ func run():
 			var count = 0
 			for lane in groups:
 				if spell in groups[lane]: count+=1
-			check(count==1 and book.ability_tier({"class":job},spell.id)==0,job+" "+spell.name)
+			check(count==0 if spell.get("manual_origin",false) else count==1 and book.ability_tier({"class":job},spell.id)==0,job+" "+spell.name)
 	check(book.spellbook_groups({"class":"Mage"}).Fire[0].id=="fireball","Fireball tab")
 	var race = book.origins.Alliance.filter(func(r): return r[0]=="Dwarf")[0]
 	await book.create_hero("Test","Alliance",race,book.origins.classes[0],{"Strength":3,"Agility":2,"Spirit":0,"Intellect":0},"9")
@@ -200,7 +200,7 @@ func run():
 	hero.equip = {"main":"2131","off":"2092"}
 	for job in book.class_kits:
 		hero["class"] = job
-		check(hub.panes.dual_wielding()==(job in ["Warrior","Death Knight","Hunter","Rogue","Bard"]),job+" attack rows")
+		check(hub.panes.dual_wielding()==(job in ["Warrior","Death Knight","Hunter","Rogue","Bard","Primalist"]),job+" attack rows")
 	hero["class"] = original_class
 	hub.go("Party")
 	await settle()
