@@ -76,8 +76,6 @@ func banner(parent: VBoxContainer, title: String, back: String, callback: Callab
 	label.add_theme_constant_override("outline_size", 4)
 	var badge: TextureRect = ui.picture(head,"",Vector2(42,42))
 	badge.texture = ui.panes.art(faction_name+" Hex Icon" if faction_name in FACTIONS else "Menu Icon")
-	var rail: TextureRect = ui.picture(parent,"",Vector2(0,16))
-	rail.texture = ui.panes.art("rail")
 
 func creation_header(parent: VBoxContainer) -> void:
 	var steps := ["Faction", "Race", "Class", "Stats", "Finish"]
@@ -131,14 +129,12 @@ func menu(parent: Control) -> void:
 	board.add_theme_stylebox_override("panel",ui.box(Color("#170f22f5"),Color("#351c14"),12,1,0))
 	parent.add_child(board)
 	var border := NinePatchRect.new()
-	border.texture = ui.panes.art("map")
+	border.texture = ui.panes.art("slot")
 	border.draw_center = false
 	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in range(4): border.set_patch_margin(side, 35)
+	for side in range(4): border.set_patch_margin(side, 11)
 	board.add_child(border)
 	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var rail: TextureRect = ui.picture(parent,"",Vector2.ZERO)
-	rail.texture = ui.panes.art("rail")
 	var crests: Array[TextureRect] = []
 	for faction_name in FACTIONS:
 		var badge: TextureRect = ui.picture(parent,"",Vector2.ZERO)
@@ -170,8 +166,6 @@ func menu(parent: Control) -> void:
 		title.position.x -= logo*.5
 		board.size = Vector2(w,h)
 		board.position = Vector2(cx-w*.5,top)
-		rail.size = Vector2(w*.72,h*.12)
-		rail.position = Vector2(cx-w*.36,top+h*.065)
 		for i in range(2):
 			var side := minf(w*.17,h*.22)
 			crests[i].size = Vector2.ONE*side
