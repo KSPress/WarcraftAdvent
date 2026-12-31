@@ -173,7 +173,11 @@ func action(parent: Node, title: String, call: Callable, primary: bool = false, 
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if primary:
-		button.add_theme_stylebox_override("normal", plaque(Color("#b47d37")))
+		if parent.has_theme_stylebox("chosen","Button"):
+			button.add_theme_stylebox_override("normal",parent.get_theme_stylebox("chosen","Button"))
+			button.add_theme_color_override("font_color",GOLD)
+		else:
+			button.add_theme_stylebox_override("normal", plaque(Color("#b47d37")))
 	if not icon_path.is_empty():
 		button.icon = texture(icon_path)
 		if title.is_empty(): button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

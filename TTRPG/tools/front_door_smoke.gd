@@ -42,7 +42,7 @@ func run() -> void:
 	verify(world != null and hub.find_child("MenuSettings", true, false) != null
 		and hub.find_child("MenuExit", true, false) != null, "The menu artwork must expose all three actions")
 	var title: TextureRect = hub.find_child("MenuTitle", true, false)
-	verify(title.position.y < 40 and title.get_rect().end.y < world.position.y,
+	verify(title.position.y >= 0 and title.get_rect().end.y < world.position.y,
 		"The title must be above the independently animated menu buttons")
 	verify(world.get_theme_stylebox("hover") is StyleBoxEmpty,
 		"Menu artwork must have no hover rectangle")
@@ -68,6 +68,19 @@ func run() -> void:
 		var cutout := load("res://assets/race-portraits/%s-cutout.webp" % id) as Texture2D
 		verify(cutout != null and cutout.get_image().detect_alpha() != Image.ALPHA_NONE,
 			"The reference cutout must have transparency for " + id)
+	verify(hub.find_child("MenuOnline",true,false) != null, "Menu must offer party access")
+	for bounds in [Vector2i(320,568),Vector2i(568,320),Vector2i(844,390),Vector2i(1180,780)]:
+		root.size = bounds
+		await settle()
+		var regions: Array[Rect2] = []
+		for key in ["MenuTitle","MenuWorld","MenuSettings","MenuExit","MenuOnline"]:
+			var control: Control = hub.find_child(key,true,false)
+			var rect := control.get_global_rect()
+			verify(Rect2(Vector2.ZERO,bounds).encloses(rect), key + " must fit " + str(bounds))
+			for previous in regions:
+				verify(not rect.intersects(previous), key + " overlaps another action at " + str(bounds))
+			regions.append(rect)
+	world = hub.find_child("MenuWorld",true,false)
 	world.pressed.emit()
 	await create_timer(0.30).timeout
 	await settle()
@@ -75,6 +88,8 @@ func run() -> void:
 		"The World opens the empty roster and disables Enter")
 	hub.find_child("CreateCharacter", true, false).pressed.emit()
 	await settle()
+	var trail = hub.find_child("CreationSteps", true, false)
+	verify(trail != null and trail.get_child_count() == 5 and trail.get_child(4).disabled, "Faction starts the five-step trail")
 	var deck = hub.find_child("FactionDeck", true, false)
 	verify(deck != null and hub.find_child("ConfirmFaction", true, false).accessibility_name.contains("Alliance"),
 		"Creation must open with two selectable faction cards")

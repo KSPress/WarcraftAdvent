@@ -340,6 +340,7 @@ func _build() -> void:
 		front.menu(background)
 		return
 	var foyer := tab == "Characters" or stage >= 0
+	if foyer: front.dress(background)
 	var planks := "res://assets/ui/planks.jpg" if ResourceLoader.exists("res://assets/ui/planks.jpg") else "res://assets/oak.webp"
 	var scene := add_race_backdrop(background, screen_race(), "ScreenRaceBackdrop")
 	if scene:
@@ -1026,27 +1027,9 @@ func begin_creation() -> void:
 	refresh()
 
 func creation(parent: VBoxContainer) -> void:
-	if stage == 0:
-		front.faction(parent)
-		return
-	var steps := ["Faction", "Race", "Class", "Stats", "Finish"]
-	var header := wood(parent, 10)
-	corner_trim(header.get_parent())
-	var intro := row(header, 8)
-	var title_box := column(intro, 0)
-	text(title_box, "Create a character", 31 if middle else 26, GOLD, true)
-	text(title_box, draft_faction + "  ·  " + steps[stage], 13, SOFT)
-	action(intro, "Back" if stage > 0 else "Cancel", creation_step.bind(stage - 1) if stage > 0 else go.bind("Party"))
-	var trail := row(header, 4)
-	for index in range(steps.size()):
-		var step := action(trail, steps[index], creation_step.bind(index), index == stage)
-		step.size_flags_horizontal = SIZE_EXPAND_FILL
-		step.custom_minimum_size.y = 34
-		step.add_theme_font_size_override("font_size", 11 if not middle else 13)
-		step.disabled = index >= stage
-		if index == stage:
-			step.add_theme_stylebox_override("disabled", plaque(Color("#c39650")))
+	front.creation_header(parent)
 	match stage:
+		0: front.faction(parent)
 		1, 2: origin_workbench(parent)
 		3: creation_stats(parent)
 		4: creation_departure(parent)
@@ -1102,7 +1085,7 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 	var large := selected >= 0
 	var group := column(parent,4)
 	group.name = "OriginChoices" if large else "AvailableClasses"
-	var columns := 3 if large else 4
+	var columns := 3 if large or size.x < 410 else 4
 	group.add_theme_constant_override("separation",0)
 	var at := 0
 	while at < jobs.size():
@@ -1132,7 +1115,7 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 				if at == selected:
 					caption.add_theme_color_override("font_color",Color.WHITE)
 					cell.flat = false
-					cell.add_theme_stylebox_override("normal",box(Color("#ffbe4118"),GOLD,28,2,0))
+					cell.add_theme_stylebox_override("normal",front.rim("slot",10,0,Color(1.65,.85,1.3)))
 			else:
 				cell.pressed.connect(preview_race_class.bind(race,at))
 			at += 1
@@ -1168,8 +1151,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	index = clampi(index, 0, catalog.size() - 1)
 	var selected: Array = catalog[index]
 	var race_key := str(selected[0]) if stage == 1 else ""
-	var frame := wood(parent, 15 if middle else 10, 0.76)
-	corner_trim(frame.get_parent())
+	var frame: VBoxContainer = front.panel(parent, 14 if middle else 9)
 	var workbench: BoxContainer = row(frame, 12) if wide else column(frame, 10)
 	var picker := column(workbench, 7)
 	if wide:
@@ -1183,7 +1165,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		crest_choices(picker,available,index)
 	else:
 		var grid := GridContainer.new()
-		grid.columns = 2 if wide else 4
+		grid.columns = 2 if wide or size.x < 360 else 4
 		grid.name = "OriginChoices"
 		grid.add_theme_constant_override("h_separation", 5)
 		grid.add_theme_constant_override("v_separation", 5)
@@ -1207,7 +1189,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		action(gallery_column, "My photos" if show_race_examples else "Race examples", func() -> void:
 			show_race_examples = not show_race_examples
 			refresh(true))
-	var preview := paper(workbench, 14 if wide else 12)
+	var preview: VBoxContainer = front.panel(workbench, 16, true)
 	preview.size_flags_stretch_ratio = 0.85
 	var description := preview
 	var compact := false
@@ -1326,10 +1308,14 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	tile.tooltip_text = label
 	tile.accessibility_name = "Preview " + label
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
-	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 83 if wide and not short_window else 66
+	tile.custom_minimum_size.y = 96 if wide else 86
 	var contents := VBoxContainer.new()
 	tile.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	contents.offset_top = 6
+	contents.offset_left = 5
+	contents.offset_right = -5
+	contents.offset_bottom = -6
 	contents.mouse_filter = MOUSE_FILTER_IGNORE
 	contents.alignment = BoxContainer.ALIGNMENT_CENTER
 	contents.add_theme_constant_override("separation", 2)
@@ -1569,13 +1555,13 @@ func adjust_stat(stat: String, delta: int) -> void:
 
 func creation_stats(parent: VBoxContainer) -> void:
 	var sides := half(parent, true)
-	var stat_card := wood(sides[0])
-	corner_trim(stat_card.get_parent())
+	var stat_card: VBoxContainer = front.panel(sides[0])
 	var bonus: String = draft_bonus if draft_race[2] == "Any" else draft_race[2]
 	heading(stat_card, "Assign your points", "%d points remaining  ·  Four choices + one racial point" % remaining_points())
 	for stat in ChronicleScript.STATS:
 		var line := row(stat_card, 5)
-		picture(line, icon_path(STAT_ICONS[ChronicleScript.STATS.find(stat)]), Vector2(29, 29))
+		var stat_icon := picture(line, "", Vector2(32, 32))
+		stat_icon.texture = panes.art(stat + " Stat Icon")
 		var label := column(line, 2)
 		text(label, stat, 20, GOLD, true)
 		if middle:
@@ -1598,7 +1584,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 	picker.name = "AncestrySkill"
 	var next := action(stat_card, "Choose a starting location", creation_step.bind(4), true)
 	next.disabled = remaining_points() != 0 or draft_racial_skill.is_empty()
-	var totals := paper(sides[1])
+	var totals: VBoxContainer = front.panel(sides[1], 16, true)
 	var final_scores := scores.duplicate()
 	final_scores[bonus] += 1
 	origin_medallion(totals, "res://assets/crests/%s.webp" % draft_class[1], Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 144)
@@ -1613,8 +1599,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 
 func creation_departure(parent: VBoxContainer) -> void:
 	var split := half(parent, true)
-	var card := wood(split[0])
-	corner_trim(card.get_parent())
+	var card: VBoxContainer = front.panel(split[0])
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
 	text(card, "Your origin grants two basic class abilities and starting equipment.", 15, CREAM)
 	var options: Array = HOME_ZONES[draft_faction].duplicate()
@@ -1641,7 +1626,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var names := []
 	for id in options:
 		names.append(zone_name(id))
-	var ticket := paper(split[1])
+	var ticket: VBoxContainer = front.panel(split[1], 16, true)
 	character_reference(ticket, draft_references, portrait_path(draft_race[1], draft_gender), faction_accent(draft_faction), 230 if wide else 150, draft_race[0])
 	reference_controls(ticket, draft_references, {})
 	text(ticket, "Your first journey", 25, INK, true)
