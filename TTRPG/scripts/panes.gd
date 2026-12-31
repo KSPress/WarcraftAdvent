@@ -273,7 +273,6 @@ func dock():
 
 func header():
 	if ui.tab=="Spells":
-		pic(left,"rail",101,52,518,55)
 		for x in [15,573]:
 			var wing = pic(left,"cap",x,0,132,201)
 			wing.flip_h = x>100
