@@ -15,6 +15,11 @@ func settle() -> void:
 	for frame in range(4):
 		await process_frame
 
+func verify_no_purple_rail(hub: Control) -> void:
+	var rail: Texture2D = hub.panes.art("rail")
+	for image in hub.find_children("*", "TextureRect", true, false):
+		verify(image.texture != rail, "Decorative purple rail must not appear in the menu, creation header, or spellbook")
+
 func verify_backdrop(hub: Control, race: String) -> void:
 	var backdrop := hub.find_child("ScreenRaceBackdrop", true, false) as TextureRect
 	verify(backdrop != null and backdrop.get_parent() == hub.surface
@@ -28,6 +33,10 @@ func run() -> void:
 	var hub = preload("res://hub.tscn").instantiate()
 	root.add_child(hub)
 	await settle()
+	verify_no_purple_rail(hub)
+	var board := hub.find_child("MenuPane", true, false) as Panel
+	var outline := board.get_child(0) as NinePatchRect
+	verify(outline.texture == hub.panes.art("slot"), "Menu pane must use the gold slot frame")
 	var book: Chronicle = hub.book
 	var human: Array = book.origins.Alliance[0]
 	var kul_tiran: Array = book.origins.Alliance[1]
@@ -86,8 +95,10 @@ func run() -> void:
 	await settle()
 	verify(hub.tab == "Characters" and hub.find_child("EnterSelectedCharacter", true, false).disabled,
 		"The World opens the empty roster and disables Enter")
+	verify_no_purple_rail(hub)
 	hub.find_child("CreateCharacter", true, false).pressed.emit()
 	await settle()
+	verify_no_purple_rail(hub)
 	var trail = hub.find_child("CreationSteps", true, false)
 	verify(trail != null and trail.get_child_count() == 5 and trail.get_child(4).disabled, "Faction starts the five-step trail")
 	var deck = hub.find_child("FactionDeck", true, false)
@@ -133,6 +144,7 @@ func run() -> void:
 	await settle()
 	root.size = Vector2i(412, 844)
 	await settle()
+	verify_no_purple_rail(hub)
 	var picker = hub.find_child("ClassOrigin", true, false)
 	verify(picker != null and picker.item_count == 4 and hub.find_child("CharacterBackstory", true, false) != null,
 		"Portrait creation must offer three class origins, Custom, and a backstory field")
@@ -185,6 +197,9 @@ func run() -> void:
 	hub.find_child("EnterSelectedCharacter", true, false).pressed.emit()
 	await settle()
 	verify(book.hero().name == "Korga" and book.location == "363", "Enter must restore the chosen hero's saved location")
+	hub.go("Spells")
+	await settle()
+	verify_no_purple_rail(hub)
 	book.travel("14")
 	var revived := Chronicle.new()
 	revived.load_catalog()
