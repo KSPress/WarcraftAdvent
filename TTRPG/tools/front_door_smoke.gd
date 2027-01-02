@@ -15,6 +15,11 @@ func settle() -> void:
 	for frame in range(4):
 		await process_frame
 
+func verify_no_purple_rail(hub: Control) -> void:
+	var rail: Texture2D = hub.panes.art("rail")
+	for image in hub.find_children("*", "TextureRect", true, false):
+		verify(image.texture != rail, "Decorative purple rail must not appear in the menu, creation header, or spellbook")
+
 func verify_backdrop(hub: Control, race: String) -> void:
 	var backdrop := hub.find_child("ScreenRaceBackdrop", true, false) as TextureRect
 	verify(backdrop != null and backdrop.get_parent() == hub.surface
@@ -28,6 +33,10 @@ func run() -> void:
 	var hub = preload("res://hub.tscn").instantiate()
 	root.add_child(hub)
 	await settle()
+	verify_no_purple_rail(hub)
+	var board := hub.find_child("MenuPane", true, false) as Panel
+	var outline := board.get_child(0) as NinePatchRect
+	verify(outline.texture == hub.panes.art("slot"), "Menu pane must use the gold slot frame")
 	var book: Chronicle = hub.book
 	var human: Array = book.origins.Alliance[0]
 	var kul_tiran: Array = book.origins.Alliance[1]
@@ -42,7 +51,7 @@ func run() -> void:
 	verify(world != null and hub.find_child("MenuSettings", true, false) != null
 		and hub.find_child("MenuExit", true, false) != null, "The menu artwork must expose all three actions")
 	var title: TextureRect = hub.find_child("MenuTitle", true, false)
-	verify(title.position.y < 40 and title.get_rect().end.y < world.position.y,
+	verify(title.position.y >= 0 and title.get_rect().end.y < world.position.y,
 		"The title must be above the independently animated menu buttons")
 	verify(world.get_theme_stylebox("hover") is StyleBoxEmpty,
 		"Menu artwork must have no hover rectangle")
@@ -68,13 +77,30 @@ func run() -> void:
 		var cutout := load("res://assets/race-portraits/%s-cutout.webp" % id) as Texture2D
 		verify(cutout != null and cutout.get_image().detect_alpha() != Image.ALPHA_NONE,
 			"The reference cutout must have transparency for " + id)
+	verify(hub.find_child("MenuOnline",true,false) != null, "Menu must offer party access")
+	for bounds in [Vector2i(320,568),Vector2i(568,320),Vector2i(844,390),Vector2i(1180,780)]:
+		root.size = bounds
+		await settle()
+		var regions: Array[Rect2] = []
+		for key in ["MenuTitle","MenuWorld","MenuSettings","MenuExit","MenuOnline"]:
+			var control: Control = hub.find_child(key,true,false)
+			var rect := control.get_global_rect()
+			verify(Rect2(Vector2.ZERO,bounds).encloses(rect), key + " must fit " + str(bounds))
+			for previous in regions:
+				verify(not rect.intersects(previous), key + " overlaps another action at " + str(bounds))
+			regions.append(rect)
+	world = hub.find_child("MenuWorld",true,false)
 	world.pressed.emit()
 	await create_timer(0.30).timeout
 	await settle()
 	verify(hub.tab == "Characters" and hub.find_child("EnterSelectedCharacter", true, false).disabled,
 		"The World opens the empty roster and disables Enter")
+	verify_no_purple_rail(hub)
 	hub.find_child("CreateCharacter", true, false).pressed.emit()
 	await settle()
+	verify_no_purple_rail(hub)
+	var trail = hub.find_child("CreationSteps", true, false)
+	verify(trail != null and trail.get_child_count() == 5 and trail.get_child(4).disabled, "Faction starts the five-step trail")
 	var deck = hub.find_child("FactionDeck", true, false)
 	verify(deck != null and hub.find_child("ConfirmFaction", true, false).accessibility_name.contains("Alliance"),
 		"Creation must open with two selectable faction cards")
@@ -118,9 +144,10 @@ func run() -> void:
 	await settle()
 	root.size = Vector2i(412, 844)
 	await settle()
-	var picker = hub.find_child("StarterGear", true, false)
-	verify(picker != null and picker.item_count == 2 and hub.find_child("CharacterBackstory", true, false) != null,
-		"Portrait creation must offer two kits and a backstory field")
+	verify_no_purple_rail(hub)
+	var picker = hub.find_child("ClassOrigin", true, false)
+	verify(picker != null and picker.item_count == 4 and hub.find_child("CharacterBackstory", true, false) != null,
+		"Portrait creation must offer three class origins, Custom, and a backstory field")
 	picker.select(1)
 	picker.item_selected.emit(1)
 	var image := Image.create_empty(120, 160, false, Image.FORMAT_RGB8)
@@ -137,13 +164,16 @@ func run() -> void:
 		and book.character_zone(first) == "363", "A created character must keep their backstory, photo, and starting zone")
 	verify(first.racial_skill == "Athletics" and book.effective_stat(first, "Athletics") == book.effective_stat(first, "Strength") and hub.tabletop.proficient(first, "Athletics"),
 		"Ancestry training grants proficiency without adding a point")
-	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "2361")
-		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Warrior kit should be granted")
+	verify(first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "1194")
+		and not first.bag.any(func(stack: Dictionary) -> bool: return stack.id == "25"), "Only the chosen Gladiator origin equipment should be granted")
 	(await book.create_hero("Tessa", "Alliance", book.origins.Alliance[0], book.origins.classes[7],
 		{"Strength": 0, "Intellect": 3, "Spirit": 1, "Agility": 0}, "1519"))
 	book.add_companion("Wolf", "Beast", first.identity)
 	hub.front.open_roster()
 	hub.front.choose_member(first.identity)
+	await settle()
+	verify(hub.tab == "Party" and book.hero().name == "Korga" and book.location == "363", "Roster tap opens Korga in the saved zone")
+	hub.front.open_roster()
 	await settle()
 	verify_backdrop(hub, "orc")
 	var labels := hub.find_children("*", "Button", true, false)
@@ -151,8 +181,14 @@ func run() -> void:
 		"Roster entries must show the race and a diamond beside the total")
 	hub.front.choose_member(book.party[1].identity)
 	await settle()
+	verify(hub.tab == "Party" and book.hero().name == "Tessa" and book.location == "1519", "Roster tap opens Tessa in the saved zone")
+	hub.front.open_roster()
+	await settle()
 	verify_backdrop(hub, "human")
 	hub.front.choose_member(first.identity)
+	await settle()
+	verify(hub.tab == "Party" and book.hero().name == "Korga" and book.location == "363", "Roster tap opens Korga in the saved zone")
+	hub.front.open_roster()
 	await settle()
 	var reference = hub.find_child("CharacterReferencePhoto", true, false)
 	verify(reference != null and reference.texture.get_size() == Vector2(120, 160),
@@ -161,6 +197,9 @@ func run() -> void:
 	hub.find_child("EnterSelectedCharacter", true, false).pressed.emit()
 	await settle()
 	verify(book.hero().name == "Korga" and book.location == "363", "Enter must restore the chosen hero's saved location")
+	hub.go("Spells")
+	await settle()
+	verify_no_purple_rail(hub)
 	book.travel("14")
 	var revived := Chronicle.new()
 	revived.load_catalog()

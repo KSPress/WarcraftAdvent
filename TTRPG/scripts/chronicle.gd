@@ -192,6 +192,7 @@ var racial_spell: Dictionary = {}
 var class_lore := {}
 var spellbook := {}
 var class_kits := {}
+var class_origins := {}
 var trainer_schools := {}
 var trainer_races := {}
 var spell_icons := {}
@@ -257,6 +258,8 @@ var met := {}
 var journal := {}
 var table_mode := true
 var audio_enabled := true
+var effects_enabled := true
+var effects_volume := 0.75
 var notes := ""
 var notice := ""
 var rules := Rules.new()
@@ -271,9 +274,11 @@ var roll_log: Array = []
 # Session only. Never serialize undo records into a character or cloud save.
 var action_history := {}
 signal history_changed
+signal gameplay_effect(kind: String)
 var encounter := {}
 var save_path := SAVE
 var cloud_revision := 0
+var trade_version := 0
 var cloud_dirty := false
 
 static func load_json(path: String) -> Dictionary:
@@ -292,6 +297,7 @@ func load_catalog() -> void:
 	class_training = load_json("res://data/class_training.json")
 	expand_catalog(load_json("res://data/techniques.json"))
 	configure_schools()
+	load_class_origins()
 	zones = load_json("res://data/zones.json")
 	zones.merge(WorldAtlas.EXTRA_ZONES)
 	npc_locations = load_json("res://data/npc_locations.json")
@@ -403,6 +409,7 @@ func load_catalog() -> void:
 		elif seed.name in ["Padded Flightsuit", "Fiber Armor", "Mageweave Fiber Armor", "Spellbreaker Weave (Very Rare)"]:
 			seed.stat = "Spirit" if seed.name.begins_with("Spellbreaker") else "Intellect"
 		items[id] = normalize_item(seed)
+	add_origin_gear()
 	items["fr-claws"] = normalize_item({"name": "Natural weapon", "category": "Melee", "slots": 0, "die": 4, "stat": "Strength", "description": "Claws, horns, or a bite."})
 
 func remove_ammunition() -> void:
@@ -520,9 +527,9 @@ func zone_data(id: String) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	return {
-		"party": party, "active": active, "location": location, "visited": visited, "marked_regions": marked_regions,
+		"party": party, "active": active, "trade_version": trade_version, "location": location, "visited": visited, "marked_regions": marked_regions,
 		"met": met, "journal": journal, "table_mode": table_mode,
-		"audio": audio_enabled, "notes": notes, "item_overrides": item_overrides,
+		"audio": audio_enabled, "effects_enabled":effects_enabled, "effects_volume":effects_volume, "notes": notes, "item_overrides": item_overrides,
 		"imported_items": imported_items, "vehicles": archived_vehicles, "retired_opponents": retired_opponents,
 		"roll_log": roll_log
 	}
@@ -587,6 +594,7 @@ func apply_snapshot(stored: Dictionary) -> void:
 			items[id] = normalize_item(seed_items[id])
 		elif not str(id).is_valid_int() and id != "fr-claws":
 			items.erase(id)
+	trade_version = maxi(0,int(stored.get("trade_version",0)))
 	party = stored.get("party", [])
 	active = clampi(stored.get("active", 0), 0, maxi(0, party.size() - 1))
 	location = stored.get("location", "9")
@@ -596,6 +604,8 @@ func apply_snapshot(stored: Dictionary) -> void:
 	journal = stored.get("journal", {})
 	table_mode = stored.get("table_mode", true)
 	audio_enabled = stored.get("audio", true)
+	effects_enabled = stored.get("effects_enabled",true)
+	effects_volume = clampf(float(stored.get("effects_volume",0.75)),0.0,1.0)
 	notes = stored.get("notes", "")
 	item_overrides = stored.get("item_overrides", {})
 	imported_items = stored.get("imported_items", {})
@@ -643,11 +653,121 @@ const STARTER_KITS := {
 func starter_kits(job: String) -> Array:
 	return STARTER_KITS.get(job, [])
 
+# Origins are independent of specialization and backgrounds. Preserve old save IDs.
+func origin_name_key(value: String) -> String:
+	return value.to_lower().replace("'", "").replace("’", "").replace(" ", "").replace(":", "")
+
+func load_class_origins() -> void:
+	class_origins = load_json("res://data/class_origins.json")
+	for job: String in class_origins:
+		for entry: Dictionary in class_origins[job].abilities:
+			var key := origin_name_key(entry.name)
+			if key == "judgement": key = "judgment"
+			var found := ""
+			for group: String in class_kits[job]:
+				for spell: Dictionary in class_kits[job][group]:
+					if origin_name_key(spell.name) == key:
+						found = str(spell.id)
+						break
+				if not found.is_empty(): break
+			if found.is_empty():
+				found = "origin_" + key
+				var detail: String = entry.get("description", "")
+				if detail.is_empty(): detail = "Introductory class ability."
+				var spell := {"id": found, "name": entry.name,
+					"school": job, "description": detail + " Exact effects are GM-adjudicated until finalized.",
+					"manual_origin": true, "origin_lane": entry.lane}
+				if not entry.get("client_icon","").is_empty(): spell.client_icon = entry.client_icon
+				class_kits[job].Shared.append(spell)
+			entry.id = found
+
+func add_origin_gear() -> void:
+	# Missing mundane starter equipment has no invented stat or recovery bonus.
+	for entry: Array in [
+		["wa-origin-holy-tome", "Holy Tome", "inv_misc_book_07", true],
+		["wa-origin-spellbook", "Apprentice Spellbook", "inv_misc_book_09", true],
+		["wa-origin-idol", "Nature Idol", "inv_misc_gem_emerald_02", true],
+		["wa-origin-focus", "Arcane Focus", "inv_misc_gem_crystal_01", true],
+		["wa-origin-flute", "Flute", "inv_misc_flute_01", false],
+		["wa-origin-drum", "Hand Drum", "inv_misc_drum_01", false],
+		["wa-origin-lute", "Lute", "inv_misc_toy_07", false]]:
+		var item := normalize_item({"name":entry[1], "icon":entry[2], "category":"Gear",
+			"type":23 if entry[3] else 0, "class":4 if entry[3] else 15,
+			"origin_offhand":entry[3], "description":"Starting equipment. Additional effects are not yet defined."})
+		item.catalog_key = entry[0]
+		items[entry[0]] = item
+	for entry: Array in [["wa-origin-spear","Training Spear","39202"], ["wa-origin-fire-wand","Basic Fire Wand","5235"]]:
+		var item: Dictionary = items[entry[2]].duplicate(true)
+		item.name = entry[1]
+		item.catalog_key = entry[0]
+		item.erase("illustration")
+		item.gear_hint = 1
+		item.item_level = 1
+		item.required_level = 1
+		item.requirements = []
+		item.statReq = 0
+		item.buy = 0
+		item.sell = 0
+		Equipment.tune_warcraft(item)
+		items[entry[0]] = item
+
+func origin_options(job: String) -> Array:
+	return class_origins.get(job, {}).get("origins", [])
+
+func origin_basics(job: String) -> Array:
+	return class_origins.get(job, {}).get("abilities", [])
+
+func origin_packages(job: String, choice: int) -> Array:
+	var options := origin_options(job)
+	if choice >= 0 and choice < options.size(): return options[choice].packages
+	var result: Array = []
+	if choice == options.size():
+		for option: Dictionary in options:
+			for package: Array in option.packages:
+				if not result.has(package): result.append(package)
+	return result
+
+func resolve_origin(job: String, selection: Dictionary) -> Dictionary:
+	var options := origin_options(job)
+	var choice := int(selection.get("choice", -1))
+	var package_index := int(selection.get("package", -1))
+	var packages := origin_packages(job, choice)
+	if options.is_empty() or choice < 0 or choice > options.size() or package_index < 0 or package_index >= packages.size():
+		return {}
+	var chosen: Array = selection.get("abilities", []) if choice == options.size() else options[choice].abilities
+	if chosen.size() != 2 or chosen[0] == chosen[1]: return {}
+	var ids: Array = []
+	for name in chosen:
+		var match_entry := origin_basics(job).filter(func(entry): return entry.name == name)
+		if match_entry.size() != 1: return {}
+		ids.append(match_entry[0].id)
+	var gear: Array = packages[package_index]
+	for id in gear:
+		if not items.has(id): return {}
+	var name := "Custom" if choice == options.size() else str(options[choice].name)
+	if choice == options.size() and not str(selection.get("name", "")).strip_edges().is_empty():
+		name = str(selection.name).strip_edges().left(36)
+	return {"name":name, "custom":choice == options.size(), "abilities":ids, "gear":gear.duplicate()}
+
+func is_origin_basic(actor: Dictionary, id: String) -> bool:
+	if not actor.has("class_origin"): return false
+	return origin_basics(actor.get("class", "")).any(func(entry): return entry.id == id)
+
+func basic_lane(actor: Dictionary, spell: Dictionary) -> String:
+	if is_origin_basic(actor, str(spell.id)):
+		for entry: Dictionary in origin_basics(actor["class"]):
+			if entry.id == spell.id: return entry.lane
+	return spell.get("origin_lane", BASIC_LANES.get(actor["class"], {}).get(str(spell.id), "Shared"))
+
 func character_zone(actor: Dictionary) -> String:
 	var zone: String = actor.get("current_zone", location)
 	return zone if zones.has(zone) else location
 
 func create_hero(name: String, faction: String, race: Array, job: Array, stats: Dictionary, start: String, backgrounds: Array = [], signature: String = "", gender: String = "male", references: Array = [], creation: Dictionary = {}) -> void:
+	var origin: Dictionary = {}
+	if creation.has("origin"):
+		origin = resolve_origin(job[0], creation.origin)
+		if origin.is_empty(): return
 	var recruit := {
 		"name": name, "faction": faction, "race": race[0], "portrait": race[1], "class": job[0], "gender": gender,
 		"crest": job[1], "primary": job[2], "secondary": job[3], "stats": stats.duplicate(), "references": references.duplicate(),
@@ -655,6 +775,11 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 		"milestones": 0, "mounts": [], "pets": [], "hearth": start, "current_zone": start,
 		"starter_class_points": class_stat_total({"stats": stats, "primary": job[2], "secondary": job[3]})
 	}
+	if not origin.is_empty():
+		recruit.class_origin = origin
+		recruit.known_abilities = origin.abilities.duplicate()
+		recruit.prepared = origin.abilities.duplicate()
+		recruit.legacy_talents = []
 	setup_actor(recruit)
 	recruit.signature = signature
 	var training := str(creation.get("racial_skill", ""))
@@ -665,7 +790,10 @@ func create_hero(name: String, faction: String, race: Array, job: Array, stats: 
 		receive(recruit.bag, "fr-claws", 1)
 	var loadouts := starter_kits(job[0])
 	var selected := int(creation.get("kit", -1))
-	if selected >= 0 and selected < loadouts.size():
+	if not origin.is_empty():
+		for id: String in origin.gear:
+			receive(recruit.bag, id, 1)
+	elif selected >= 0 and selected < loadouts.size():
 		for id: String in loadouts[selected][1]:
 			receive(recruit.bag, id, 1)
 	else:
@@ -736,7 +864,7 @@ func ability_group(actor: Dictionary, id: String) -> String:
 	return ""
 
 func class_capacity(actor: Dictionary) -> int:
-	return mini(15, class_stat_total(actor))
+	return mini(15, maxi(2 if actor.has("class_origin") else 0, class_stat_total(actor)))
 
 # Ordered from keystone to capstone. A fork may converge in a nearby school.
 const TALENT_LEVELS := [5,6,6,8,10,10,11,13,13,15]
@@ -754,7 +882,7 @@ func talent_parents(job: String, lane: String, index: int) -> Array:
 	return options
 
 func talent_path_problem(actor: Dictionary, lane: String, id: String) -> String:
-	if lane=="Shared": return ""
+	if lane=="Shared" or is_origin_basic(actor,id): return ""
 	var job: String = actor["class"]
 	var index: int = class_kits[job][lane].find_custom(func(s): return s.id==id)
 	var parents := talent_parents(job,lane,index)
@@ -764,6 +892,7 @@ func talent_path_problem(actor: Dictionary, lane: String, id: String) -> String:
 	return "Learn one first · " + " / ".join(names)
 
 func ability_tier(actor: Dictionary, id: String) -> int:
+	if is_origin_basic(actor,id): return 0
 	var group := ability_group(actor, id)
 	if group == "Shared" or group.is_empty():
 		return 0
@@ -815,11 +944,16 @@ func spellbook_groups(actor: Dictionary) -> Dictionary:
 	var result := {"Shared":[]}
 	for lane in source:
 		if lane!="Shared": result[lane] = []
-	for spell: Dictionary in source.Shared:
-		var lane: String = BASIC_LANES[job][str(spell.id)]
-		result[school_name(job,lane)].append(spell)
-	for lane in result:
-		if lane!="Shared": result[lane].append_array(source[lane])
+	for group in source:
+		for spell: Dictionary in source[group]:
+			var basic := is_origin_basic(actor, str(spell.id))
+			if group == "Shared":
+				if not actor.has("class_origin") and spell.get("manual_origin",false): continue
+			var lane: String = school_name(job, basic_lane(actor,spell)) if basic or group == "Shared" else group
+			# The existing tab system uses legacy discipline names until that migration is approved.
+			lane = {"Land":"Elemental", "Sky":"Enhancement", "Sea":"Restoration", "Petal":"Petals", "Leaf":"Leaves"}.get(lane,lane)
+			if not result.has(lane): lane = "Shared"
+			result[lane].append(spell)
 	return result
 
 func sync_prepared(actor: Dictionary) -> void:
@@ -910,7 +1044,7 @@ func ability_cost(actor: Dictionary, id: Variant) -> int:
 	var key := reward_item_key(id)
 	var group := ability_group(actor, key)
 	if group.is_empty(): return 0
-	if group == "Shared": return 100
+	if group == "Shared" or is_origin_basic(actor,key): return 100
 	var job: String = actor["class"]
 	for spell in class_kits[job][group]:
 		if str(spell.id) != key: continue
@@ -934,7 +1068,7 @@ func training_problem(actor: Dictionary, id: String, npc: Dictionary, zone: Stri
 	var reason := ability_lock(actor, id)
 	if not reason.is_empty():
 		return reason
-	if group != "Shared" and group != trainer_school(actor, npc, zone):
+	if group != "Shared" and not is_origin_basic(actor,id) and group != trainer_school(actor, npc, zone):
 		return "Visit a %s trainer." % group
 	var path := talent_path_problem(actor,group,id)
 	if not path.is_empty(): return path
@@ -1923,9 +2057,18 @@ func remember_changes() -> void:
 		var known := action_history.has(id) and is_same(action_history[id].actor,member)
 		actions_for(member)
 		var history: Dictionary = action_history[id]
-		var edits := undo_fields(history.previous,member)
+		var previous: Dictionary = history.previous
+		var edits := undo_fields(previous,member)
 		history.previous = member.duplicate(true)
 		if not known or restoring_step: continue
+		if previous.has("hp") and member.has("hp") and int(member.hp)<int(previous.hp):
+			gameplay_effect.emit("damage")
+		var previous_stats: Dictionary = previous.get("stats",{})
+		var current_stats: Dictionary = member.get("stats",{})
+		for stat in current_stats:
+			if previous_stats.has(stat) and int(current_stats[stat])>int(previous_stats[stat]):
+				gameplay_effect.emit("stat")
+				break
 		if edits or (rolled and current.get("owner","")==id) or (step.world and is_same(member,hero())):
 			step.actors.append(id)
 			step.fields[id] = edits

@@ -1,0 +1,10 @@
+# Replace with the DuckDNS hostname actually registered by the owner.
+# Router external TCP 80 -> this host TCP 8080; external TCP 443 -> this host TCP 8443.
+# Run only after the private access gate is enabled and local API checks pass.
+{
+    http_port 8080
+    https_port 8443
+}
+{$WA_PUBLIC_HOSTNAME} {
+    reverse_proxy 127.0.0.1:8790
+}

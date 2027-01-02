@@ -74,6 +74,10 @@ var tabletop: RefCounted
 var front: RefCounted
 var draft_backstory := ""
 var draft_kit := 0
+var draft_origin := 0
+var draft_origin_package := 0
+var draft_origin_abilities: Array = ["", ""]
+var draft_origin_name := ""
 var draft_backgrounds := [-1, -1]
 var draft_signature := ""
 var draft_racial_skill := ""
@@ -122,6 +126,7 @@ var surface: Control
 var scroll: ScrollContainer
 var toast: Label
 var audio: AudioStreamPlayer
+var sound_effects = preload("res://scripts/game_sound_effects.gd").new()
 var voice_request: HTTPRequest
 var dice_tray: Control
 var dice_input: Node
@@ -171,6 +176,11 @@ func _ready() -> void:
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	audio.finished.connect(_audio_finished)
+	sound_effects.name = "GameSoundEffects"
+	add_child(sound_effects)
+	sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
+	sound_effects.register_buttons(self)
+	book.gameplay_effect.connect(sound_effects.gameplay_effect)
 	if OS.has_feature("hosted_preview"):
 		voice_request = HTTPRequest.new()
 		voice_request.timeout = 15
@@ -256,6 +266,8 @@ func _resize() -> void:
 		_build.call_deferred()
 
 func refresh(keep_scroll: bool = false) -> void:
+	if is_instance_valid(sound_effects) and sound_effects.is_inside_tree():
+		sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
 	if layout_pending:
 		return
 	layout_pending = true
@@ -328,6 +340,7 @@ func _build() -> void:
 		front.menu(background)
 		return
 	var foyer := tab == "Characters" or stage >= 0
+	if foyer: front.dress(background)
 	var planks := "res://assets/ui/planks.jpg" if ResourceLoader.exists("res://assets/ui/planks.jpg") else "res://assets/oak.webp"
 	var scene := add_race_backdrop(background, screen_race(), "ScreenRaceBackdrop")
 	if scene:
@@ -417,9 +430,7 @@ func make_header() -> void:
 	brand.add_child(home_button)
 	var name := text(brand, "Warcraft Adventures", 22 if short_window or not middle else 26, GOLD, true)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if short_window:
-		brand.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if wide and not short_window:
 		action(brand, "Online", go.bind("Online"), tab == "Online")
@@ -535,6 +546,22 @@ func general_settings(parent: VBoxContainer) -> void:
 	var toggles := flow(panel)
 	action(toggles, "Account & online party", go.bind("Online"))
 	action(toggles, "VoiceOver: %s" % ("On" if book.audio_enabled else "Off"), toggle_audio)
+	action(toggles,"Sound effects: %s"%("On" if book.effects_enabled else "Off"),toggle_effects)
+	var volume_row := row(panel,6)
+	var volume_label := text(volume_row,"Effects volume: %d%%"%roundi(book.effects_volume*100.0),15,SOFT)
+	var slider := HSlider.new()
+	slider.name = "EffectsVolume"
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = book.effects_volume*100.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	volume_row.add_child(slider)
+	slider.value_changed.connect(func(value: float):
+		book.effects_volume = value/100.0
+		volume_label.text = "Effects volume: %d%%"%roundi(value)
+		sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
+		book.save())
 	action(toggles, "Switch to %s view" % ("Player" if book.table_mode else "Game Master"), toggle_mode)
 	var updates := wood(parent)
 	heading(updates, "App updates", "Installed version %s" % ProjectSettings.get_setting("application/config/version"))
@@ -654,6 +681,7 @@ func online_changed(profile_changed: bool) -> void:
 		refresh(true)
 
 func online_screen(parent: VBoxContainer) -> void:
+	online.refresh_when_idle = online.busy
 	var panel := wood(parent)
 	heading(panel, "Online chronicle")
 	if not online.status.is_empty():
@@ -683,8 +711,12 @@ func online_screen(parent: VBoxContainer) -> void:
 	if online.allow_import and book.party.is_empty():
 		action(account_actions, "Copy device chronicle to account", online.import_local)
 	if online.conflict:
-		action(account_actions, "Keep this device’s copy", online.resolve_conflict.bind(true))
+		action(account_actions, "Keep this device’s copy", online.resolve_conflict.bind(true)).disabled = online.trade_conflict
 		action(account_actions, "Load cloud copy", online.resolve_conflict.bind(false))
+	if not book.party.is_empty():
+		var hero_names: Array = book.party.map(func(actor): return str(actor.name)+" · "+str(actor["class"]))
+		text(panel,"Active character",14,GOLD)
+		select_option(panel,hero_names,book.active,func(index: int): select_hero(index, true))
 	var group := wood(parent)
 	heading(group, "Online party")
 	if online.party.is_empty():
@@ -710,6 +742,193 @@ func online_screen(parent: VBoxContainer) -> void:
 		if not character.is_empty():
 			text(details, "%s · %s %s" % [character.name, character.race, character["class"]], 14, CREAM)
 	action(group, "Leave party", online.change_party.bind("party", HTTPClient.METHOD_DELETE, {}))
+	var trades := wood(parent)
+	heading(trades,"Party trades")
+	action(trades,"Make a trade offer",open_online_trade.bind(-1),true).disabled = online.busy or online.conflict or not online.online_now or book.hero().get("bag",[]).is_empty() or online.trade_targets().is_empty()
+	var offers: Array = online.party.get("trades",[])
+	if offers.is_empty():
+		text(trades,"No trade offers.",15,SOFT)
+	for trade: Dictionary in offers:
+		var details := column(trades,4)
+		text(details,"%s × %s" % [trade.qty,trade.name],18,GOLD,true)
+		text(details,("From "+str(trade.sender)) if trade.incoming else ("To "+str(trade.receiver)),15,CREAM)
+		text(details,("Gift" if int(trade.price)==0 else ChronicleScript.item_price(int(trade.price)))+" · "+str(trade.status).capitalize(),14,SOFT)
+		if trade.status=="pending":
+			var choices := flow(details,6)
+			var blocked := online.busy or online.conflict or not online.online_now
+			var tid := str(trade.id)
+			if trade.incoming:
+				var receiver := book.actor_by_id(str(trade.to_hero))
+				var wrong_hero := receiver.is_empty() or not is_same(book.hero(), receiver)
+				if not receiver.is_empty():
+					text(details, "For " + str(receiver.name), 15, GOLD)
+				action(choices,"Accept",online.respond_trade.bind(tid,"accept"),true).disabled = blocked or wrong_hero
+				action(choices,"Decline",online.respond_trade.bind(tid,"decline")).disabled = blocked
+				if receiver.is_empty():
+					text(details, "Recipient character unavailable.", 14, SOFT)
+				elif wrong_hero:
+					action(details, "Switch to " + str(receiver.name), select_hero.bind(book.party.find(receiver))).disabled = blocked
+			else:
+				action(choices,"Cancel offer",online.respond_trade.bind(tid,"cancel")).disabled = blocked
+
+func open_online_trade(preselected: int = -1) -> void:
+	open_party_trade(preselected, true)
+
+func online_item(id: String) -> bool:
+	return book.items.has(id) and not book.imported_items.has(id) and not book.item_overrides.has(id)
+
+func fit_trade_dialog(dialog: ConfirmationDialog) -> void:
+	var bounds := Vector2i(size)
+	dialog.size = Vector2i(mini(400, bounds.x - 24), mini(540, bounds.y - 80))
+	dialog.position = (bounds - dialog.size) / 2
+
+func open_party_trade(preselected: int = -1, online_only: bool = false) -> void:
+	var actor := book.hero()
+	if actor.is_empty() or (preselected >= 0 and bag_stack(preselected).is_empty()):
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Party trade"
+	dialog.dialog_hide_on_ok = false
+	dialog.get_ok_button().hide()
+	dialog.canceled.connect(dialog.queue_free)
+	var viewport := ScrollContainer.new()
+	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	viewport.follow_focus = true
+	dialog.add_child(viewport)
+	var directory := column(viewport, 6)
+	text(directory, "Trade from " + str(actor.name), 18, GOLD, true)
+	var targets: Array = []
+	if not online_only:
+		for member: Dictionary in bag_trade_targets(actor):
+			targets.append({"local":member, "character":member})
+	var available: bool = not online.token.is_empty() and online.online_now and not online.conflict and actor.get("kind","Hero") == "Hero"
+	var remote: Array = online.trade_targets() if available else []
+	targets.append_array(remote)
+	var empty: bool = actor.bag.is_empty()
+	var fixed_stack := bag_stack(preselected)
+	var restricted: bool = not online_item(str(fixed_stack.id)) if preselected >= 0 else not actor.bag.any(func(stack): return online_item(stack.id))
+	if empty:
+		text(directory, "Your backpack is empty.", 15, SOFT)
+	elif restricted:
+		text(directory, "Custom or modified items can only be sent to local characters.", 15, SOFT)
+	elif not targets.is_empty():
+		text(directory, "Choose a recipient", 15, SOFT)
+	for target: Dictionary in targets:
+		var local := target.has("local")
+		var owner := "Local" if local else str(target.username) + (" · Online" if target.online else " · Offline")
+		var label := "%s · %s\n%s" % [target.character.name, target.character.get("class",""), owner]
+		var choose := action(directory, label, show_trade_form.bind(dialog, directory, actor, target, label, preselected, fixed_stack))
+		choose.disabled = empty or (restricted and not local)
+	if targets.is_empty():
+		text(directory, "No other characters available. Create another character or join a party with another player.", 15, SOFT)
+	if remote.is_empty():
+		action(directory, "Online party", func():
+			dialog.queue_free()
+			go("Online"))
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(1,1))
+	fit_trade_dialog(dialog)
+	var resize_trade := fit_trade_dialog.bind(dialog)
+	resized.connect(resize_trade)
+	dialog.tree_exiting.connect(func(): resized.disconnect(resize_trade))
+
+func show_trade_form(dialog: ConfirmationDialog, directory: VBoxContainer, actor: Dictionary, target: Dictionary, label: String, preselected: int, fixed_stack: Dictionary) -> void:
+	if not is_same(book.hero(), actor) or (preselected >= 0 and not is_same(bag_stack(preselected), fixed_stack)):
+		dialog.queue_free()
+		book.notice = "Your character or backpack changed. Reopen Trading."
+		refresh(true)
+		return
+	var local := target.has("local")
+	var indices: Array = []
+	var names: Array = []
+	for index in actor.bag.size():
+		var stack: Dictionary = actor.bag[index]
+		if not book.items.has(stack.id) or (not local and not online_item(stack.id)):
+			continue
+		indices.append(index)
+		names.append("%s × %s" % [stack.qty,book.items[stack.id].name])
+	var selected := indices.find(preselected) if preselected >= 0 else 0
+	if names.is_empty() or selected < 0:
+		text(directory, "No eligible items. Online offers require unmodified catalogue items.", 15, SOFT)
+		return
+	var stacks: Array = indices.map(func(i): return actor.bag[i])
+	var ids: Array = stacks.map(func(stack): return stack.id)
+	directory.hide()
+	var viewport := directory.get_parent() as ScrollContainer
+	viewport.scroll_vertical = 0
+	var form := column(viewport, 6)
+	text(form, "To " + label, 17, GOLD, true)
+	action(form, "Change recipient", func():
+		dialog.get_ok_button().hide()
+		form.hide()
+		form.queue_free()
+		directory.show()
+		viewport.scroll_vertical = 0)
+	text(form, "Item", 14, GOLD)
+	var picker := select_option(form, names, selected, func(_choice: int): pass)
+	var full_name := text(form, names[selected], 14, SOFT)
+	var fit_name := func():
+		var font := picker.get_theme_font("font")
+		full_name.visible = font.get_string_size(full_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, picker.get_theme_font_size("font_size")).x > picker.size.x - 48
+	picker.resized.connect(fit_name)
+	text(form, "Quantity", 14, GOLD)
+	var amount := SpinBox.new()
+	amount.min_value = 1
+	amount.max_value = int(stacks[selected].qty)
+	amount.value = 1
+	form.add_child(amount)
+	picker.item_selected.connect(func(index: int):
+		full_name.text = names[index]
+		fit_name.call()
+		amount.max_value = int(stacks[index].qty)
+		amount.value = 1)
+	var payment := SpinBox.new()
+	if not local:
+		text(form, "Requested copper (0 = gift)", 14, GOLD)
+	payment.visible = not local
+	payment.max_value = 2000000000
+	form.add_child(payment)
+	text(form, "Transfers immediately between local characters." if local else "Items and copper transfer when the recipient accepts.", 14, SOFT)
+	var hint := text(form, "", 14, GOLD)
+	hint.hide()
+	hint.minimum_size_changed.connect(func():
+		if hint.visible: viewport.ensure_control_visible.call_deferred(hint))
+	dialog.ok_button_text = "Send item" if local else "Send offer"
+	dialog.get_ok_button().show()
+	var submit := func():
+		if not form.visible or dialog.is_queued_for_deletion():
+			return
+		hint.show()
+		amount.apply()
+		payment.apply()
+		var choice := picker.selected
+		var index: int = indices[choice]
+		var stack := bag_stack(index)
+		if not is_same(book.hero(), actor) or not is_same(stack, stacks[choice]) or stack.id != ids[choice] or int(stack.qty) < int(amount.value):
+			hint.text = "Your character or backpack changed. Reopen Trading."
+			return
+		if local:
+			if not is_same(book.actor_by_id(target.local.identity), target.local):
+				hint.text = "This character is no longer available."
+				return
+			if not book.transfer(actor, index, target.local, int(amount.value)):
+				hint.text = book.notice
+				return
+			selected_stack = -1
+			dialog.queue_free()
+			refresh(true)
+		else:
+			if online.busy:
+				hint.text = "Sync in progress. Try again in a moment."
+				return
+			if online.token.is_empty() or online.conflict or not online.online_now or not online_item(stack.id):
+				hint.text = "Check your connection, save and item before trading."
+				return
+			dialog.queue_free()
+			online.offer_trade(target, str(actor.identity), str(stack.id), int(amount.value), int(payment.value))
+			go("Online")
+	dialog.confirmed.connect(submit)
+	form.tree_exiting.connect(func(): dialog.confirmed.disconnect(submit))
 
 func check_app_update() -> void:
 	if update_checking:
@@ -772,6 +991,12 @@ func toggle_audio() -> void:
 	book.save()
 	refresh(true)
 
+func toggle_effects() -> void:
+	book.effects_enabled = not book.effects_enabled
+	sound_effects.apply_settings(book.effects_enabled,book.effects_volume)
+	book.save()
+	refresh(true)
+
 func toggle_mode() -> void:
 	book.table_mode = not book.table_mode
 	book.save()
@@ -787,6 +1012,7 @@ func begin_creation() -> void:
 	draft_name = ""
 	draft_backstory = ""
 	draft_kit = 0
+	reset_draft_origin()
 	draft_gender = "male"
 	draft_zone = ""
 	draft_bonus = "Strength"
@@ -801,27 +1027,9 @@ func begin_creation() -> void:
 	refresh()
 
 func creation(parent: VBoxContainer) -> void:
-	if stage == 0:
-		front.faction(parent)
-		return
-	var steps := ["Faction", "Race", "Class", "Stats", "Finish"]
-	var header := wood(parent, 10)
-	corner_trim(header.get_parent())
-	var intro := row(header, 8)
-	var title_box := column(intro, 0)
-	text(title_box, "Create a character", 31 if middle else 26, GOLD, true)
-	text(title_box, draft_faction + "  ·  " + steps[stage], 13, SOFT)
-	action(intro, "Back" if stage > 0 else "Cancel", creation_step.bind(stage - 1) if stage > 0 else go.bind("Party"))
-	var trail := row(header, 4)
-	for index in range(steps.size()):
-		var step := action(trail, steps[index], creation_step.bind(index), index == stage)
-		step.size_flags_horizontal = SIZE_EXPAND_FILL
-		step.custom_minimum_size.y = 34
-		step.add_theme_font_size_override("font_size", 11 if not middle else 13)
-		step.disabled = index >= stage
-		if index == stage:
-			step.add_theme_stylebox_override("disabled", plaque(Color("#c39650")))
+	front.creation_header(parent)
 	match stage:
+		0: front.faction(parent)
 		1, 2: origin_workbench(parent)
 		3: creation_stats(parent)
 		4: creation_departure(parent)
@@ -877,7 +1085,7 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 	var large := selected >= 0
 	var group := column(parent,4)
 	group.name = "OriginChoices" if large else "AvailableClasses"
-	var columns := 3 if large else 4
+	var columns := 3 if large or size.x < 410 else 4
 	group.add_theme_constant_override("separation",0)
 	var at := 0
 	while at < jobs.size():
@@ -907,7 +1115,7 @@ func crest_choices(parent: VBoxContainer, jobs: Array, selected := -1, race: Arr
 				if at == selected:
 					caption.add_theme_color_override("font_color",Color.WHITE)
 					cell.flat = false
-					cell.add_theme_stylebox_override("normal",box(Color("#ffbe4118"),GOLD,28,2,0))
+					cell.add_theme_stylebox_override("normal",front.rim("slot",10,0,Color(1.65,.85,1.3)))
 			else:
 				cell.pressed.connect(preview_race_class.bind(race,at))
 			at += 1
@@ -943,8 +1151,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 	index = clampi(index, 0, catalog.size() - 1)
 	var selected: Array = catalog[index]
 	var race_key := str(selected[0]) if stage == 1 else ""
-	var frame := wood(parent, 15 if middle else 10, 0.76)
-	corner_trim(frame.get_parent())
+	var frame: VBoxContainer = front.panel(parent, 14 if middle else 9)
 	var workbench: BoxContainer = row(frame, 12) if wide else column(frame, 10)
 	var picker := column(workbench, 7)
 	if wide:
@@ -958,7 +1165,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		crest_choices(picker,available,index)
 	else:
 		var grid := GridContainer.new()
-		grid.columns = 2 if wide else 4
+		grid.columns = 2 if wide or size.x < 360 else 4
 		grid.name = "OriginChoices"
 		grid.add_theme_constant_override("h_separation", 5)
 		grid.add_theme_constant_override("v_separation", 5)
@@ -982,7 +1189,7 @@ func origin_workbench(parent: VBoxContainer) -> void:
 		action(gallery_column, "My photos" if show_race_examples else "Race examples", func() -> void:
 			show_race_examples = not show_race_examples
 			refresh(true))
-	var preview := paper(workbench, 14 if wide else 12)
+	var preview: VBoxContainer = front.panel(workbench, 16, true)
 	preview.size_flags_stretch_ratio = 0.85
 	var description := preview
 	var compact := false
@@ -1101,10 +1308,14 @@ func origin_tile(parent: Container, label: String, path: String, selected: bool,
 	tile.tooltip_text = label
 	tile.accessibility_name = "Preview " + label
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
-	tile.custom_minimum_size.y = (99 if wide and not short_window else 82) if stage == 2 else 83 if wide and not short_window else 66
+	tile.custom_minimum_size.y = 96 if wide else 86
 	var contents := VBoxContainer.new()
 	tile.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	contents.offset_top = 6
+	contents.offset_left = 5
+	contents.offset_right = -5
+	contents.offset_bottom = -6
 	contents.mouse_filter = MOUSE_FILTER_IGNORE
 	contents.alignment = BoxContainer.ALIGNMENT_CENTER
 	contents.add_theme_constant_override("separation", 2)
@@ -1303,6 +1514,7 @@ func creation_step(destination: int) -> void:
 	refresh()
 
 func choose_faction(faction: String) -> void:
+	if faction in ["Alliance","Horde"]: sound_effects.play_effect(faction.to_lower())
 	if draft_faction != faction:
 		draft_race = []
 		draft_zone = ""
@@ -1315,7 +1527,10 @@ func choose_race(race: Array) -> void:
 		if not draft_class in book.race_classes(race):
 			draft_class = []
 			draft_kit = 0
+			reset_draft_origin()
 	draft_race = race
+	if draft_gender=="male" and race[0] in ["Human","Orc"]:
+		sound_effects.play_effect(race[0].to_lower())
 	creation_step(2)
 
 func choose_class(job: Array) -> void:
@@ -1323,6 +1538,7 @@ func choose_class(job: Array) -> void:
 		return
 	if draft_class != job:
 		draft_kit = 0
+		reset_draft_origin()
 	draft_class = job
 	creation_step(3)
 
@@ -1334,17 +1550,18 @@ func remaining_points() -> int:
 
 func adjust_stat(stat: String, delta: int) -> void:
 	scores[stat] += delta
+	if delta>0: sound_effects.play_effect("stat")
 	refresh(true)
 
 func creation_stats(parent: VBoxContainer) -> void:
 	var sides := half(parent, true)
-	var stat_card := wood(sides[0])
-	corner_trim(stat_card.get_parent())
+	var stat_card: VBoxContainer = front.panel(sides[0])
 	var bonus: String = draft_bonus if draft_race[2] == "Any" else draft_race[2]
 	heading(stat_card, "Assign your points", "%d points remaining  ·  Four choices + one racial point" % remaining_points())
 	for stat in ChronicleScript.STATS:
 		var line := row(stat_card, 5)
-		picture(line, icon_path(STAT_ICONS[ChronicleScript.STATS.find(stat)]), Vector2(29, 29))
+		var stat_icon := picture(line, "", Vector2(32, 32))
+		stat_icon.texture = panes.art(stat + " Stat Icon")
 		var label := column(line, 2)
 		text(label, stat, 20, GOLD, true)
 		if middle:
@@ -1367,7 +1584,7 @@ func creation_stats(parent: VBoxContainer) -> void:
 	picker.name = "AncestrySkill"
 	var next := action(stat_card, "Choose a starting location", creation_step.bind(4), true)
 	next.disabled = remaining_points() != 0 or draft_racial_skill.is_empty()
-	var totals := paper(sides[1])
+	var totals: VBoxContainer = front.panel(sides[1], 16, true)
 	var final_scores := scores.duplicate()
 	final_scores[bonus] += 1
 	origin_medallion(totals, "res://assets/crests/%s.webp" % draft_class[1], Color("#536da1") if draft_faction == "Alliance" else Color("#973b2a"), 144)
@@ -1382,10 +1599,9 @@ func creation_stats(parent: VBoxContainer) -> void:
 
 func creation_departure(parent: VBoxContainer) -> void:
 	var split := half(parent, true)
-	var card := wood(split[0])
-	corner_trim(card.get_parent())
+	var card: VBoxContainer = front.panel(split[0])
 	heading(card, "Ready to depart", "%s %s  ·  %s" % [draft_race[0], draft_class[0], draft_faction])
-	text(card, "Base toolkit spells cost 1 silver each at a class trainer.", 15, CREAM)
+	text(card, "Your origin grants two basic class abilities and starting equipment.", 15, CREAM)
 	var options: Array = HOME_ZONES[draft_faction].duplicate()
 	if not book.party.is_empty() and not options.has(book.location):
 		options.append(book.location)
@@ -1410,7 +1626,7 @@ func creation_departure(parent: VBoxContainer) -> void:
 	var names := []
 	for id in options:
 		names.append(zone_name(id))
-	var ticket := paper(split[1])
+	var ticket: VBoxContainer = front.panel(split[1], 16, true)
 	character_reference(ticket, draft_references, portrait_path(draft_race[1], draft_gender), faction_accent(draft_faction), 230 if wide else 150, draft_race[0])
 	reference_controls(ticket, draft_references, {})
 	text(ticket, "Your first journey", 25, INK, true)
@@ -1418,15 +1634,11 @@ func creation_departure(parent: VBoxContainer) -> void:
 	select_option(card, names, options.find(draft_zone), func(index: int) -> void:
 		draft_zone = options[index]
 		destination.text = zone_name(draft_zone))
-	var loadouts := book.starter_kits(draft_class[0])
-	if not loadouts.is_empty():
-		text(card, "Starting gear", 18, GOLD)
-		var gear: Array = [null]
-		var kit_picker := select_option(card, loadouts.map(func(kit): return kit[0]), draft_kit, func(index: int) -> void:
-			draft_kit = index
-			gear[0].text = starter_gear_text(loadouts[index][1]))
-		kit_picker.name = "StarterGear"
-		gear[0] = text(card, starter_gear_text(loadouts[draft_kit][1]), 14, SOFT)
+	var origin_finish: Array = [null]
+	var update_finish := func() -> void:
+		if is_instance_valid(origin_finish[0]):
+			origin_finish[0].disabled = draft_name.strip_edges().is_empty() or book.resolve_origin(draft_class[0], draft_origin_selection()).is_empty()
+	class_origin_picker(card, update_finish)
 	var background_names: Array = ["Choose later"]
 	for background: Array in Rules.BACKGROUNDS:
 		background_names.append(background[0])
@@ -1446,13 +1658,84 @@ func creation_departure(parent: VBoxContainer) -> void:
 		draft_signature = signature.text
 		await create_from_draft()
 	var finish := action(card, "Create character", submit, true)
-	finish.disabled = draft_name.strip_edges().is_empty()
+	origin_finish[0] = finish
+	update_finish.call()
 	entry.text_changed.connect(func(value: String) -> void:
 		draft_name = value
-		finish.disabled = value.strip_edges().is_empty())
+		update_finish.call())
 	entry.text_submitted.connect(func(_value: String) -> void:
 		if not finish.disabled:
 			submit.call())
+
+func reset_draft_origin() -> void:
+	draft_origin = 0
+	draft_origin_package = 0
+	draft_origin_abilities = ["", ""]
+	draft_origin_name = ""
+
+func draft_origin_selection() -> Dictionary:
+	return {"choice":draft_origin, "package":draft_origin_package, "abilities":draft_origin_abilities.duplicate(), "name":draft_origin_name}
+
+func class_origin_picker(card: VBoxContainer, changed: Callable) -> void:
+	var options := book.origin_options(draft_class[0])
+	if options.is_empty(): return
+	var names: Array = options.map(func(option): return option.name)
+	names.append("Custom")
+	text(card, "Class Origin", 18, GOLD, true)
+	var panel := column(card, 6)
+	var picker := select_option(card, names, draft_origin, func(index: int) -> void:
+		draft_origin = index
+		draft_origin_package = 0
+		draw_origin_details(panel, changed)
+		changed.call())
+	picker.name = "ClassOrigin"
+	card.move_child(picker, panel.get_index())
+	draw_origin_details(panel, changed)
+
+func draw_origin_details(panel: VBoxContainer, changed: Callable) -> void:
+	clear_group(panel)
+	var job: String = draft_class[0]
+	var options := book.origin_options(job)
+	var custom := draft_origin == options.size()
+	if custom:
+		text(panel, "Choose any two different basic abilities.", 15, CREAM)
+		var origin_name := field(panel,"Custom origin name (optional)",draft_origin_name,36)
+		origin_name.name = "CustomOriginName"
+		origin_name.text_changed.connect(func(value: String): draft_origin_name = value)
+		var names: Array = [ "Choose an ability" ]
+		for ability: Dictionary in book.origin_basics(job): names.append(ability.name)
+		var selects: Array = []
+		var progress := text(panel,"",14,GOLD)
+		progress.name = "OriginAbilityCount"
+		var sync := func() -> void:
+			for slot in range(selects.size()):
+				for i in range(1,names.size()):
+					selects[slot].set_item_disabled(i,names[i] == draft_origin_abilities[1-slot])
+			progress.text = "%d / 2 abilities selected" % draft_origin_abilities.filter(func(value): return value != "").size()
+			changed.call()
+		for slot in range(2):
+			var choice := slot
+			var select := select_option(panel,names,maxi(0,names.find(draft_origin_abilities[slot])),func(index: int):
+				draft_origin_abilities[choice] = "" if index == 0 else names[index]
+				sync.call())
+			select.name = "OriginAbility%d" % (slot+1)
+			selects.append(select)
+		sync.call()
+	else:
+		var option: Dictionary = options[draft_origin]
+		text(panel,option.description,14,SOFT)
+		text(panel,"Learn: " + " · ".join(option.abilities),15,CREAM)
+	var packages := book.origin_packages(job,draft_origin)
+	if packages.is_empty(): return
+	draft_origin_package = clampi(draft_origin_package,0,packages.size()-1)
+	text(panel,"Starting equipment",14,SOFT)
+	if packages.size() > 1:
+		var package_picker := select_option(panel,packages.map(func(ids): return starter_gear_text(ids)),draft_origin_package,func(index: int):
+			draft_origin_package = index
+			changed.call())
+		package_picker.name = "OriginEquipment"
+	else:
+		text(panel,starter_gear_text(packages[0]),14,CREAM)
 
 func starter_gear_text(ids: Array) -> String:
 	var names := PackedStringArray()
@@ -1468,10 +1751,11 @@ func create_from_draft() -> void:
 	if not draft_class in book.race_classes(draft_race) or not draft_racial_skill in book.racial_skills(draft_race):
 		creation_step(3)
 		return
+	if book.resolve_origin(draft_class[0], draft_origin_selection()).is_empty(): return
 	var final_scores := scores.duplicate()
 	final_scores[draft_bonus if draft_race[2] == "Any" else draft_race[2]] += 1
 	(await book.create_hero(trimmed, draft_faction, draft_race, draft_class, final_scores, draft_zone, draft_backgrounds.slice(0, 2 if draft_race[0] == "Human" else 1), draft_signature, draft_gender, draft_references,
-		{"backstory": draft_backstory.left(4000), "kit": draft_kit, "racial_skill": draft_racial_skill}))
+		{"backstory": draft_backstory.left(4000), "origin": draft_origin_selection(), "racial_skill": draft_racial_skill}))
 	stage = -1
 	go("Party")
 
@@ -3094,8 +3378,9 @@ func change_reference(delta: int, count: int) -> void:
 	reference_page = posmod(reference_page + delta, count)
 	refresh(true)
 
-func choose_reference(member: Dictionary, from_frame: bool = false) -> void:
+func choose_reference(member: Dictionary, from_frame: bool = false, replace_photo: bool = false) -> void:
 	var generation := draft_generation
+	var replace_index := int(member.get("portrait_page",0))
 	reference_picker.pick(self, func(bytes: PackedByteArray, error: String) -> void:
 		if member.is_empty() and (stage < 0 or draft_generation != generation):
 			return
@@ -3105,17 +3390,22 @@ func choose_reference(member: Dictionary, from_frame: bool = false) -> void:
 		if not error.is_empty():
 			show_reference_error(error)
 			return
-		if references.size() >= CharacterReference.LIMIT and not from_frame:
+		if replace_photo and (member.is_empty() or replace_index < 0 or replace_index >= references.size()):
+			return
+		if references.size() >= CharacterReference.LIMIT and not replace_photo:
 			return
 		var encoded := CharacterReference.encode(bytes)
 		if encoded.is_empty():
 			show_reference_error("Choose a readable PNG, JPG, or WebP image.")
 			return
-		if references.size() >= CharacterReference.LIMIT:
-			show_reference_error("Remove a reference in character details to make room for another.")
-			return
-		references.append(encoded)
-		reference_page = references.size() - 1
+		if replace_photo:
+			references[replace_index] = encoded
+			reference_page = replace_index
+			for key in ["portrait_focus","portrait_magnification"]:
+				member.get(key,{}).erase(str(replace_index))
+		else:
+			references.append(encoded)
+			reference_page = references.size() - 1
 		if from_frame: member.portrait_page = reference_page
 		show_race_examples = false
 		if not member.is_empty():
@@ -3198,10 +3488,7 @@ func equipment_tile(parent: Container, member: Dictionary, slot: String) -> void
 	var glyphs := {"main": "inv_sword_04", "off": "inv_shield_04", "ranged": "inv_weapon_bow_07"}
 	var art_path := icon_path(item.get("icon", "") if not item.is_empty() else glyphs.get(slot, "inv_misc_gem_01"))
 	var tile_icon := picture(art_box, art_path, Vector2(0, 46 if middle else 35))
-	var model := item_art(item)
-	if model:
-		tile_icon.texture = model
-		style_item_art(tile_icon,item)
+	tile_icon.name = "EquipmentIcon"
 	if item.is_empty():
 		tile_icon.modulate = Color("#907354")
 	var title := text(art_box, caption, 12 if middle else 10, GOLD)
@@ -3335,7 +3622,6 @@ func open_bag_actions(index: int, anchor: Vector2) -> void:
 	menu.add_item("Mark Active", handlers.size())
 	handlers.append(panes.assign.bind("item:"+str(stack.id)))
 	menu.add_item("Trade to party member", 1)
-	menu.set_item_disabled(menu.get_item_index(1), bag_trade_targets(book.hero()).is_empty())
 	var vendor_value := book.sale_price(item,{"id":item.shop_id} if item.has("shop_id") else {})
 	menu.add_item("Sell for " + ChronicleScript.item_price(vendor_value) if vendor_value > 0 else "Sell · No vendor value", 2)
 	menu.set_item_disabled(menu.get_item_index(2), vendor_value <= 0)
@@ -3386,32 +3672,7 @@ func bag_trade_targets(actor: Dictionary) -> Array:
 	return book.transfers(actor).filter(func(target: Dictionary) -> bool: return target.get("kind", "Hero") != "Opponent")
 
 func trade_bag_item(index: int) -> void:
-	var actor := book.hero()
-	var stack := bag_stack(index)
-	var targets := bag_trade_targets(actor)
-	if stack.is_empty() or targets.is_empty():
-		return
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Trade " + book.items[stack.id].name
-	dialog.ok_button_text = "Trade"
-	var form := column(dialog, 8)
-	form.custom_minimum_size.x = minf(size.x - 38, 330)
-	text(form, "Party member", 14, GOLD)
-	var recipient := select_option(form, targets.map(func(target: Dictionary) -> String: return target.name), 0, func(_choice: int) -> void: pass)
-	text(form, "Quantity", 14, GOLD)
-	var amount := SpinBox.new()
-	amount.min_value = 1
-	amount.max_value = int(stack.qty)
-	amount.value = 1
-	form.add_child(amount)
-	dialog.confirmed.connect(func() -> void:
-		if is_same(book.hero(), actor) and is_same(bag_stack(index), stack) and book.transfer(actor, index, targets[recipient.selected], int(amount.value)):
-			selected_stack = -1
-		refresh(true))
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered()
+	open_party_trade(index)
 
 func select_equip(slot: String) -> void:
 	selected_stack = -1
@@ -3507,6 +3768,8 @@ func remove_supply(message: String) -> void:
 	refresh(true)
 
 func select_hero(index: int, enter_world: bool = false) -> void:
+	if index < 0 or index >= book.party.size():
+		return
 	backpack_index = 0
 	moving_stack = -1
 	spell_lane = "Shared"
@@ -3514,11 +3777,13 @@ func select_hero(index: int, enter_world: bool = false) -> void:
 	reference_page = int(book.hero().get("portrait_page",0))
 	selected_stack = -1
 	selected_slot = ""
-	if enter_world:
+	if book.hero().get("kind", "") == "Hero":
 		book.travel(book.character_zone(book.hero()))
-		go("Party")
 	else:
 		book.save()
+	if enter_world:
+		go("Party")
+	else:
 		refresh(true)
 
 
@@ -3635,6 +3900,10 @@ func spell_art(actor: Dictionary, spell: Dictionary) -> String:
 func use_prepared(actor: Dictionary, spell: Dictionary) -> void:
 	if not book.can_cast_prepared(actor, spell.id):
 		book.notice = "Finish preparing your toolkit in the Spellbook."
+		refresh(true)
+		return
+	if spell.get("manual_origin",false):
+		book.notice = spell.name + ": " + spell.description
 		refresh(true)
 		return
 	if spell.has("legacy"):

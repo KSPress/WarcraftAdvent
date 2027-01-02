@@ -15,8 +15,10 @@ var cached_path := ""
 var token := ""
 var party: Dictionary = {}
 var busy := false
+var refresh_when_idle := false
 var status := ""
 var conflict := false
+var trade_conflict := false
 var next_sync := 0
 var allow_import := false
 var online_now := false
@@ -120,6 +122,7 @@ func login(address: String, name: String, password: String, register: bool) -> v
 	var revision := int(remote.get("revision", 0))
 	var incoming: Dictionary = remote.get("snapshot") if remote.get("snapshot") is Dictionary else {}
 	conflict = not cache.is_empty() and cache.dirty and cache.revision != revision
+	trade_conflict = conflict and int(cache.snapshot.get("trade_version",0)) != int(incoming.get("trade_version",0))
 	if not cache.is_empty() and cache.dirty:
 		book.open_profile(cached_path, cache.snapshot, cache.revision, true)
 	else:
@@ -157,6 +160,7 @@ func leave_account() -> void:
 	username = ""
 	party = {}
 	conflict = false
+	trade_conflict = false
 	allow_import = false
 	online_now = false
 	var local := Chronicle.read_profile(Chronicle.SAVE)
@@ -170,6 +174,7 @@ func import_local() -> void:
 	if local.is_empty():
 		return
 	book.open_profile(cached_path, local.snapshot, 0, true)
+	book.trade_version = 0
 	book.save(false)
 	allow_import = false
 	changed.emit(true)
@@ -193,7 +198,8 @@ func sync(forced: bool = false) -> void:
 				status = "Cloud save up to date."
 		409:
 			conflict = true
-			status = "A newer version is on the host. Choose which copy to keep."
+			trade_conflict = "completed trade" in str(reply.get("error",""))
+			status = "A trade updated the cloud save. Preserve your offline edits and load the cloud copy." if trade_conflict else "A newer version is on the host. Choose which copy to keep."
 		_:
 			status = message(reply)
 
@@ -204,6 +210,11 @@ func resolve_conflict(keep_device: bool) -> void:
 	var remote := await request(HTTPClient.METHOD_GET, "chronicle")
 	if int(remote.code) != 200:
 		complete(message(remote))
+		return
+	var incoming_version := int(remote.get("snapshot",{}).get("trade_version",0)) if remote.get("snapshot") is Dictionary else 0
+	if keep_device and incoming_version != book.trade_version:
+		trade_conflict = true
+		complete("A completed trade changed the cloud save. Load the cloud copy; the device copy is archived.")
 		return
 	if keep_device:
 		book.cloud_revision = int(remote.revision)
@@ -220,6 +231,7 @@ func resolve_conflict(keep_device: bool) -> void:
 		book.open_profile(cached_path, remote.snapshot if remote.snapshot is Dictionary else {}, int(remote.revision))
 		book.save(false)
 		conflict = false
+		trade_conflict = false
 		complete("Cloud copy loaded. The device copy was archived.", true)
 
 func pulse() -> void:
@@ -229,23 +241,35 @@ func pulse() -> void:
 	var previous_status := status
 	if book.cloud_dirty and not conflict:
 		await sync()
+	var profile_changed := false
+	if not conflict and not book.cloud_dirty:
+		var check := await request(HTTPClient.METHOD_GET, "chronicle/status")
+		if int(check.code)==200 and int(check.get("revision",0))>book.cloud_revision and not book.cloud_dirty:
+			var cloud := await request(HTTPClient.METHOD_GET, "chronicle")
+			if int(cloud.code)==200 and not book.cloud_dirty and cloud.get("snapshot") is Dictionary:
+				book.open_profile(cached_path,cloud.snapshot,int(cloud.revision))
+				book.save(false)
+				status = "Cloud chronicle updated."
+				profile_changed = true
 	var update := await request(HTTPClient.METHOD_GET, "party")
 	busy = false
+	var redraw := refresh_when_idle
+	refresh_when_idle = false
 	if int(update.code) == 200:
 		var incoming: Dictionary = update.get("party") if update.get("party") is Dictionary else {}
 		var was_online := online_now
 		online_now = true
-		if party != incoming or not was_online:
+		if party != incoming or not was_online or profile_changed:
 			party = incoming
-			changed.emit(false)
-		elif status != previous_status:
+			changed.emit(profile_changed)
+		elif redraw or status != previous_status:
 			changed.emit(false)
 	elif int(update.code) == 401:
 		token = ""
 		party = {}
 		online_now = false
 		complete("Session expired. Your account changes remain available on this device.")
-	elif online_now:
+	elif online_now or redraw:
 		online_now = false
 		complete(message(update))
 
@@ -259,3 +283,57 @@ func change_party(path: String, method: HTTPClient.Method, data: Dictionary = {}
 		complete("Party updated.")
 	else:
 		complete(message(reply))
+
+func trade_targets() -> Array:
+	var targets: Array = []
+	for member: Dictionary in party.get("members", []):
+		if member.username == username:
+			continue
+		if not member.has("characters"):
+			# Older hosts advertise only the active character.
+			if not str(member.get("trade_hero","")).is_empty():
+				targets.append(member)
+			continue
+		for character: Dictionary in member.characters:
+			targets.append({"username":member.username, "online":member.online,
+				"trade_hero":character.identity, "character":character})
+	return targets
+
+func offer_trade(recipient: Dictionary, actor_id: String, item_id: String, qty: int, price: int) -> void:
+	if token.is_empty() or busy or conflict or not online_now:
+		return
+	busy = true
+	if book.cloud_dirty: await sync()
+	if conflict or book.cloud_dirty or book.hero().get("identity","")!=actor_id:
+		complete("Sync the selected character before offering a trade.")
+		return
+	var result := await request(HTTPClient.METHOD_POST,"trade",{"recipient":recipient.username,"fromHero":actor_id,"toHero":recipient.trade_hero,"item":item_id,"qty":qty,"price":price,"revision":book.cloud_revision})
+	if int(result.code)==200:
+		party = result.get("party",{})
+		complete("Trade offer sent. The recipient must accept it.")
+	else:
+		complete(message(result))
+
+func respond_trade(id: String, decision: String) -> void:
+	if token.is_empty() or busy or conflict or not online_now:
+		return
+	busy = true
+	if book.cloud_dirty: await sync()
+	if conflict or book.cloud_dirty:
+		complete("Sync your character before responding to a trade.")
+		return
+	var result := await request(HTTPClient.METHOD_POST,"trade/respond",{"id":id,"decision":decision,"revision":book.cloud_revision})
+	if int(result.code)!=200:
+		complete(message(result))
+		return
+	party = result.get("party",{})
+	var newer := int(result.get("revision",0))>book.cloud_revision and result.get("snapshot") is Dictionary
+	if newer and book.cloud_dirty:
+		conflict = true
+		trade_conflict = true
+		complete("The trade completed. Archive device changes and load the updated cloud copy.")
+		return
+	if newer:
+		book.open_profile(cached_path,result.snapshot,int(result.revision))
+		book.save(false)
+	complete("Trade %s." % ("accepted" if decision=="accept" else "declined" if decision=="decline" else "cancelled"),newer)

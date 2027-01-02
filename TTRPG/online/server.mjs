@@ -1,5 +1,8 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { privateAccess } from "./private-access.mjs";
+import { selectedHero, validateOffer, completeTrade } from "./party-trades.mjs";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, dirname, extname, resolve, sep } from "node:path";
@@ -68,10 +71,11 @@ function validateChronicle(snapshot) {
 
 function activeHero(snapshot) {
   const actor = snapshot.party[Number.isInteger(snapshot.active) ? snapshot.active : 0];
-  return actor ? { name: string(actor.name, 64), race: string(actor.race, 32), class: string(actor.class, 32) } : {};
+  return actor ? { name: string(actor.name, 64), race: string(actor.race, 32), class: string(actor.class, 32), trade_hero:selectedHero(snapshot)?.identity??"" } : {};
 }
 
-export async function createGameHost({ database, web, voices, origins = [], trustTunnel = false }) {
+export async function createGameHost({ database, web, voices, origins = [], trustTunnel = false, tradeCatalog = {}, inviteSecret = "" }) {
+  const gate = inviteSecret ? privateAccess(inviteSecret) : null;
   const publicRoot = web ? await realpath(web) : "";
   const voiceRoot = voices ? await realpath(voices) : "";
   const databaseDirectory = dirname(resolve(database));
@@ -97,6 +101,13 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     CREATE TABLE IF NOT EXISTS parties (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, invite TEXT UNIQUE NOT NULL, owner TEXT NOT NULL REFERENCES accounts(id)
     );
+    CREATE TABLE IF NOT EXISTS trade_offers (
+      id TEXT PRIMARY KEY, party TEXT NOT NULL, sender TEXT NOT NULL, receiver TEXT NOT NULL,
+      from_hero TEXT NOT NULL, to_hero TEXT NOT NULL, item TEXT NOT NULL, qty INTEGER NOT NULL, price INTEGER NOT NULL,
+      status TEXT NOT NULL, created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS trade_sender ON trade_offers(sender, created);
+    CREATE INDEX IF NOT EXISTS trade_receiver ON trade_offers(receiver, created);
     CREATE TABLE IF NOT EXISTS members (
       account TEXT PRIMARY KEY REFERENCES accounts(id), party TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
       joined INTEGER NOT NULL
@@ -160,18 +171,48 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     const party = query("SELECT parties.* FROM parties JOIN members ON parties.id=party WHERE account=?", account);
     if (!party) return null;
     const members = db.prepare(`
-      SELECT accounts.username, accounts.id, chronicles.summary,
+      SELECT accounts.username, accounts.id, chronicles.summary, chronicles.snapshot,
         EXISTS (SELECT 1 FROM sessions WHERE sessions.account=accounts.id AND seen>=? AND expires>?) AS online
       FROM members JOIN accounts ON accounts.id=members.account LEFT JOIN chronicles ON chronicles.account=accounts.id
       WHERE party=? ORDER BY joined, accounts.id
     `).all(clock() - presenceAge, clock(), party.id);
     return {
       name: party.name, invite: party.owner === account ? party.invite : "",
-      members: members.map(member => ({
-        username: member.username, owner: member.id === party.owner, online: Boolean(member.online),
-        character: member.summary ? JSON.parse(member.summary) : {},
-      })),
+      members: members.map(member => {
+        const {trade_hero, ...character}=member.summary ? JSON.parse(member.summary) : {};
+        const snapshot = member.snapshot ? JSON.parse(member.snapshot) : null;
+        // Share only the party's addressable heroes, never their saved inventories or notes.
+        const heroes = (snapshot?.party ?? []).filter(actor => (actor.kind ?? "Hero") === "Hero"
+          && typeof actor.identity === "string" && actor.identity.length > 0);
+        const characters = heroes.filter(hero => heroes.filter(other => other.identity === hero.identity).length === 1)
+          .map(hero => ({identity:hero.identity, name:string(hero.name,64), class:string(hero.class,32)}));
+        return {username:member.username,owner:member.id===party.owner,online:Boolean(member.online),character,characters,
+          trade_hero:trade_hero??selectedHero(snapshot)?.identity??""};
+      }),
+      trades: db.prepare(`SELECT t.*, a.username AS sender_name, b.username AS receiver_name
+        FROM trade_offers t JOIN accounts a ON a.id=t.sender JOIN accounts b ON b.id=t.receiver
+        WHERE t.party=? AND (t.sender=? OR t.receiver=?) 
+        ORDER BY (t.status='pending') DESC,t.created DESC LIMIT 60`).all(party.id,account,account)
+        .map(t=>({id:t.id,incoming:t.receiver===account,sender:t.sender_name,receiver:t.receiver_name,
+          item:t.item,name:tradeCatalog[t.item]?.name??t.item,qty:t.qty,price:t.price,status:t.status,from_hero:t.from_hero,to_hero:t.to_hero})),
     };
+  }
+
+  function saved(account) {
+    const row=query("SELECT revision,snapshot FROM chronicles WHERE account=?",account);
+    if (!row) fail(409,"Both players must save a character first.");
+    return {revision:row.revision,snapshot:JSON.parse(row.snapshot)};
+  }
+  function writeTrade(account,row,snapshot) {
+    validateChronicle(snapshot);
+    if (Buffer.byteLength(JSON.stringify(snapshot))>limit-1024) fail(422,"The saved chronicle is too large to trade.");
+    change("UPDATE chronicles SET revision=?,snapshot=?,summary=? WHERE account=?",row.revision+1,JSON.stringify(snapshot),JSON.stringify(activeHero(snapshot)),account);
+  }
+  function partyId(account) {
+    return query("SELECT party FROM members WHERE account=?",account)?.party;
+  }
+  function tradeSpec(row) {
+    return {fromHero:row.from_hero,toHero:row.to_hero,item:row.item,qty:row.qty,price:row.price};
   }
 
   async function authenticate(request, registering) {
@@ -238,6 +279,10 @@ export async function createGameHost({ database, web, voices, origins = [], trus
       case "POST /api/auth/logout":
         change("DELETE FROM sessions WHERE token=?", user.token);
         return reply(response, 200, {});
+      case "GET /api/chronicle/status": {
+        const row=query("SELECT revision FROM chronicles WHERE account=?",user.id);
+        return reply(response,200,{revision:row?.revision??0});
+      }
       case "GET /api/chronicle": {
         const row = query("SELECT revision, snapshot FROM chronicles WHERE account=?", user.id);
         return reply(response, 200, { revision: row?.revision ?? 0, snapshot: row ? JSON.parse(row.snapshot) : null });
@@ -247,7 +292,10 @@ export async function createGameHost({ database, web, voices, origins = [], trus
         if (!Number.isSafeInteger(revision) || revision < 0) fail(422, "Invalid save revision.");
         validateChronicle(snapshot);
         const next = transaction(() => {
-          const current = query("SELECT revision FROM chronicles WHERE account=?", user.id)?.revision ?? 0;
+          const old = query("SELECT revision,snapshot FROM chronicles WHERE account=?", user.id);
+          const current = old?.revision ?? 0;
+          const tradeVersion = old ? JSON.parse(old.snapshot).trade_version ?? 0 : 0;
+          if ((snapshot.trade_version ?? 0) !== tradeVersion) fail(409, "A completed trade changed this chronicle. Load the cloud copy before editing.");
           if (current !== revision) fail(409, "There is a newer cloud save.");
           change(`
             INSERT INTO chronicles VALUES (?, ?, ?, ?)
@@ -256,6 +304,45 @@ export async function createGameHost({ database, web, voices, origins = [], trus
           return current + 1;
         });
         return reply(response, 200, { revision: next });
+      }
+      case "POST /api/trade": {
+        const { recipient, fromHero, toHero, item, qty, price, revision } = await body(request);
+        transaction(() => {
+          const membership = partyId(user.id);
+          const receiver = query("SELECT id FROM accounts WHERE username=?",string(recipient,24))?.id;
+          if (!membership || !receiver || receiver===user.id || partyId(receiver)!==membership) fail(403,"Trade only with members of your current party.");
+          const source=saved(user.id), target=saved(receiver);
+          if (source.revision!==revision || !fromHero || selectedHero(source.snapshot)?.identity!==fromHero) fail(409,"Character selection changed. Refresh the party and try again.");
+          validateOffer(tradeCatalog,source.snapshot,target.snapshot,{fromHero,toHero,item,qty,price});
+          // A retry or double tap must not produce two independently payable offers.
+          if (query(`SELECT id FROM trade_offers WHERE party=? AND sender=? AND receiver=? AND from_hero=?
+            AND to_hero=? AND item=? AND qty=? AND price=? AND status='pending'`,
+            membership,user.id,receiver,fromHero,toHero,item,qty,price)) return;
+          if (query("SELECT COUNT(*) AS n FROM trade_offers WHERE sender=? AND status='pending'",user.id).n>=20 || query("SELECT COUNT(*) AS n FROM trade_offers WHERE receiver=? AND status='pending'",receiver).n>=20) fail(429,"Cancel an outstanding offer first.");
+          change("INSERT INTO trade_offers VALUES (?,?,?,?,?,?,?,?,?,?,?)",random(16),membership,user.id,receiver,fromHero,toHero,item,qty,price,"pending",clock());
+        });
+        return reply(response,200,{party:partyFor(user.id)});
+      }
+      case "POST /api/trade/respond": {
+        const { id, decision, revision } = await body(request);
+        transaction(() => {
+          const row=query("SELECT * FROM trade_offers WHERE id=?",string(id,32));
+          if (!row || ![row.sender,row.receiver].includes(user.id)) fail(404,"Trade offer not found.");
+          if (row.status!=="pending") fail(409,"This offer has already been resolved.");
+          if (decision==="cancel" && row.sender===user.id) {
+            change("UPDATE trade_offers SET status='cancelled' WHERE id=?",row.id); return;
+          }
+          if (row.receiver!==user.id || !["accept","decline"].includes(decision)) fail(403,"Only the recipient can accept or decline.");
+          if (decision==="decline") { change("UPDATE trade_offers SET status='declined' WHERE id=?",row.id); return; }
+          if (partyId(row.sender)!==row.party || partyId(row.receiver)!==row.party) fail(409,"Both players must still be in the same party.");
+          const source=saved(row.sender),target=saved(row.receiver);
+          if (target.revision!==revision || selectedHero(target.snapshot)?.identity!==row.to_hero) fail(409,"Select the recipient character and sync first.");
+          const result=completeTrade(tradeCatalog,source.snapshot,target.snapshot,tradeSpec(row));
+          writeTrade(row.sender,source,result.source);writeTrade(row.receiver,target,result.target);
+          change("UPDATE trade_offers SET status='accepted' WHERE id=?",row.id);
+        });
+        const state=saved(user.id);
+        return reply(response,200,{party:partyFor(user.id),...state});
       }
       case "GET /api/party":
         return reply(response, 200, { party: partyFor(user.id) });
@@ -285,6 +372,7 @@ export async function createGameHost({ database, web, voices, origins = [], trus
         transaction(() => {
           const party = query("SELECT parties.* FROM parties JOIN members ON parties.id=party WHERE account=?", user.id);
           if (!party) return;
+          change("UPDATE trade_offers SET status='cancelled' WHERE party=? AND status='pending' AND (sender=? OR receiver=?)",party.id,user.id,user.id);
           change("DELETE FROM members WHERE account=?", user.id);
           if (party.owner === user.id) {
             const next = query("SELECT account FROM members WHERE party=? ORDER BY joined, account LIMIT 1", party.id);
@@ -309,7 +397,7 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     const immutable = /^index\.(?:(?:art-[a-f0-9]{32}|block-[a-f0-9]{64})\.bin|bundle-[a-f0-9]{32}\.js)$/.test(relative);
     const headers = {
       "Content-Type": types[extname(filename)] ?? "application/octet-stream",
-      "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+      "Cache-Control": immutable ? (gate ? "private, max-age=31536000, immutable" : "public, max-age=31536000, immutable") : "no-cache",
     };
     let body = filename;
     let bodyFile = file;
@@ -362,7 +450,7 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     response.writeHead(200, {
       "Content-Type": "audio/mpeg",
       "Content-Length": file.size,
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": gate ? "private, max-age=86400" : "public, max-age=86400",
     });
     if (request.method === "HEAD") return response.end();
     const stream = createReadStream(filename);
@@ -376,6 +464,7 @@ export async function createGameHost({ database, web, voices, origins = [], trus
     response.setHeader("Referrer-Policy", "no-referrer");
     try {
       const path = new URL(request.url, "http://localhost").pathname;
+      if (gate && await gate(request,response,path)) return;
       if (path.startsWith("/api/")) await api(request, response, path);
       else if (path.startsWith("/quest-voice/")) await questVoice(request, response, path);
       else await files(request, response, path);
@@ -389,12 +478,16 @@ export async function createGameHost({ database, web, voices, origins = [], trus
   return server;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (typeof process !== "undefined" && process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const database = process.env.WA_DATABASE ?? "TTRPG/builds/online-data/chronicles.sqlite";
   const web = process.env.WA_WEB_ROOT ?? "TTRPG/builds/online-web";
   const port = Number(process.env.WA_ONLINE_PORT ?? 8790);
   const origins = (process.env.WA_BROWSER_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   const voices = process.env.WA_QUEST_VOICE_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), "../assets/voice");
-  const server = await createGameHost({ database, web, voices, origins, trustTunnel: process.env.WA_TRUST_TUNNEL === "1" });
+  const catalogPath = process.env.WA_TRADE_CATALOG;
+  const tradeCatalog = catalogPath ? JSON.parse(await readFile(catalogPath,"utf8")) : {};
+  const inviteSecret = process.env.WA_INVITE_KEY_FILE ? (await readFile(process.env.WA_INVITE_KEY_FILE,"utf8")).trim() : "";
+  if (process.env.WA_REQUIRE_PRIVATE_ACCESS === "1" && !inviteSecret) throw Error("Configure a private invite code file before serving players.");
+  const server = await createGameHost({ database, web, voices, origins, tradeCatalog, inviteSecret, trustTunnel: process.env.WA_TRUST_TUNNEL === "1" });
   server.listen(port, "127.0.0.1", () => console.log("Warcraft Adventures host listening at http://127.0.0.1:" + port));
 }

@@ -15,12 +15,100 @@ var exited := false
 func _init(hub: Control) -> void:
 	ui = hub
 
+# Keep creation controls on the same painted frames as the inventory and spellbook.
+var skin: Theme
+
+func rim(key: String, edge: int, pad: int, tint := Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = ui.panes.art(key)
+	style.modulate_color = tint
+	for side in range(4):
+		style.set_texture_margin(side, edge)
+		style.set_content_margin(side, pad)
+	return style
+
+func dress(parent: Control) -> void:
+	ui.panes.load_art()
+	if not skin:
+		skin = ui.theme.duplicate()
+		for kind in ["Button", "OptionButton", "LineEdit", "TextEdit"]:
+			skin.set_stylebox("normal", kind, rim("slot", 10, 9))
+			skin.set_stylebox("hover", kind, rim("slot", 10, 9, Color(1.4,1.28,1.12)))
+			skin.set_stylebox("pressed", kind, rim("slot", 10, 9, Color(1.5,.78,1.2)))
+			skin.set_stylebox("disabled", kind, rim("slot", 10, 9, Color(.60,.60,.66)))
+			var focus := rim("frame", 9, 0)
+			focus.draw_center = false
+			skin.set_stylebox("focus", kind, focus)
+			skin.set_color("font_hover_color", kind, ui.panes.GOLD)
+			skin.set_color("font_pressed_color", kind, ui.panes.GOLD)
+		skin.set_stylebox("chosen","Button",rim("slot",10,9,Color(1.8,.82,1.35)))
+		skin.set_constant("outline_size", "Button", 3)
+		skin.set_color("font_outline_color", "Button", Color("#160b09"))
+	parent.theme = skin
+
+func panel(parent: Node, pad := 14, paper := false) -> VBoxContainer:
+	var frame := PanelContainer.new()
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := rim("paper" if paper else "slot", 21 if paper else 11, pad)
+	style.draw_center = false
+	frame.add_theme_stylebox_override("panel", style)
+	parent.add_child(frame)
+	frame.draw.connect(func():
+		var inset := 8 if paper else 4
+		var rect := Rect2(Vector2.ONE*inset,frame.size-Vector2.ONE*inset*2)
+		if not rect.has_area(): return
+		if paper:
+			frame.draw_texture_rect(ui.parchment,rect,false,Color("#ffc885"))
+		else:
+			frame.draw_rect(rect,Color("#170f22f5"))
+		style.draw(frame.get_canvas_item(),Rect2(Vector2.ZERO,frame.size)))
+	return ui.column(frame, 9)
+
+func banner(parent: VBoxContainer, title: String, back: String, callback: Callable, faction_name := "") -> void:
+	var head := ui.row(parent, 7) as HBoxContainer
+	var leave: Button = ui.action(head,back,callback)
+	leave.add_theme_font_size_override("font_size", 14)
+	var label: Label = ui.text(head,title,25 if ui.middle else 20,ui.panes.GOLD,true)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_constant_override("outline_size", 4)
+	var badge: TextureRect = ui.picture(head,"",Vector2(42,42))
+	badge.texture = ui.panes.art(faction_name+" Hex Icon" if faction_name in FACTIONS else "Menu Icon")
+
+func creation_header(parent: VBoxContainer) -> void:
+	var steps := ["Faction", "Race", "Class", "Stats", "Finish"]
+	var header := panel(parent, 9)
+	header.add_theme_constant_override("separation", 3)
+	var index: int = ui.stage
+	var side: String = ui.draft_faction
+	if index == 0:
+		side = FACTIONS[ui.preview_index] if ui.preview_index in [0,1] else ("Horde" if side == "Horde" else "Alliance")
+	banner(header, "Create a character", "‹ Back", ui.creation_step.bind(index-1) if index else ui.go.bind("Characters"), side)
+	var trail: HBoxContainer = ui.row(header, 3)
+	trail.name = "CreationSteps"
+	for i in range(steps.size()):
+		var step: Button = ui.action(trail, steps[i], ui.creation_step.bind(i))
+		step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		step.custom_minimum_size.y = 40
+		step.add_theme_font_size_override("font_size", 12 if ui.size.x < 430 else 15)
+		step.disabled = i >= index
+		for state in ["normal","pressed","hover","disabled"]:
+			var tint := Color("#ffffff") if state == "normal" else Color(1.4,1.25,1.0)
+			if state == "disabled": tint = Color(1.7,.84,1.25) if i == index else Color(.54,.54,.58)
+			step.add_theme_stylebox_override(state,rim("slot",8,3,tint))
+		if i == index:
+			step.add_theme_color_override("font_disabled_color", ui.panes.GOLD)
+			step.accessibility_name = steps[i] + ", current step"
+
 func menu(parent: Control) -> void:
+	dress(parent)
 	if exited:
 		var center := CenterContainer.new()
 		parent.add_child(center)
 		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var card: VBoxContainer = ui.wood(center, 24)
+		var card: VBoxContainer = panel(center, 24)
 		ui.picture(card, "res://assets/title.png", Vector2(260, 100))
 		ui.text(card, "Your chronicle is saved.", 18, ui.CREAM)
 		ui.action(card, "Return to menu", func() -> void:
@@ -30,40 +118,67 @@ func menu(parent: Control) -> void:
 	var backdrop: TextureRect = ui.picture(parent, "res://assets/ui/main-menu-backdrop.webp", Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 	backdrop.name = "MenuBackdrop"
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var title: TextureRect = ui.picture(parent, "res://assets/title.png", Vector2.ZERO)
+	var shade := ColorRect.new()
+	shade.color = Color("#130b2282")
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var board := Panel.new()
+	board.name = "MenuPane"
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_theme_stylebox_override("panel",ui.box(Color("#170f22f5"),Color("#351c14"),12,1,0))
+	parent.add_child(board)
+	var border := NinePatchRect.new()
+	border.texture = ui.panes.art("slot")
+	border.draw_center = false
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in range(4): border.set_patch_margin(side, 11)
+	board.add_child(border)
+	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var crests: Array[TextureRect] = []
+	for faction_name in FACTIONS:
+		var badge: TextureRect = ui.picture(parent,"",Vector2.ZERO)
+		badge.texture = ui.panes.art(faction_name+" Hex Icon")
+		crests.append(badge)
+	var title: TextureRect = ui.picture(parent,"res://assets/title.png",Vector2.ZERO)
 	title.name = "MenuTitle"
 	title.accessibility_name = "Warcraft Adventures"
-	var buttons: Array[Button] = [
-		menu_button(parent, "The World", "MenuWorld", "world", open_roster),
-		menu_button(parent, "Settings", "MenuSettings", "settings", ui.go.bind("Settings")),
-		menu_button(parent, "Exit", "MenuExit", "exit", exit_game),
-	]
-	var title_ratio := float(title.texture.get_height()) / title.texture.get_width()
-	var button_ratios: Array[Vector2] = []
-	var composition_height := title_ratio
-	for index in range(buttons.size()):
-		var art := buttons[index].get_child(0) as TextureRect
-		var width_ratio := 0.98 if index == 0 else 0.80
-		var height_ratio := width_ratio * art.texture.get_height() / art.texture.get_width()
-		button_ratios.append(Vector2(width_ratio, height_ratio))
-		composition_height += height_ratio
-	var layout := func() -> void:
-		var inset := maxf(8.0, parent.size.y * 0.025)
-		var fit_height := maxf(1.0, (parent.size.y - inset * 2.0 - 45.0) / composition_height)
-		var width := minf(810.0, minf(parent.size.x * 0.90, fit_height))
-		var gap := clampf(width * 0.018, 6.0, 15.0)
-		title.size = Vector2(width, width * title_ratio)
-		title.position = Vector2((parent.size.x - width) * 0.5, inset)
-		var stack_height := gap * 2.0
-		for index in range(buttons.size()):
-			var button := buttons[index]
-			button.size = button_ratios[index] * width
-			stack_height += button.size.y
-		var below_title := title.position.y + title.size.y + gap
-		var top := below_title + maxf(0.0, (parent.size.y - inset - below_title - stack_height) * 0.39)
-		for button in buttons:
-			button.position = Vector2((parent.size.x - button.size.x) * 0.5, top)
-			top += button.size.y + gap
+	var world := menu_button(parent,"The World","MenuWorld","world",open_roster)
+	var settings := menu_button(parent,"Settings","MenuSettings","settings",ui.go.bind("Settings"))
+	var leave := menu_button(parent,"Exit","MenuExit","exit",exit_game)
+	var online: Button = ui.action(parent,"Online party",ui.go.bind("Online"))
+	online.name = "MenuOnline"
+	online.icon = ui.panes.art("World Map Icon")
+	online.add_theme_constant_override("icon_max_width",24)
+	online.add_theme_font_override("font",ui.display_font)
+	online.add_theme_color_override("font_color",ui.panes.GOLD)
+	var layout := func():
+		var dim := parent.size
+		var split := dim.x > dim.y * 1.65
+		var w := minf(536, minf(dim.x*(.48 if split else .92), dim.y*(1.22 if split else .76)))
+		var h := minf(dim.y-24, maxf(234,w*.80))
+		var cx := dim.x*(.73 if split else .50)
+		var logo := minf(dim.x*(.43 if split else .94),minf(640,dim.y*(.92 if split else .62)))
+		title.size = Vector2(logo,logo*title.texture.get_height()/title.texture.get_width())
+		var gap := clampf(dim.y*.045,14,42)
+		var top := (dim.y-h)*.5 if split else (dim.y-title.size.y-h-gap)*.5+title.size.y+gap
+		title.position = Vector2(dim.x*.245,(dim.y-title.size.y)*.5) if split else Vector2(dim.x*.5,top-gap-title.size.y)
+		title.position.x -= logo*.5
+		board.size = Vector2(w,h)
+		board.position = Vector2(cx-w*.5,top)
+		for i in range(2):
+			var side := minf(w*.17,h*.22)
+			crests[i].size = Vector2.ONE*side
+			crests[i].position = Vector2(cx+w*(.365 if i else -.365),top+h*.115)-crests[i].size*.5
+		world.size = Vector2(w*.92,h*.305)
+		world.position = Vector2(cx-world.size.x*.5,top+h*.21)
+		online.size = Vector2(w*.72, maxf(44,h*.152))
+		online.position = Vector2(cx-online.size.x*.5,top+h*.54)
+		online.add_theme_font_size_override("font_size",clampi(int(w*.053),17,26))
+		for i in range(2):
+			var button: Button = [settings,leave][i]
+			button.size = Vector2(w*.415,maxf(44,h*.16))
+			button.position = Vector2(cx+w*(.225 if i else -.225),top+h*.85)-button.size*.5
 	parent.resized.connect(layout)
 	layout.call()
 
@@ -132,9 +247,11 @@ func selected_member() -> Dictionary:
 	return {} if roster.is_empty() else roster[0]
 
 func choose_member(identity: String) -> void:
+	var member: Dictionary = ui.book.actor_by_id(identity)
+	if member.get("kind", "") != "Hero":
+		return
 	focused = identity
-	ui.reference_page = 0
-	ui.refresh(true)
+	ui.select_hero(ui.book.party.find(member), true)
 
 func entered() -> void:
 	var member := selected_member()
@@ -146,12 +263,10 @@ func entered() -> void:
 	ui.select_hero(index, true)
 
 func roster(parent: VBoxContainer) -> void:
-	var top: HFlowContainer = ui.flow(parent, 8)
-	ui.action(top, "‹ Game menu", ui.go.bind("Tavern"))
-	ui.text(top, "Select a character", 30, ui.GOLD, true)
+	banner(parent,"Select a character","‹ Menu",ui.go.bind("Tavern"))
 	var split: Array = ui.half(parent, true)
 	var member := selected_member()
-	var stage: VBoxContainer = ui.wood(split[0], 12, 0.76)
+	var stage: VBoxContainer = panel(split[0], 12)
 	if member.is_empty():
 		var scene: TextureRect = ui.picture(stage, "res://assets/maps/world.webp", Vector2(0, 260 if ui.wide else 210), TextureRect.STRETCH_KEEP_ASPECT_COVERED)
 		scene.modulate = Color("#9e7a51")
@@ -174,7 +289,7 @@ func roster(parent: VBoxContainer) -> void:
 		var points := Equipment.total_points(member)
 		var summary: Label = ui.text(stage, "%s  ·  ◆ %d" % [zone, points], 15, ui.SOFT)
 		summary.accessibility_name = "%s, %d total stat points" % [zone, points]
-	var directory: VBoxContainer = ui.wood(split[1], 10, 0.76)
+	var directory: VBoxContainer = panel(split[1], 10)
 	ui.text(directory, "Your characters", 23, ui.GOLD, true)
 	var list := ScrollContainer.new()
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -199,8 +314,8 @@ func roster(parent: VBoxContainer) -> void:
 			actor.name, actor.race, actor["class"], actor.faction, zone, points]
 
 func roster_actions(parent: VBoxContainer) -> void:
-	var panel: VBoxContainer = ui.wood(parent, 6)
-	var buttons: HBoxContainer = ui.row(panel, 8)
+	var footer := panel(parent, 8)
+	var buttons: BoxContainer = ui.column(footer, 6) if ui.size.x < 360 else ui.row(footer, 8)
 	var enter: Button = ui.action(buttons, "Enter the World", entered, true)
 	enter.name = "EnterSelectedCharacter"
 	enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -214,11 +329,9 @@ func roster_actions(parent: VBoxContainer) -> void:
 
 func faction(parent: VBoxContainer) -> void:
 	var index: int = ui.preview_index if ui.preview_index in [0, 1] else int(ui.draft_faction == "Horde")
-	var top: HFlowContainer = ui.flow(parent, 8)
-	ui.action(top, "‹ Characters", ui.go.bind("Characters"))
-	ui.text(top, "Choose your faction", 30, ui.GOLD, true)
 	var split: Array = ui.half(parent, true)
-	var frame: VBoxContainer = ui.wood(split[0], 10)
+	var frame: VBoxContainer = panel(split[0], 10)
+	ui.text(frame,"Choose your faction",23,ui.panes.GOLD,true)
 	var deck := Control.new()
 	deck.name = "FactionDeck"
 	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -251,7 +364,7 @@ func faction(parent: VBoxContainer) -> void:
 	for side in range(FACTIONS.size()):
 		var selector: Button = ui.action(selectors, FACTIONS[side], ui.preview_origin.bind(side), index == side)
 		selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var details: VBoxContainer = ui.paper(split[1], 15)
+	var details: VBoxContainer = panel(split[1], 16, true)
 	ui.text(details, FACTIONS[index], 35, ui.INK, true)
 	ui.text(details, "Capital · " + CAPITALS[index], 16, ui.INK)
 	ui.text(details, "Leader · " + LEADERS[index], 16, ui.INK)

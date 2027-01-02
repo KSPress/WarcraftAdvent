@@ -11,11 +11,12 @@ const CLASS_LIMITS := {
 	"Druid": 2, "Rogue": 2, "Bard": 2,
 	"Priest": 1, "Mage": 1, "Warlock": 1, "Psion": 1, "Scion": 1,
 }
-const SHIELD_CLASSES := ["Warrior", "Paladin", "Shaman", "Primalist"]
+const SHIELD_CLASSES := ["Warrior", "Paladin", "Shaman", "Primalist", "Bard", "Psion"]
 const ACCESSORIES := [2, 11, 12, 23, 28]
 const GARMENTS := [1, 3, 5, 6, 7, 8, 9, 10, 16, 20]
 
 static func slots_for(item: Dictionary, titan_grip: bool = false) -> Array:
+	if item.get("origin_offhand",false): return ["off"]
 	if int(item.get("bag", 0)) > 0:
 		return BAG_SLOTS
 	match int(item.get("type", 0)):

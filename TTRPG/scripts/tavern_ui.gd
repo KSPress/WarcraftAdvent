@@ -14,6 +14,8 @@ var display_font: Font
 var reading_font: Font
 var parchment: Texture2D
 var art := {}
+var bundled_origin_icons: Dictionary = {}
+var origin_icons_loaded := false
 var atlas_regions := {}
 
 var hosted_art := {}
@@ -171,7 +173,11 @@ func action(parent: Node, title: String, call: Callable, primary: bool = false, 
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if primary:
-		button.add_theme_stylebox_override("normal", plaque(Color("#b47d37")))
+		if parent.has_theme_stylebox("chosen","Button"):
+			button.add_theme_stylebox_override("normal",parent.get_theme_stylebox("chosen","Button"))
+			button.add_theme_color_override("font_color",GOLD)
+		else:
+			button.add_theme_stylebox_override("normal", plaque(Color("#b47d37")))
 	if not icon_path.is_empty():
 		button.icon = texture(icon_path)
 		if title.is_empty(): button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -180,8 +186,16 @@ func action(parent: Node, title: String, call: Callable, primary: bool = false, 
 	parent.add_child(button)
 	return button
 
+func bundled_icon(path: String) -> String:
+	if not path.begins_with("res://assets/icons/"): return ""
+	if not origin_icons_loaded:
+		origin_icons_loaded = true
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/origin_icon_assets.json"))
+		if parsed is Dictionary: bundled_origin_icons = parsed
+	return bundled_origin_icons.get(path.get_file().get_basename(),"")
+
 func has_art(path: String) -> bool:
-	return hosted_art.has(path) or ResourceLoader.exists(path)
+	return hosted_art.has(path) or ResourceLoader.exists(path) or not bundled_icon(path).is_empty()
 
 # Return a stable texture immediately so map geometry and existing controls
 # retain their dimensions while the browser fetches only the visible artwork.
@@ -226,6 +240,12 @@ func texture(path: String) -> Texture2D:
 			art_queue.append(path)
 	if not art.has(path):
 		art[path] = load(path) if ResourceLoader.exists(path) else null
+		if art[path] == null:
+			var encoded := bundled_icon(path)
+			if not encoded.is_empty():
+				var image := Image.new()
+				if image.load_webp_from_buffer(Marshalls.base64_to_raw(encoded)) == OK:
+					art[path] = ImageTexture.create_from_image(image)
 	return art[path]
 
 func art_region(sheet: String, bounds: Rect2) -> Texture2D:
@@ -287,6 +307,9 @@ func field(parent: Node, hint: String, initial: String, max_chars: int = 90) -> 
 func select_option(parent: Node, options: Array, current: int, call: Callable) -> OptionButton:
 	var choice := OptionButton.new()
 	choice.fit_to_longest_item = false
+	if parent is VBoxContainer:
+		choice.clip_text = true
+		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choice.custom_minimum_size.y = 46
 	for option in options:

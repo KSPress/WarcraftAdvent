@@ -176,6 +176,7 @@ func build() -> void:
 	add_child(linger)
 
 func throw_batch(sides: Array) -> Array:
+	if not sides.is_empty(): ui.sound_effects.play_effect("dice")
 	if not is_instance_valid(card):
 		build()
 	var slide := not visible
